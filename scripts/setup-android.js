@@ -44,6 +44,10 @@ if (!xml.includes('<queries>')) {
     '<data android:scheme="https"/></intent></queries>\n    <application';
   xml = xml.replace('<application', queries);
 }
+// Minuteur guidé et rappels : notifications à l'heure exacte (une étape d'infusion ne doit pas arriver en retard).
+for (const perm of ['android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.USE_EXACT_ALARM', 'android.permission.POST_NOTIFICATIONS']) {
+  if (!xml.includes(perm)) xml = xml.replace('<application', `<uses-permission android:name="${perm}" />\n    <application`);
+}
 // Widget d'écran d'accueil « Refaire mon café ».
 if (!xml.includes('.CoffeeWidget')) {
   const receiver =
@@ -57,4 +61,4 @@ if (!xml.includes('.CoffeeWidget')) {
 writeFileSync(manifestPath, xml);
 
 cpSync('native/android/res', 'android/app/src/main/res', { recursive: true });
-console.log('Lecture d’étiquette, widget, lien de connexion, liens https et icône installés');
+console.log('Lecture d’étiquette, widget, notifications, lien de connexion, liens https et icône installés');

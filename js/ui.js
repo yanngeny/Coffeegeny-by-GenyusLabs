@@ -13,6 +13,8 @@ import { searchBrews, searchCoffees } from './search.js';
 import { evolution } from './charts.js';
 import { brewsCsv, coffeesCsv, journalPdf, cupImage } from './export.js';
 import { updateWidget, listenWidgetLaunch } from './widget.js';
+import { stepsOf, defaultSteps, cleanSteps, stepLabel, stepAt, scaleParams, STEP_KEYS } from './steps.js';
+import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound } from './alerts.js';
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
 import * as ocr from './ocr.js';
@@ -261,7 +263,8 @@ function matin() {
     const tgt = targetOf(r, m);
     const sub = [num(r.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(r.params.grind), 2)}</b>` : '', m.clock === 'time' && tgt ? `${t('cible')} <b>${tgt[0]}–${tgt[1]} s</b>` : '', m.clock === 'steep' && r.params.steep ? `${t('infusion')} <b>${fmtTime(r.params.steep)}</b>` : ''].filter(Boolean).join(' · ');
     body = `${recs.length > 1 || true ? `<div class="seg" role="tablist" aria-label="${t('Recette')}">${recs.map((x) => `<button role="tab" class="${x.id === r.id ? 'on' : ''}" data-act="pickrecipe" data-v="${x.id}">${E(recipeLabel(x))}</button>`).join('')}<button class="segadd" data-act="newrecipe" aria-label="${t('Nouvelle recette')}">${ic('plus')}</button></div>` : ''}
-<button class="recipe-big" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(m, r.params) || mName(m))}</span><span class="sub">${sub || E(mName(m))}</span>${r.status !== 'ok' ? `<span class="hint">${pill(r.status)}</span>` : ''}</button>`;
+<button class="recipe-big" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(m, U.doseToday ? scaleParams(m, r.params, U.doseToday) : r.params) || mName(m))}</span><span class="sub">${sub || E(mName(m))}</span>${r.status !== 'ok' ? `<span class="hint">${pill(r.status)}</span>` : ''}</button>
+${doseChips(m, r.params)}`;
   } else {
     const methods = setupMethods(setup);
     const mid = U.firstMethod && methods.some((x) => x.id === U.firstMethod) ? U.firstMethod : methods[0].id;
@@ -285,6 +288,27 @@ ${launchButton()}
 <button class="lnk mode" data-act="sheet" data-v="measure">${E(t(MEASURE_MODES[measureMode()].label))} · ${t('changer')}</button>
 <div class="grow"></div>
 <p class="last">${lastLine || '&nbsp;'}</p>`;
+}
+// Sous la recette : la dose du jour (à ajuster en deux gestes) et les étapes du minuteur s'il y en a.
+function doseChips(m, p) {
+  if (!(num(p?.dose) > 0)) return '';
+  const steps = m.clock ? stepsOf(m, p) : [];
+  return `<div class="chips ctr"><button class="chip ${U.doseToday ? 'on' : ''}" data-act="sheet" data-v="dose">${t('Dose : {g} g', { g: fr(U.doseToday || num(p.dose)) })}${U.doseToday ? ` · ${t('aujourd’hui')}` : ''}</button>${steps.length ? `<span class="sm">${tn(steps.length, '{n} étape guidée', '{n} étapes guidées')}</span>` : ''}</div>`;
+}
+function doseSheet() {
+  const r = currentRecipe();
+  const m = methodOf(r?.method_id);
+  if (!r || !m) return '';
+  const d0 = num(r.params.dose);
+  const d = U.doseToday || d0;
+  const sc = scaleParams(m, r.params, d);
+  const quick = [[t('Recette'), d0], [t('Pour 2 tasses'), d0 * 2], [t('Moitié'), d0 / 2]];
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Dose du jour')}"><span class="grab"></span><h2>${t('Dose du jour')}</h2>
+<p class="sm">${t('Le reste de la recette suit ; la mouture et les temps ne bougent pas.')}</p>
+<div class="card step"><span class="lbl">${t('Café')}</span><div class="stepr"><button class="sb" data-act="dosestep" data-v="-1" aria-label="${t('Moins')}">−</button><b>${fr(d)} g</b><button class="sb" data-act="dosestep" data-v="1" aria-label="${t('Plus')}">+</button></div><span class="lbl">${E(headline(m, sc))}</span></div>
+<div class="chips">${quick.map(([l, v]) => `<button class="chip ${Math.abs(v - d) < 0.01 ? 'on' : ''}" data-act="doseset" data-v="${v}">${E(l)} · ${fr(v)} g</button>`).join('')}</div>
+<button class="btn big" data-act="closesheet">${t('Utiliser pour cette tasse')}</button>
+${Math.abs(d - d0) > 0.01 ? `<button class="lnk" data-act="dosekeep">${t('Garder {g} g dans la recette', { g: fr(d) })}</button>` : ''}</div>`;
 }
 function launchButton() {
   const mode = measureMode();
@@ -328,15 +352,30 @@ function chrono() {
   const m = methodOf(R.methodId);
   const tgt = R.target;
   const s = elapsed();
-  const max = tgt ? Math.max(tgt[1] * 1.5, 10) : Math.max(60, (R.params.steep || 240) * 1.25);
+  const max = clockMax(R);
   const pct = Math.min(100, (s / max) * 100);
   const band = tgt ? `<i class="band" style="left:${(tgt[0] / max) * 100}%;width:${((tgt[1] - tgt[0]) / max) * 100}%"></i>` : '';
+  const marks = (R.steps || []).filter((x) => x.at > 0).map((x) => `<i class="mark" style="left:${Math.min(100, (x.at / max) * 100)}%"></i>`).join('');
   const big = s < 100 || m.clock === 'time' ? String(s) : fmtTime(s);
   return `<div class="chrono"><span class="sm2">${E(find('coffees', R.coffeeId)?.name || '')} · ${E(mName(m))} · ${E(headline(m, R.params))}</span>
-<div class="grow"></div><b id="secs" class="secs">${big}</b><span class="sm2">${t(s < 100 || m.clock === 'time' ? 'secondes' : 'minutes')}</span>
-<div class="bar"><i id="barfill" class="fill" style="width:${pct}%"></i>${band}</div>
+${R.steps?.length ? stepPanel(R, s) : '<div class="grow"></div>'}<b id="secs" class="secs ${R.steps?.length ? 'small' : ''}">${big}</b><span class="sm2">${t(s < 100 || m.clock === 'time' ? 'secondes' : 'minutes')}</span>
+<div class="bar"><i id="barfill" class="fill" style="width:${pct}%"></i>${band}${marks}</div>
 <div class="barl"><span>0</span><span>${tgt ? `${t('cible')} ${tgt[0]}–${tgt[1]} s` : R.params.steep ? `${t('infusion')} ${fmtTime(R.params.steep)}` : ''}</span><span>${fmtTime(Math.round(max))}</span></div>
 <div class="grow"></div><button class="stop" data-act="stop">${ic('stop')}<span>${t('Stop')}</span></button><button class="lnk light" data-act="cancelrun">${t('Annuler')}</button></div>`;
+}
+// Durée affichée par la barre : la cible de temps, l'infusion, ou la dernière étape.
+function clockMax(R) {
+  const last = R.steps?.length ? R.steps[R.steps.length - 1].at : 0;
+  if (R.target) return Math.max(R.target[1] * 1.5, 10, last + 10);
+  return Math.max(60, (R.params.steep || 240) * 1.25, last * 1.15);
+}
+// Étape en cours, en très gros, et la suivante avec son compte à rebours.
+function stepPanel(R, s) {
+  const st = stepAt(R.steps, s);
+  const cur = st.current;
+  return `<div class="steps" id="steps"><span class="sm2">${st.index >= 0 ? t('Étape {i} sur {n}', { i: st.index + 1, n: R.steps.length }) : t('Prêt')}</span>
+<b class="step-now">${E(cur ? stepLabel(cur) : stepLabel(R.steps[0]))}</b>
+${st.next ? `<span class="step-next">${t('Dans {s} :', { s: fmtTime(st.inSecs) })} ${E(stepLabel(st.next))}</span>` : `<span class="step-next">${t('Dernière étape : touche Stop quand c’est fini.')}</span>`}</div>`;
 }
 const elapsed = () => (U.run?.started ? Math.floor((Date.now() - U.run.started) / 1000) : U.run?.elapsed || 0);
 function startClock() {
@@ -349,16 +388,32 @@ function startClock() {
     const m = methodOf(U.run.methodId);
     el.textContent = s < 100 || m.clock === 'time' ? String(s) : fmtTime(s);
     const R = U.run;
-    const max = R.target ? Math.max(R.target[1] * 1.5, 10) : Math.max(60, (R.params.steep || 240) * 1.25);
     const f = root.querySelector('#barfill');
-    if (f) f.style.width = Math.min(100, (s / max) * 100) + '%';
+    if (f) f.style.width = Math.min(100, (s / clockMax(R)) * 100) + '%';
+    if (R.steps?.length) {
+      const st = stepAt(R.steps, s);
+      // Nouvelle étape : signal (plus long pour la dernière), puis on redessine le panneau.
+      if (st.index > (R.fired ?? -1)) {
+        if (st.index > 0 || R.fired !== undefined) beep(st.index === R.steps.length - 1);
+        R.fired = st.index;
+      }
+      const p = root.querySelector('#steps');
+      if (p) p.outerHTML = stepPanel(R, s);
+    }
   }, 200);
+  // Écran verrouillé ou autre appli : les étapes à venir arrivent en notification.
+  const R0 = U.run;
+  if (R0.steps?.length) {
+    const coffee = find('coffees', R0.coffeeId)?.name || 'Coffeegeny';
+    scheduleSteps(R0.steps.filter((x) => x.at >= 3).map((x) => ({ at: R0.started + x.at * 1000, title: stepLabel(x), body: coffee })));
+  }
   navigator.wakeLock
     ?.request('screen')
     .then((w) => (wake = w))
     .catch(() => {});
 }
 function stopClock() {
+  if (tick) cancelSteps();
   clearInterval(tick);
   tick = null;
   if (U.run?.started) {
@@ -505,7 +560,7 @@ function settings() {
   return `${topBack(t('Réglages'))}
 ${card('user', t('Mon compte'), `${field(t('Prénom'), 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">${t('Se déconnecter')}</button>`)}
 ${card('globe', t('Langue'), `<div class="chips">${[['', t('Automatique')], ...Object.entries(LANGS)].map(([k, l]) => `<button class="chip ${langPref() === k ? 'on' : ''}" data-act="setlang" data-v="${k}">${E(l)}</button>`).join('')}</div>${langPref() ? '' : `<span class="sm">${t('Celle du téléphone : {l}', { l: LANGS[lang()] })}</span>`}`)}
-${card('clock', t('Mesure de l’extraction'), `<span class="sm">${E(t(MEASURE_MODES[measureMode()].hint))}</span><div class="chips">${Object.entries(MEASURE_MODES)
+${card('clock', t('Mesure de l’extraction'), `<label class="chk"><input type="checkbox" data-in="x.sound" ${soundOn() ? 'checked' : ''}> ${t('Bip et vibration à chaque étape du minuteur')}</label><span class="sm">${E(t(MEASURE_MODES[measureMode()].hint))}</span><div class="chips">${Object.entries(MEASURE_MODES)
     .filter(([k]) => k !== 'photo' || ocr.available())
     .map(([k, m]) => `<button class="chip ${measureMode() === k ? 'on' : ''}" data-act="setmode" data-v="${k}">${E(t(m.label))}</button>`)
     .join('')}</div>`)}
@@ -586,6 +641,20 @@ ${field(t('Espèce'), 'c.species', F.species, { wide: true, ph: t('100 % Arabica
 ${F.id ? `${scanBtn}<button class="btn sec" data-act="coffeedone">${t(F.status === 'done' ? 'Remettre en cours' : 'Paquet terminé')}</button>${data.canDelete(F) ? `<button class="btn dng" data-act="delcoffee">${ic('trash')}${t('Supprimer ce café')}</button>` : ''}` : ''}`;
 }
 
+// Étapes du minuteur guidé : celles proposées d'après la recette, ou les tiennes.
+function stepsEditor(F, m) {
+  const p = cleanParams(m, F.params);
+  if (!F.steps) {
+    const def = defaultSteps(m, p);
+    return `<div class="sec">${t('Étapes du minuteur')}<span class="sm">${t(def.length ? 'proposées' : 'aucune')}</span></div>
+${def.length ? `<div class="steplist">${def.map((s) => `<div class="row"><b class="tm">${fmtTime(s.at)}</b><span>${E(stepLabel(s))}</span></div>`).join('')}</div>` : ''}
+<button class="chip" data-act="stepsedit">${ic('edit')}${t(def.length ? 'Personnaliser les étapes' : 'Ajouter des étapes')}</button>`;
+  }
+  return `<div class="sec">${t('Étapes du minuteur')}<span class="sm">${t('personnalisées')}</span></div>
+${F.steps.map((s, i) => `<div class="steprow"><label class="fld"><span>${t('À')}</span><span class="fv"><input type="text" inputmode="numeric" data-in="st.${i}.at" value="${E(s.at)}" placeholder="0:30"></span></label><label class="fld grow2"><span>${t('Étape')}</span><span class="fv"><input type="text" data-in="st.${i}.text" value="${E(s.text)}" placeholder="${t('Verse l’eau')}" list="steptexts"></span></label><label class="fld"><span>${t('Eau')}</span><span class="fv"><input type="text" inputmode="numeric" data-in="st.${i}.water" value="${E(s.water ?? '')}"><i>g</i></span></label><button class="ib x" data-act="stepdel" data-v="${i}" aria-label="${t('Supprimer')}">${ic('trash')}</button></div>`).join('')}
+<datalist id="steptexts">${STEP_KEYS.map((k) => `<option value="${E(stepLabel({ key: k }))}">`).join('')}</datalist>
+<div class="chips"><button class="chip dash" data-act="stepadd">${ic('plus')}${t('Ajouter une étape')}</button><button class="chip" data-act="stepsreset">${t('Revenir aux étapes proposées')}</button></div>`;
+}
 function recipeForm() {
   const F = U.form;
   const setup = find('setups', F.setup_id) || currentSetup();
@@ -612,6 +681,7 @@ ${field(t('Nom'), 'f.variant', F.variant, { wide: true, ph: `${mName(m)} ${fmtRa
     })
     .join('')}</div>
 ${m.clock === 'time' ? `<div class="grid2">${field(t('Temps cible mini'), 'f.target_lo', F.target_lo, { mode: 'numeric', unit: 's', ph: String(m.target?.[0] ?? '') })}${field(t('Temps cible maxi'), 'f.target_hi', F.target_hi, { mode: 'numeric', unit: 's', ph: String(m.target?.[1] ?? '') })}</div>` : ''}
+${m.clock ? stepsEditor(F, m) : ''}
 <label class="fld wide"><span>${t('Notes')}</span><textarea rows="3" data-in="f.notes">${E(F.notes)}</textarea></label>
 <button class="btn big" data-act="saverecipe" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>
 ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic('trash')}${t('Supprimer la recette')}</button>` : ''}`;
@@ -712,7 +782,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'update' ? updateSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'update' ? updateSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (focus) {
@@ -740,7 +810,9 @@ async function busy(fn) {
   }
 }
 function openRecipeForm(r) {
-  U.form = { ...r, params: Object.fromEntries(Object.entries(r.params || {}).map(([k, v]) => [k, FIELDS[k]?.type === 'time' ? timeInput(v) : FIELDS[k]?.type === 'bool' ? !!v : FIELDS[k]?.type === 'num' ? fr(num(v), 2) : String(v ?? '')])), target_lo: r.target_lo ?? '', target_hi: r.target_hi ?? '' };
+  const own = Array.isArray(r.params?.steps) && r.params.steps.length ? r.params.steps.map((s) => ({ at: timeInput(s.at), text: s.key === 'custom' ? s.text : stepLabel(s), water: s.water ?? '' })) : null;
+  U.form = {
+    steps: own, ...r, params: Object.fromEntries(Object.entries(r.params || {}).map(([k, v]) => [k, FIELDS[k]?.type === 'time' ? timeInput(v) : FIELDS[k]?.type === 'bool' ? !!v : FIELDS[k]?.type === 'num' ? fr(num(v), 2) : String(v ?? '')])), target_lo: r.target_lo ?? '', target_hi: r.target_hi ?? '' };
   go('recipe');
 }
 function newRecipeForm(methodId) {
@@ -862,11 +934,12 @@ const ACT = {
     }),
 
   // le matin
-  pickrecipe: (v) => data.setProfile({ current_recipe_id: v }),
+  pickrecipe: (v) => ((U.doseToday = null), data.setProfile({ current_recipe_id: v })),
   firstmethod: (v) => (U.firstMethod = v),
   pickcoffee: async (v) => {
     U.sheet = '';
     U.cq = '';
+    U.doseToday = null;
     await data.setProfile({ current_coffee_id: v, current_recipe_id: null });
   },
   launch: () => {
@@ -887,10 +960,14 @@ const ACT = {
       note = fp.note;
     }
     const m = methodOf(methodId);
+    // Dose du jour (« pour 2 tasses », un paquet presque fini…) : tout suit, sauf la mouture et les temps.
+    if (U.doseToday && num(base.dose) > 0) base = scaleParams(m, base, U.doseToday);
     const params = { ...base };
     const mode = measureMode();
     if (m.clock && mode === 'chrono') params[m.clock] = 0;
-    U.run = { recipeId: r?.id || null, coffeeId: coffee.id, methodId, base, params, taste: {}, notes: '', note, target: targetOf(r, m), started: 0, elapsed: 0 };
+    U.run = { recipeId: r?.id || null, coffeeId: coffee.id, methodId, base, params, taste: {}, notes: '', note, target: targetOf(r, m), started: 0, elapsed: 0, steps: m.clock && mode === 'chrono' ? stepsOf(m, base) : [], scaled: !!U.doseToday };
+    U.doseToday = null;
+    unlockAudio();
     U.more = false;
     if (mode === 'photo') return readScale(true);
     if (m.clock && mode === 'chrono') {
@@ -899,6 +976,27 @@ const ACT = {
     } else go('result');
   },
   rescan: () => readScale(false),
+  dosestep: (v) => {
+    const r = currentRecipe();
+    const step = (methodOf(r.method_id)?.base || r.method_id) === 'm-espresso' ? 0.5 : 1;
+    const d = Math.max(step, (U.doseToday || num(r.params.dose)) + +v * step);
+    U.doseToday = Math.abs(d - num(r.params.dose)) < 0.01 ? null : d;
+  },
+  doseset: (v) => {
+    const r = currentRecipe();
+    U.doseToday = Math.abs(+v - num(r.params.dose)) < 0.01 ? null : Math.round(+v * 2) / 2;
+  },
+  dosekeep: () =>
+    busy(async () => {
+      const r = currentRecipe();
+      const m = methodOf(r.method_id);
+      const params = scaleParams(m, r.params, U.doseToday);
+      const auto = r.variant === `${mName(m)} ${fmtRatio(ratioOf(m, r.params))}`.trim();
+      await data.save('recipes', { id: r.id, params, ...(auto ? { variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim() } : {}) });
+      U.doseToday = null;
+      U.sheet = '';
+      flash(t('Recette mise à jour'));
+    }),
   // Langue : retenue sur le téléphone tout de suite, et sur le compte pour les autres téléphones.
   setlang: async (v) => {
     setLang(v);
@@ -1113,11 +1211,24 @@ const ACT = {
   editrecipe: (v) => openRecipeForm(find('recipes', v)),
   rmethod: (v) => newRecipeForm(v),
   rstatus: (v) => (U.form.status = v),
+  stepsedit: () => {
+    const F = U.form;
+    const m = methodOf(F.method_id);
+    const def = defaultSteps(m, cleanParams(m, F.params));
+    F.steps = (def.length ? def : [{ at: 0, key: 'pour' }]).map((s) => ({ at: timeInput(s.at), text: stepLabel({ ...s, water: undefined }), water: s.water ?? '' }));
+  },
+  stepadd: () => U.form.steps.push({ at: '', text: '', water: '' }),
+  stepdel: (v) => U.form.steps.splice(+v, 1),
+  stepsreset: () => (U.form.steps = null),
   saverecipe: () =>
     busy(async () => {
       const F = U.form;
       const m = methodOf(F.method_id);
       const params = cleanParams(m, F.params);
+      if (F.steps) {
+        const steps = cleanSteps(F.steps.map((s) => ({ at: parseTime(s.at), key: 'custom', text: String(s.text || '').trim(), water: s.water })));
+        if (steps.length) params.steps = steps;
+      }
       const lo = parseInt(F.target_lo, 10);
       const hi = parseInt(F.target_hi, 10);
       const row = {
@@ -1346,6 +1457,10 @@ function onInput(el) {
   else if (ns === 'c' || ns === 's' || ns === 'f') U.form[key] = v;
   else if (ns === 'fp') U.form.params[key] = v;
   else if (ns === 'nm') U.form.newm[key] = v;
+  else if (ns === 'st') {
+    const [i, f] = key.split('.');
+    U.form.steps[+i][f] = v;
+  }
   else if (ns === 'bl') {
     const [i, f] = key.split('.');
     if (!U.form.blend?.length) U.form.blend = [{ name: '', pct: '' }];
@@ -1365,6 +1480,14 @@ async function onChange(el) {
     if (v === myName()) return;
     await data.setProfile({ display_name: v });
     return flash(t('Prénom mis à jour'));
+  }
+  if (k === 'x.sound') {
+    setSound(el.checked);
+    if (el.checked) {
+      unlockAudio();
+      beep();
+    }
+    return;
   }
   if (k === 'hh.share') {
     await data.setShareCommunity(el.checked);

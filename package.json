@@ -1,6 +1,6 @@
 {
   "name": "coffeegeny",
-  "version": "2.14.0",
+  "version": "2.15.0",
   "private": true,
   "type": "module",
   "description": "Coffeegeny by GenyusLabs : réglages de café toutes méthodes, comptes et données sur Supabase",
@@ -16,6 +16,8 @@
     "@capacitor/browser": "^6.0.3",
     "@capacitor/core": "^6.1.2",
     "@capacitor/filesystem": "^6.0.0",
+    "@capacitor/haptics": "^6.0.0",
+    "@capacitor/local-notifications": "^6.1.0",
     "@capacitor/share": "^6.0.0"
   },
   "devDependencies": {

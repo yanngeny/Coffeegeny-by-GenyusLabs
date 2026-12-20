@@ -14,7 +14,7 @@ Coffeegeny remplace le carnet (ou le Google Doc) où l’on note ses réglages d
 ## Le matin, trois gestes
 
 1. **Lancer** : l’écran du matin affiche le café en cours et sa recette en très gros (18 g → 36 g, mouture 18, cible 25–33 s).
-2. **Mesurer**, à ta façon, et l’appli retient ton choix : le chrono intégré en plein écran, une **photo de l’écran de ta balance** (poids et temps se remplissent tout seuls), ou une saisie directe.
+2. **Mesurer**, à ta façon, et l’appli retient ton choix : le chrono intégré en plein écran (avec les **étapes guidées** pour le piston, le pour-over, l’AeroPress… et un bip à chacune, même écran verrouillé), une **photo de l’écran de ta balance** (poids et temps se remplissent tout seuls), ou une saisie directe.
 3. **Enregistrer** : temps et poids déjà remplis (+ / −), cinq curseurs facultatifs pour la dégustation (acidité, amertume, corps, douceur, astringence) et une note en étoiles. Un curseur que tu ne touches pas n’est pas noté. Avec un réfractomètre, tu ajoutes le TDS et l’appli calcule l’extraction.
 
 Ensuite, Coffeegeny propose le réglage de demain, appris sur tes dernières tasses : la mouture quand le temps n’y est pas (« Trop lent : ouvre la mouture à 18,5 »), le ratio quand c’est le goût qui cloche (« Amer : passe au ratio 1:1,75 »). Un geste pour le retenir, ou pour valider la recette.
@@ -36,6 +36,7 @@ Ensuite, Coffeegeny propose le réglage de demain, appris sur tes dernières tas
 - **Photo de l’étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes, date de torréfaction, poids du paquet). La lecture se fait sur le téléphone, hors ligne ; seule une miniature peut être gardée comme photo du paquet.
 - **Une mouture qui apprend** : tu indiques ton moulin (à crans, avec la taille d’un cran, ou sans cran, au dixième près) et sa graduation (mini et maxi), l’appli mesure sur tes tasses combien de secondes fait gagner un cran et calcule le réglage idéal à partir des dernières tasses du café. Un nouveau café démarre avec une mouture estimée d’après tes autres cafés.
 - **Mouture ou ratio** : quand le temps est bon, la dégustation décide. Acide, la tasse s’allonge ; amère ou plate, elle se raccourcit ; acide et amère à la fois, c’est la préparation qu’il faut soigner.
+- **Dose du jour** : « pour 2 tasses » ou un paquet presque fini, la recette suit (eau, poids en tasse, étapes), la mouture ne bouge pas.
 - **Toutes les méthodes** (espresso, piston, pour-over, Chemex, Kalita, AeroPress, Clever, siphon, moka, café turc, filtre, cold brew), chacune avec ses propres champs, le ratio calculé automatiquement, et tes **méthodes perso** sur le modèle d’une autre.
 - **Recherche** : un café ou une tasse par torréfacteur, pays, procédé, arôme ou méthode.
 - **Postes café** : une machine, un moulin, un panier, une eau, une balance, des méthodes. Une recette réglée sur un poste sert de point de départ sur un autre.

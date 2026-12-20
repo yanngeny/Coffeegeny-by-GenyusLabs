@@ -12,6 +12,7 @@ import { radar, ratedCount } from '../js/radar.js';
 import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart } from '../js/advice.js';
 import { searchCoffees, searchBrews } from '../js/search.js';
 import { evolution } from '../js/charts.js';
+import { defaultSteps, stepsOf, stepLabel, stepAt, scaleParams } from '../js/steps.js';
 import { brewsCsv, coffeesCsv, pdfText } from '../js/export.js';
 import { setLang, t as tr, tn, lang } from '../js/i18n.js';
 import EN from '../js/lang/en.js';
@@ -465,6 +466,32 @@ t('réfractomètre : extraction et conseil', () => {
   assert.match(a.text, /Amer/);
   const br = (i, tds) => ({ method_id: 'm-espresso', brewed_at: String(i), params: { dose: 18, out: 36, grind: 18, time: 28, tds } });
   assert.match(evolution([br(3, 10), br(2, 9), br(1, 8.5)]), /Extraction<\/span><b>20 %<\/b>/);
+});
+
+t('minuteur guidé : étapes proposées, perso, position, mise à l’échelle', () => {
+  const po = methodOf('m-pourover');
+  const s = defaultSteps(po, { dose: 15, water: 250, bloom: 30, pours: 3, time: 180 });
+  assert.deepEqual(s.map((x) => [x.at, x.key, x.water]), [[0, 'bloom', 38], [30, 'pour', 144], [60, 'pour', 250], [180, 'serve', undefined]]);
+  assert.equal(stepLabel(s[1]), 'Verse jusqu’à 144 g');
+  const pis = defaultSteps(methodOf('m-piston'), { dose: 30, water: 480, steep: 240 });
+  assert.deepEqual(pis.map((x) => x.key), ['pour', 'stir', 'press']);
+  assert.deepEqual(defaultSteps(methodOf('m-espresso'), { dose: 18 }), []);
+  // étapes perso gardées et triées ; une étape sans texte est ignorée
+  const own = stepsOf(po, { dose: 15, water: 250, steps: [{ at: 60, key: 'custom', text: 'Remue', water: 0 }, { at: 0, key: 'custom', text: 'Verse 50 g', water: 50 }, { at: 10, key: 'custom', text: '' }] });
+  assert.deepEqual(own.map((x) => [x.at, x.text]), [[0, 'Verse 50 g'], [60, 'Remue']]);
+  assert.equal(stepLabel(own[0]), 'Verse 50 g (50 g)');
+  // où en est-on
+  assert.deepEqual([stepAt(s, 0).index, stepAt(s, 45).index, stepAt(s, 45).inSecs, stepAt(s, 200).next], [0, 1, 15, null]);
+  // dose du jour : l'eau suit, la mouture et les temps non
+  const sc = scaleParams(po, { dose: 15, water: 250, grind: 22, time: 180, steps: [{ at: 0, key: 'custom', text: 'x', water: 40 }] }, 22.5);
+  assert.deepEqual([sc.dose, sc.water, sc.grind, sc.time, sc.steps[0].water], [22.5, 375, 22, 180, 60]);
+  assert.deepEqual(scaleParams(methodOf('m-espresso'), { dose: 18, out: 36 }, 20), { dose: 20, out: 40 });
+  setLang('en');
+  try {
+    assert.equal(stepLabel({ key: 'press' }), 'Press and serve');
+  } finally {
+    setLang('fr');
+  }
 });
 
 t('isNewer (mises à jour)', () => {
