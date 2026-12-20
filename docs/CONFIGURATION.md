@@ -32,8 +32,15 @@ Vérification : Table Editor doit montrer `households`, `household_members`, `pr
 Supabase › Authentication › URL Configuration :
 
 - **Redirect URLs** › Add URL : `com.genyuslabs.coffeegeny://auth`
+- **Redirect URLs** › Add URL : `https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/**` (version web)
 
-Ce lien ramène dans l'appli après Google, après le clic sur l'e-mail de confirmation et après « mot de passe oublié ».
+Ces liens ramènent dans l'appli (Android ou version web) après Google, après le clic sur l'e-mail de confirmation et après « mot de passe oublié ». Sans la seconde, Supabase renvoie la version web vers la « Site URL » et la connexion n'aboutit pas.
+
+## 2 bis. Version web (GitHub Pages)
+
+- GitHub › Settings › Pages › Build and deployment › Source : **GitHub Actions**. Le workflow `.github/workflows/pages.yml` publie ensuite l'appli à chaque modification de `main` (ou à la main : Actions › Version web › Run workflow).
+- Adresse : https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/
+- Seuls `index.html`, `styles.css`, `manifest.webmanifest`, `sw.js`, `js/`, `vendor/` et `icons/` sont publiés (`npm run build:pages`, dossier `_site/`). Seule la clé publique Supabase est dans l'appli.
 
 ## 3. Connexion par e-mail
 

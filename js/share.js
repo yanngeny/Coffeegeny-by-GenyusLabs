@@ -25,7 +25,9 @@ export function sharePayload({ coffee, roaster, recipe, setup, from = '' }) {
   };
 }
 export const shareCode = (payload) => b64u(JSON.stringify(payload));
-export const shareLink = (payload) => `${IMPORT_URL}?r=${shareCode(payload)}`;
+// base : lien de l'appli Android par défaut ; sur la version web, l'adresse de la page (le lien s'ouvre alors
+// dans n'importe quel navigateur, iPhone compris).
+export const shareLink = (payload, base = IMPORT_URL) => `${base}?r=${shareCode(payload)}`;
 
 // Lien, code seul, ou texte collé qui contient le lien : renvoie le paquet ou null.
 export function readShare(text) {

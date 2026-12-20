@@ -9,6 +9,9 @@ export const APP_REDIRECT = 'com.genyuslabs.coffeegeny://auth';
 
 const Cap = () => window.Capacitor;
 export const isNative = () => !!Cap()?.isNativePlatform?.();
+// Version web (GitHub Pages, ouverte dans Safari ou Chrome) : aucun pont Capacitor, donc ni appareil photo
+// natif, ni widget, ni notifications, ni Santé Connect. Dans l'appli Android, le pont est toujours là.
+export const isWeb = () => !Cap();
 const Browser = () => Cap()?.Plugins?.Browser;
 const App = () => Cap()?.Plugins?.App;
 
@@ -18,6 +21,8 @@ export const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 
 import { t } from './i18n.js';
 
+// Sur le web, retour sur la page même (https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/), sans ses
+// paramètres : l'adresse doit figurer dans les Redirect URLs de Supabase (voir docs/CONFIGURATION.md).
 const redirect = () => (isNative() ? APP_REDIRECT : window.location.origin + window.location.pathname);
 
 const FR = [

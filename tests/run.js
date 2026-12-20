@@ -29,6 +29,8 @@ setLang('fr'); // les tests de logique sont écrits en français
 import { isNewer, releaseNotes, missedReleases, releaseTitle, notesIn } from '../js/update.js';
 import { parseLabel } from '../js/label.js';
 import { parseScale } from '../js/scale.js';
+import { installOffer, installTarget, DAY } from '../js/install.js';
+import { thumbSize } from '../js/photo.js';
 
 let n = 0;
 const t = (name, fn) => {
@@ -705,6 +707,30 @@ t('traduction : chaque texte de l’appli existe en anglais', () => {
     assert.equal(ph(EN[k]), ph(k), `paramètres différents : ${k}`);
     assert.equal(EN[k].includes('<br>'), k.includes('<br>'), `retour à la ligne : ${k}`);
   }
+});
+
+t('version web : lien de recette, installation proposée, miniature', () => {
+  const p = sharePayload({ coffee: { name: 'Gesha' }, roaster: '', recipe: { method_id: 'm-espresso', params: { dose: 18, out: 36 } }, setup: {} });
+  const web = shareLink(p, 'https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/');
+  assert.match(web, /^https:\/\/yanngeny\.github\.io\/Coffeegeny-by-GenyusLabs\/\?r=/);
+  assert.equal(readShare(web).c.name, 'Gesha');
+  assert.equal(readShare(`${web}&code=abc`).c.name, 'Gesha');
+  // Popup d'installation : premier lancement, puis une fois par jour au plus, 3 fois en tout.
+  const now = 10 * DAY;
+  assert.equal(installOffer({}, now), true);
+  assert.equal(installOffer({}, now, true), false, 'déjà installée');
+  assert.equal(installOffer({ never: true }, now), false, 'ne plus afficher');
+  assert.equal(installOffer({ shown: 1, last: now - DAY / 2 }, now), false, 'déjà proposée aujourd’hui');
+  assert.equal(installOffer({ shown: 2, last: now - DAY }, now), true);
+  assert.equal(installOffer({ shown: 3, last: now - 5 * DAY }, now), false, '3 fois au plus');
+  const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+  assert.equal(installTarget(IOS, false), 'ios-safari');
+  assert.equal(installTarget(IOS.replace('Version/18.1', 'CriOS/131.0'), false), 'ios-other');
+  assert.equal(installTarget(`${IOS} [FBAN/FBIOS]`, false), 'ios-other');
+  assert.equal(installTarget('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605', true), 'ios-safari', 'iPad en mode ordinateur');
+  assert.equal(installTarget('Mozilla/5.0 (Linux; Android 14; SM-G780G) Chrome/131.0 Mobile Safari/537.36', false), 'other');
+  assert.deepEqual(thumbSize(4000, 3000), { w: 480, h: 360 });
+  assert.deepEqual(thumbSize(300, 200), { w: 300, h: 200 });
 });
 
 t('traduction : aucun texte en dur oublié dans les écrans', () => {

@@ -1,4 +1,6 @@
 import { init as initUi, goBack, refresh } from './ui.js';
+import { isWeb } from './supa.js';
+import { VERSION } from './version.js';
 
 initUi(document.getElementById('app'));
 
@@ -14,3 +16,9 @@ AppPlugin?.addListener?.('appStateChange', (s) => {
 AppPlugin?.addListener?.('backButton', () => {
   if (!goBack()) AppPlugin.exitApp?.();
 });
+
+// Version web installée sur l'écran d'accueil : le service worker garde les fichiers pour ouvrir l'appli sans
+// réseau. Son adresse porte la version, pour qu'une nouvelle version remplace l'ancienne d'elle-même.
+if (isWeb() && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register(`sw.js?v=${VERSION}`, { scope: './' }).catch(() => {});
+}

@@ -72,11 +72,19 @@ Ensuite, Coffeegeny propose le réglage de demain, appris sur tes dernières tas
 
 L’appli Android se télécharge depuis la page [Releases](../../releases) (fichier `.apk`). Les mises à jour se vérifient depuis les réglages de l’appli.
 
+### Version web (iPhone, ordinateur…)
+
+Pas d’Android ? Coffeegeny s’ouvre aussi dans le navigateur : **https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/**. Même compte, mêmes cafés, mêmes recettes et mêmes tasses que dans l’appli Android ; la version web se met à jour toute seule.
+
+Pour l’avoir comme une appli : sur iPhone, dans Safari, bouton Partager › « Sur l’écran d’accueil » ; sur Android ou ordinateur, menu ⋮ › « Installer l’application ». L’appli l’explique au premier lancement.
+
+Ce qui n’y est pas (des fonctions propres à Android) : lecture de l’étiquette et de l’écran de la balance par photo (la photo du paquet, elle, marche), widget et raccourcis de l’icône, Santé Connect, rappels et notifications (le bip du minuteur marche tant que l’appli est à l’écran). La liste est aussi dans l’appli, réglages › carte « Version web ». Une recette partagée depuis la version web donne un lien qui s’ouvre dans n’importe quel navigateur.
+
 ---
 
 ## Pour les développeurs
 
-Tests : `npm test` (logique, traductions) et `npm run test:e2e` (13 parcours dans un vrai navigateur, avec une fausse base et de faux modules Android) ; les deux tournent sur GitHub à chaque modification.
+Tests : `npm test` (logique, traductions) et `npm run test:e2e` (15 parcours dans un vrai navigateur, avec une fausse base et de faux modules Android, dont deux sans Capacitor pour la version web) ; les deux tournent sur GitHub à chaque modification.
 
 
 **Stack** : HTML, CSS et JavaScript sans framework, empaquetés avec [Capacitor](https://capacitorjs.com) pour Android. Comptes et données sur [Supabase](https://supabase.com) (Postgres, règles d’accès par ligne). Lecture d’étiquette avec ML Kit, sur le téléphone.
@@ -87,11 +95,13 @@ Tests : `npm test` (logique, traductions) et `npm run test:e2e` (13 parcours dan
 | `supabase/migrations/` | schéma et règles d’accès de la base |
 | `supabase/tests/` | tests de sécurité de la base, joués en CI |
 | `native/android/` | plugin de lecture photo, icônes |
+| `sw.js`, `manifest.webmanifest`, `icons/` | version web installable (service worker, manifeste, icônes) |
 | `docs/` | configuration Supabase et Google, politique de confidentialité, captures |
 
 ```
 npm test            # tests de la logique et de la lecture d’étiquette
 npm run build:web   # copie l’appli dans www/
+npm run build:pages # version web dans _site/ (publiée sur GitHub Pages par .github/workflows/pages.yml)
 ```
 
 Le projet Android n’est pas versionné : il est généré à chaque build (`npx cap add android`, puis `npm run android:setup`).

@@ -82,10 +82,14 @@ const browser = await chromium.launch(process.env.CHROME ? { executablePath: pro
 const results = [];
 
 // Ouvre l'appli sur un compte neuf avec le foyer type ; `run` déroule le scénario.
-async function scenario(name, run, { locale = 'fr-FR' } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale });
+// native: false → version web (aucun window.Capacitor, comme dans Safari) ; `start` passe avant la connexion,
+// `init` est un script ajouté au chargement de chaque page, `setup` prépare le contexte (fausses réponses…).
+async function scenario(name, run, { locale = 'fr-FR', native = true, start, init, setup, userAgent } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale, ...(userAgent ? { userAgent } : {}) });
   await ctx.route('**/vendor/supabase.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK }));
-  await ctx.addInitScript(NATIVE);
+  if (native) await ctx.addInitScript(NATIVE);
+  if (init) await ctx.addInitScript(init);
+  if (setup) await setup(ctx);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -95,6 +99,7 @@ async function scenario(name, run, { locale = 'fr-FR' } = {}) {
   try {
     await page.goto(BASE);
     await page.clock.runFor(1500);
+    if (start) await start(page);
     await page.click('[data-act="google"]');
     await page.clock.runFor(1500);
     await page.click('[data-act="mkhouse"]');
@@ -349,6 +354,100 @@ await scenario(
     check(/Settings/.test(await text(p, '.hd-t')), 'réglages en anglais');
   },
   { locale: 'en-GB' },
+);
+
+// Version web (GitHub Pages, Safari sur iPhone) : pas de Capacitor du tout.
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const FAKE_RELEASE = [{ tag_name: 'v99.0.0', draft: false, prerelease: false, body: 'Coffeegeny 99.0.0 : test\n- nouveauté', assets: [{ name: 'Coffeegeny-99.0.0.apk', browser_download_url: 'https://example.invalid/a.apk' }] }];
+await scenario(
+  'version web : popup d’installation, carte Version web, pas de bouton mort',
+  async (p) => {
+    check((await p.locator('.sheet').count()) === 0, 'aucune popup après connexion (ni installation déjà vue, ni mise à jour)');
+    check((await p.locator('.note.notif').count()) === 0, 'pas de bandeau de notifications');
+    // Réglages : carte Version web, pas de bouton de mise à jour d'APK, pas de Santé Connect ni de rappels.
+    await p.click('[data-act="go"][data-v="settings"]');
+    await p.clock.runFor(300);
+    const card = await text(p, '.webcard');
+    check(/Version web/.test(card) && /étiquette/.test(card) && /Widget/.test(card) && /Santé Connect/.test(card) && /Rappels/.test(card), `carte Version web : ${card}`);
+    check((await p.locator('.webcard [data-act="getandroid"]').count()) === 1, 'lien vers l’appli Android');
+    check((await p.locator('[data-act="checkupd"], [data-act="getupd"], [data-in="x.health"], [data-in="x.reminders"]').count()) === 0, 'ni mise à jour d’APK, ni Santé Connect, ni rappels');
+    check(/se met à jour toute seule/.test(await text(p, 'main')), 'mise à jour automatique expliquée');
+    // La popup d'installation se rouvre depuis la carte.
+    await p.click('[data-act="installopen"]');
+    await p.clock.runFor(300);
+    check(/Sur l’écran d’accueil/.test(await text(p, '.sheet.install')) && (await p.locator('.sheet.install .ios-share').count()) === 1, 'étapes Safari avec l’icône Partager');
+    await p.click('.sheet.install [data-act="installnever"]');
+    await p.clock.runFor(300);
+    check((await p.locator('.sheet').count()) === 0, 'popup fermée');
+    check(JSON.parse(await p.evaluate(() => localStorage.getItem('coffeegeny.web.install'))).never === true, '« Ne plus afficher » retenu');
+    await p.click('[data-act="back"]');
+    await p.clock.runFor(300);
+    // Pas de lecture d'étiquette par photo ; la photo du paquet passe par un choix d'image.
+    await p.click('[data-act="sheet"][data-v="coffees"]');
+    check((await p.locator('[data-act="scanphoto"]').count()) === 0, 'pas de bouton Photographier un nouveau paquet');
+    await p.click('[data-act="newcoffee"]');
+    await p.clock.runFor(300);
+    check((await p.locator('[data-act="scanlabel"], [data-act="bagphoto"]').count()) === 0, 'pas de bouton d’étiquette');
+    await p.setInputFiles('[data-in="x.bagphoto"]', { name: 'paquet.png', mimeType: 'image/png', buffer: readFileSync(new URL('../../icons/icon-512.png', import.meta.url)) });
+    await until(p, () => !!document.querySelector('img.bagph'), 'miniature du paquet');
+    const w = await p.evaluate(() => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.src = document.querySelector('img.bagph').src; }));
+    check(w === 480, `miniature réduite à 480 px : ${w}`);
+    await p.click('[data-act="back"]');
+    await p.clock.runFor(300);
+    // Recette partagée : un lien web, pas le lien de l'appli Android.
+    await p.click('[data-act="editrecipe"]');
+    await p.clock.runFor(300);
+    await p.click('[data-act="sheet"][data-v="share"]');
+    await p.clock.runFor(300);
+    check(/ouvre Coffeegeny dans le navigateur/.test(await text(p, '.sheet')), 'texte du partage web');
+    await p.click('[data-act="sharelink"]');
+    await p.clock.runFor(300);
+    const shared = await db(p, () => window.__shared?.text || '');
+    check(/http:\/\/127\.0\.0\.1:\d+\/index\.html\?r=/.test(shared) && !/com\.genyuslabs/.test(shared), `lien partagé : ${shared}`);
+  },
+  {
+    native: false,
+    userAgent: IPHONE,
+    init: 'window.__forceUpdateCheck = true; navigator.share = async (o) => { window.__shared = o; };',
+    setup: (ctx) => ctx.route('https://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FAKE_RELEASE) })),
+    start: async (p) => {
+      // Premier lancement : popup d'installation, avec en une ligne ce qui manque sur le web.
+      const pop = await text(p, '.sheet.install');
+      check(/Installer Coffeegeny/.test(pop) && /pas de lecture d’étiquette/.test(pop) && /Partager/.test(pop), `popup d’installation : ${pop}`);
+      await p.click('.sheet.install [data-act="installlater"]');
+      await p.clock.runFor(300);
+      check((await p.locator('.sheet').count()) === 0, '« Plus tard » ferme la popup');
+      // Rechargée le même jour : pas reproposée.
+      await p.reload();
+      await p.clock.runFor(1500);
+      check((await p.locator('.sheet').count()) === 0, 'pas reproposée le jour même');
+      // Le lendemain : reproposée (2e fois sur 3).
+      await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('coffeegeny.web.install')); s.last -= 86400000; localStorage.setItem('coffeegeny.web.install', JSON.stringify(s)); });
+      await p.reload();
+      await p.clock.runFor(1500);
+      check((await p.locator('.sheet.install').count()) === 1, 'reproposée le lendemain');
+      await p.click('.sheet.install [data-act="installlater"]');
+      await p.clock.runFor(300);
+    },
+  },
+);
+
+await scenario(
+  'version web déjà installée sur l’écran d’accueil',
+  async (p) => {
+    check((await p.locator('.sheet').count()) === 0, 'pas de popup d’installation');
+    await p.click('[data-act="go"][data-v="settings"]');
+    await p.clock.runFor(300);
+    check((await p.locator('.webcard').count()) === 1 && (await p.locator('[data-act="installopen"]').count()) === 0, 'carte sans bouton d’installation');
+    check(/installé sur ton écran d’accueil/.test(await text(p, '.webcard')), 'installation reconnue');
+  },
+  {
+    native: false,
+    userAgent: IPHONE,
+    // display-mode standalone simulé (ouverte depuis l'écran d'accueil)
+    init: `const mm = window.matchMedia.bind(window); window.matchMedia = (q) => (/display-mode: standalone/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q));`,
+    start: async (p) => check((await p.locator('.sheet').count()) === 0, 'pas de popup au premier lancement'),
+  },
 );
 
 await browser.close();

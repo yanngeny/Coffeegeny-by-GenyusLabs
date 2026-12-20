@@ -25,10 +25,12 @@ import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, sched
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
 import * as ocr from './ocr.js';
+import { thumbFromFile } from './photo.js';
+import { installOffer, installState, saveInstallState, isStandalone, installTarget } from './install.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
 import { parseScale, MEASURE_MODES } from './scale.js';
 import { SECTIONS as PRIVACY, UPDATED as PRIVACY_DATE, CONTACT } from './privacy.js';
-import { VERSION } from './version.js';
+import { VERSION, REPO } from './version.js';
 import { t, tn, lang, langPref, setLang, locale, LANGS } from './i18n.js';
 
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -245,6 +247,50 @@ const notifStatus = () =>
     denied: `<span class="sm low">${t('Notifications refusées. Pour les activer : Paramètres du téléphone › Applications › Coffeegeny › Notifications.')}</span>`,
     prompt: `<button class="chip on" data-act="notifask">${t('Autoriser les notifications')}</button>`,
   })[U.notif] || '';
+/* ---------- version web (navigateur, iPhone compris) ---------- */
+const ANDROID_URL = `https://github.com/${REPO}/releases/latest`;
+// Adresse de la page, sans paramètres : base des liens de recette partagés depuis la version web.
+const webBase = () => window.location.origin + window.location.pathname;
+const linkOf = (payload) => (supa.isWeb() ? shareLink(payload, webBase()) : shareLink(payload));
+// Installation sur l'écran d'accueil : Chrome (Android, ordinateur) prévient qu'il sait installer l'appli ;
+// on garde son événement pour le bouton « Installer ». Safari (iPhone) ne le fait jamais : on montre les étapes.
+let installEvt = null;
+const WEB_MISSING = () => [
+  t('Lecture de l’étiquette et de l’écran de la balance par photo : tu remplis les champs à la main (la photo du paquet, elle, marche).'),
+  t('Widget d’écran d’accueil et raccourcis de l’icône.'),
+  t('Santé Connect (caféine de tes tasses).'),
+  t('Rappels et notifications : café prêt, paquet presque vide, étapes du minuteur écran verrouillé. Le bip du minuteur marche tant que l’appli est à l’écran.'),
+];
+function webCard() {
+  return `<div class="card col webcard"><div class="stitle">${ic('globe')}${t('Version web')}</div>
+<span class="sm">${t('Tu utilises Coffeegeny dans ton navigateur : ton compte, tes cafés, tes recettes et tes tasses sont les mêmes que dans l’appli Android. Quelques fonctions du téléphone n’y sont pas :')}</span>
+<ul class="webmiss">${WEB_MISSING().map((x) => `<li>${E(x)}</li>`).join('')}</ul>
+<span class="sm">${t('L’appli Android complète est gratuite.')}</span>
+<div class="chips">${isStandalone() ? '' : `<button class="chip on" data-act="installopen">${ic('plus')}${t('Installer sur l’écran d’accueil')}</button>`}<button class="chip" data-act="getandroid">${ic('download')}${t('Télécharger l’appli Android')}</button></div>
+${isStandalone() ? `<span class="sm ok">${ic('check')} ${t('Coffeegeny est installé sur ton écran d’accueil.')}</span>` : ''}</div>`;
+}
+// Bouton Partager de Safari (carré et flèche vers le haut), dessiné pour qu'on le reconnaisse.
+const SHARE_IOS = '<svg class="ios-share" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2"/></svg>';
+function installSteps() {
+  const target = installTarget();
+  if (target === 'ios-safari') {
+    return `<ol class="isteps"><li>${t('Touche le bouton Partager {icon} en bas de Safari (en haut sur iPad).', { icon: SHARE_IOS })}</li><li>${t('Fais défiler et choisis « Sur l’écran d’accueil ».')}</li><li>${t('Touche « Ajouter » : l’icône Coffeegeny apparaît avec tes autres applis.')}</li></ol>`;
+  }
+  if (target === 'ios-other') {
+    return `<div class="note">${t('Sur iPhone, seul Safari sait installer une appli web. Ouvre d’abord ce lien dans Safari, puis touche Partager › « Sur l’écran d’accueil ».')}</div><div class="chips"><button class="chip on" data-act="copyweblink">${t('Copier le lien')}</button></div>`;
+  }
+  if (installEvt) return `<button class="btn big" data-act="installnow">${ic('download')}${t('Installer')}</button>`;
+  return `<ol class="isteps"><li>${t('Ouvre le menu ⋮ du navigateur.')}</li><li>${t('Choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».')}</li><li>${t('Confirme : Coffeegeny s’ouvre ensuite comme une appli, en plein écran.')}</li></ol>`;
+}
+// Popup d'installation : au premier lancement de la version web, puis rouvrable depuis la carte Version web.
+function installSheet() {
+  const inHouse = !!D().profile?.household_id;
+  return `<div class="scrim" data-act="installlater"></div><div class="sheet install" role="dialog" aria-label="${t('Installer Coffeegeny')}"><span class="grab"></span>
+<div class="upd-head">${logo(44)}<div><h2>${t('Installer Coffeegeny')}</h2><span class="sm">${t('Sur ton écran d’accueil, comme une vraie appli')}</span></div></div>
+${installSteps()}
+<p class="sm">${t('Sur le web, pas de lecture d’étiquette par photo, de widget, de raccourcis, de Santé Connect ni de rappels.')} ${inHouse ? `<button class="lnk inl" data-act="installdetail">${t('Voir le détail')}</button>` : t('Le détail est dans les réglages, carte « Version web ».')}</p>
+<div class="chips"><button class="chip on" data-act="installlater">${t('Plus tard')}</button><button class="chip" data-act="installnever">${t('Ne plus afficher')}</button></div></div>`;
+}
 const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>${['history', 'settings'].includes(U.screen) ? offlineBar() : ''}`;
 const field = (label, key, val, opts = {}) =>
   `<label class="fld${opts.wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}"><span>${E(label)}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
@@ -373,7 +419,7 @@ const loadQr = () =>
 function shareSheet() {
   const r = find('recipes', U.form?.id);
   if (!r) return '';
-  const link = shareLink(sharedPayloadOf(r));
+  const link = linkOf(sharedPayloadOf(r));
   loadQr()
     .then((qrcode) => {
       const q = qrcode(0, 'M');
@@ -384,7 +430,7 @@ function shareSheet() {
     })
     .catch(() => {});
   return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Partager cette recette')}"><span class="grab"></span><h2>${t('Partager cette recette')}</h2>
-<p class="sm">${t('À scanner avec l’appareil photo d’un téléphone où Coffeegeny est installé, ou à envoyer. Seuls le café et la recette sont partagés, avec ton prénom.')}</p>
+<p class="sm">${supa.isWeb() ? t('À scanner avec l’appareil photo d’un téléphone, ou à envoyer : le lien ouvre Coffeegeny dans le navigateur. Seuls le café et la recette sont partagés, avec ton prénom.') : t('À scanner avec l’appareil photo d’un téléphone où Coffeegeny est installé, ou à envoyer. Seuls le café et la recette sont partagés, avec ton prénom.')}</p>
 <div id="qrbox" class="qr"><span class="sm">${t('Chargement…')}</span></div>
 <button class="btn big" data-act="sharelink">${ic('share')}${t('Envoyer le lien')}</button></div>`;
 }
@@ -676,6 +722,7 @@ function settings() {
   const coffees = searchCoffees(d, U.cq).sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'done' ? 1 : -1));
   return `${topBack(t('Réglages'))}
 ${card('user', t('Mon compte'), `${field(t('Prénom'), 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">${t('Se déconnecter')}</button>`)}
+${supa.isWeb() ? webCard() : ''}
 ${card('globe', t('Langue'), `<div class="chips">${[['', t('Automatique')], ...Object.entries(LANGS)].map(([k, l]) => `<button class="chip ${langPref() === k ? 'on' : ''}" data-act="setlang" data-v="${k}">${E(l)}</button>`).join('')}</div>${langPref() ? '' : `<span class="sm">${t('Celle du téléphone : {l}', { l: LANGS[lang()] })}</span>`}`)}
 ${card('clock', t('Mesure de l’extraction'), `<label class="chk"><input type="checkbox" data-in="x.sound" ${soundOn() ? 'checked' : ''}> ${t('Bip et vibration à chaque étape du minuteur')}</label><span class="sm">${E(t(MEASURE_MODES[measureMode()].hint))}</span><div class="chips">${Object.entries(MEASURE_MODES)
     .filter(([k]) => k !== 'photo' || ocr.available())
@@ -702,7 +749,7 @@ ${card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imp
 ${card('shield', t('Mes données'), `<span class="sm">${t('Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.')}</span>
 <div class="chips"><button class="chip" data-act="exportdata">${t('Exporter mes données')}</button><label class="chip filechip">${t('Restaurer une sauvegarde')}<input type="file" accept="application/json,.json" data-in="x.backup" hidden></label><button class="chip" data-act="go" data-v="privacy">${t('Confidentialité')}</button></div>
 <button class="btn dng" data-act="deleteaccount">${ic('trash')}${t('Supprimer mon compte')}</button>`)}
-${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? t('Vérifie s’il existe une nouvelle version.') : upd.state === 'checking' ? t('Vérification…') : upd.state === 'error' ? E(upd.msg) : upd.newer ? t('Version {v} disponible.', { v: E(upd.version) }) : t('Tu as la dernière version.')}</span><div class="chips"><button class="chip" data-act="checkupd">${t('Vérifier')}</button>${upd?.newer ? `<button class="chip on" data-act="getupd">${t('Télécharger')}</button>` : ''}</div>`)}
+${supa.isWeb() ? card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : la version web se met à jour toute seule.')}</span>`) : card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? t('Vérifie s’il existe une nouvelle version.') : upd.state === 'checking' ? t('Vérification…') : upd.state === 'error' ? E(upd.msg) : upd.newer ? t('Version {v} disponible.', { v: E(upd.version) }) : t('Tu as la dernière version.')}</span><div class="chips"><button class="chip" data-act="checkupd">${t('Vérifier')}</button>${upd?.newer ? `<button class="chip on" data-act="getupd">${t('Télécharger')}</button>` : ''}</div>`)}
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
 }
 
@@ -723,7 +770,12 @@ ${rows.map((r, i) => `<div class="grid2 blendrow">${field(t('Origine'), `bl.${i}
 function photoBlock(F) {
   const img = F.photo ? `<img class="bagph" src="data:image/jpeg;base64,${F.photo}" alt="${t('Photo du paquet')}">` : '';
   const loading = F.photo === undefined && F.id ? `<span class="sm">${t('Chargement…')}</span>` : '';
-  const btns = ocr.available() ? `<button class="chip" data-act="bagphoto">${ic('camera')}${t(F.photo ? 'Reprendre la photo' : 'Photo du paquet')}</button>` : '';
+  // Sans appareil photo natif (version web) : choix d'une image, réduite en miniature dans le navigateur.
+  const btns = ocr.available()
+    ? `<button class="chip" data-act="bagphoto">${ic('camera')}${t(F.photo ? 'Reprendre la photo' : 'Photo du paquet')}</button>`
+    : supa.isWeb()
+      ? `<label class="chip filechip">${ic('camera')}${t(F.photo ? 'Reprendre la photo' : 'Photo du paquet')}<input type="file" accept="image/*" data-in="x.bagphoto" hidden></label>`
+      : '';
   const rm = F.photo ? `<button class="chip" data-act="bagphotorm">${ic('trash')}${t('Retirer')}</button>` : '';
   return img || loading || btns ? `<div class="photo">${img}${loading}<div class="chips">${btns}${rm}</div></div>` : '';
 }
@@ -968,6 +1020,17 @@ function tryWidgetLaunch() {
   ACT.launch();
   render();
 }
+const WEB_IMPORT = 'coffeegeny.web.import';
+let installShown = false; // une seule proposition automatique par ouverture
+function takeWebImport() {
+  try {
+    const v = localStorage.getItem(WEB_IMPORT);
+    if (v) localStorage.removeItem(WEB_IMPORT);
+    return v || '';
+  } catch {
+    return '';
+  }
+}
 let rendering = false;
 function render() {
   if (rendering) return; // un événement déclenché pendant le remplacement de l'écran ne relance pas de rendu
@@ -985,6 +1048,23 @@ function renderNow() {
     U.updPending = false;
     U.sheet = 'update';
   }
+  // Version web pas encore installée : popup d'installation au premier lancement, puis au plus une fois par
+  // jour après « Plus tard », 3 fois en tout (voir install.js).
+  if (supa.isWeb() && !U.sheet && !installShown && ['auth', 'household', 'matin'].includes(U.screen) && installOffer(installState(), Date.now(), isStandalone())) {
+    installShown = true;
+    const st = installState();
+    saveInstallState({ ...st, shown: (st.shown || 0) + 1, last: Date.now() });
+    U.sheet = 'install';
+  }
+  // Recette partagée ouverte depuis un lien web (?r=…) : aperçu dès que le foyer est là, même après connexion.
+  if (U.screen === 'matin' && !U.sheet) {
+    const pend = takeWebImport();
+    if (pend) {
+      U.importing = readShare(pend);
+      U.stack = ['matin'];
+      U.screen = 'import';
+    }
+  }
   const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
   let html;
   try {
@@ -998,7 +1078,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (focus) {
@@ -1212,7 +1292,7 @@ const ACT = {
   sharelink: async () => {
     const r = find('recipes', U.form?.id);
     const coffee = find('coffees', r.coffee_id);
-    await supa.shareText(`${t('Ma recette Coffeegeny : {name}', { name: coffee?.name || '' })}\n${shareLink(sharedPayloadOf(r))}`, coffee?.name || 'Coffeegeny');
+    await supa.shareText(`${t('Ma recette Coffeegeny : {name}', { name: coffee?.name || '' })}\n${linkOf(sharedPayloadOf(r))}`, coffee?.name || 'Coffeegeny');
   },
   importpaste: () => {
     U.importing = readShare(U.importText);
@@ -1699,6 +1779,34 @@ const ACT = {
       U.upd = { state: 'error', msg: e?.message || t('Erreur') };
     }
   },
+  installopen: () => (U.sheet = 'install'),
+  installlater: () => (U.sheet = ''),
+  installnever: () => {
+    saveInstallState({ ...installState(), never: true });
+    U.sheet = '';
+  },
+  installdetail: () => {
+    U.sheet = '';
+    if (U.screen !== 'settings') go('settings');
+  },
+  installnow: async () => {
+    const ev = installEvt;
+    if (!ev) return;
+    installEvt = null;
+    U.sheet = '';
+    ev.prompt();
+    const choice = await ev.userChoice.catch(() => null);
+    if (choice?.outcome === 'accepted') flash(t('Coffeegeny est installé sur ton écran d’accueil.'));
+  },
+  copyweblink: async () => {
+    try {
+      await navigator.clipboard.writeText(webBase());
+      flash(t('Lien copié : colle-le dans Safari.'));
+    } catch {
+      flash(webBase());
+    }
+  },
+  getandroid: () => supa.openUrl(ANDROID_URL),
   getupd: () => {
     U.sheet = '';
     return supa.openUrl(U.upd.url);
@@ -1791,6 +1899,18 @@ async function onChange(el) {
     setReminders(el.checked);
     syncReminders();
     return flash(t(el.checked ? 'Rappels activés' : 'Rappels désactivés'));
+  }
+  if (k === 'x.bagphoto') {
+    const file = el.files?.[0];
+    el.value = '';
+    if (!file || !U.form) return;
+    try {
+      const b64 = await thumbFromFile(file);
+      if (b64) Object.assign(U.form, { photo: b64, photoChanged: true });
+    } catch {
+      flash(t('Cette image ne peut pas être lue : essaie une autre photo.'));
+    }
+    return render();
   }
   if (k === 'x.backup') {
     const file = el.files?.[0];
@@ -1897,6 +2017,7 @@ async function enter(session) {
 // À l'ouverture et au retour dans l'appli (au plus toutes les 6 h) : nouvelle version publiée ?
 let lastUpdCheck = 0;
 async function autoUpdateCheck() {
+  if (supa.isWeb()) return; // la version web se met à jour toute seule : jamais de popup d'APK
   if (!supa.isNative() && !window.__forceUpdateCheck) return; // l'APK seulement
   if (Date.now() - lastUpdCheck < 6 * 3600000) return;
   lastUpdCheck = Date.now();
@@ -1982,6 +2103,31 @@ export function init(el) {
     render();
   };
   window.Capacitor?.Plugins?.App?.addListener?.('appUrlOpen', ({ url }) => onImport(url));
+  if (supa.isWeb()) {
+    // Lien de recette https://…/?r=… : gardé jusqu'à l'écran du matin (connexion Google comprise), puis retiré
+    // de l'adresse pour ne pas le rouvrir à chaque rechargement.
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('r')) {
+      try {
+        localStorage.setItem(WEB_IMPORT, window.location.href);
+      } catch {
+        /* ignore */
+      }
+      q.delete('r');
+      const rest = q.toString();
+      history.replaceState(history.state, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      installEvt = e;
+      if (U.sheet === 'install') render();
+    });
+    window.addEventListener('appinstalled', () => {
+      installEvt = null;
+      if (U.sheet === 'install') U.sheet = '';
+      render();
+    });
+  }
   // Raccourcis de l'icône : nouveau paquet, historique (« Refaire mon café » passe par le lien du widget).
   const onShortcut = (url) => {
     const m = String(url || '').match(/^com\.genyuslabs\.coffeegeny:\/\/(newcoffee|history)/);
