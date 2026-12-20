@@ -5,11 +5,13 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, startingPoint,
-  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearLabel, splitGear, freshness, freshLine, stockLeft, stockState, tasteAverage,
+  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearLabel, splitGear,
+  costPerCup, money, cleanBlend, blendLine, blendTotal, stars, ratingAverage, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
 import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart } from '../js/advice.js';
 import { searchCoffees, searchBrews } from '../js/search.js';
+import { evolution } from '../js/charts.js';
 import { setLang, t as tr, tn, lang } from '../js/i18n.js';
 import EN from '../js/lang/en.js';
 import { allKeys } from './i18n-keys.js';
@@ -371,6 +373,34 @@ t('communauté : catalogue et réglages de départ', () => {
   const g = communityStart([rows[0]], esp, { grind_step: 0.5 }, { dose: 18, out: 36 });
   assert.deepEqual([g.params.grind, g.params.out], [18, 39]);
   assert.equal(communityStart([], esp, {}, {}), null);
+});
+
+t('fiche café : prix par tasse, assemblage, note', () => {
+  assert.equal(costPerCup({ price: 14.5, bag_weight: 250 }, 18), 1.04);
+  assert.equal(costPerCup({ price: null, bag_weight: 250 }, 18), null);
+  assert.equal(money(1.04), '1,04\u00a0€');
+  const b = cleanBlend([{ name: ' Brésil ', pct: '60' }, { name: '', pct: 10 }, { name: 'Éthiopie', pct: '40,4' }, { name: 'Inde', pct: 140 }]);
+  assert.deepEqual(b, [{ name: 'Brésil', pct: 60 }, { name: 'Éthiopie', pct: 40 }, { name: 'Inde' }]);
+  assert.equal(blendLine(b), 'Brésil 60 % · Éthiopie 40 % · Inde');
+  assert.equal(blendTotal(b), 100);
+  assert.equal(stars(4), '★★★★☆');
+  assert.equal(stars(0), '');
+  assert.deepEqual(ratingAverage([{ rating: 5 }, { rating: 4 }, {}, { rating: 4 }]), { avg: 4.3, n: 3 });
+  const l = parseLabel('Kenya Nyeri\nFerme : Gatomboya\nLot n° 24-117\nRécolte 2025/26', [], new Date('2026-12-20'));
+  assert.deepEqual([l.producer, l.lot, l.harvest], ['Gatomboya', '24-117', '2025/26']);
+  assert.equal(parseLabel('Lot de 2 paquets', []).lot, undefined);
+});
+
+t('graphique d’évolution : mouture, temps et note', () => {
+  const br = (i, grind, time, rating) => ({ method_id: 'm-espresso', brewed_at: String(i), params: { grind, time }, ...(rating ? { rating } : {}) });
+  const brews = [br(4, 17.5, 29, 5), br(3, 18, 26, 4), br(2, 18.5, 22), br(1, 19, 20, 2)]; // la plus récente d'abord
+  const svg = evolution(brews, 'DF54');
+  assert.equal((svg.match(/<svg/g) || []).length, 3);
+  assert.match(svg, /DF54<\/span><b>17,5<\/b>/);
+  assert.match(svg, /<b>29 s<\/b>/);
+  assert.match(svg, /<b>5\/5<\/b>/);
+  assert.doesNotMatch(svg, /NaN/);
+  assert.equal(evolution(brews.slice(0, 2)), '');
 });
 
 t('isNewer (mises à jour)', () => {

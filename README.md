@@ -27,7 +27,7 @@ Ensuite, Coffeegeny propose le réglage de demain, d’après la dégustation, l
 
 ## Ce que fait l’appli
 
-- **Photo de l’étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes, date de torréfaction, poids du paquet). La lecture se fait sur le téléphone, hors ligne, et la photo est effacée aussitôt lue.
+- **Photo de l’étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes, date de torréfaction, poids du paquet). La lecture se fait sur le téléphone, hors ligne ; seule une miniature peut être gardée comme photo du paquet.
 - **Une mouture qui apprend** : tu indiques ton moulin (à crans, avec la taille d’un cran, ou sans cran, au dixième près) et sa graduation (mini et maxi), l’appli mesure sur tes tasses combien de secondes fait gagner un cran et calcule le réglage idéal à partir des dernières tasses du café. Un nouveau café démarre avec une mouture estimée d’après tes autres cafés.
 - **Mouture ou ratio** : quand le temps est bon, la dégustation décide. Acide, la tasse s’allonge ; amère ou plate, elle se raccourcit ; acide et amère à la fois, c’est la préparation qu’il faut soigner.
 - **Toutes les méthodes** (espresso, piston, pour-over, Chemex, Kalita, AeroPress, Clever, siphon, moka, café turc, filtre, cold brew), chacune avec ses propres champs, le ratio calculé automatiquement, et tes **méthodes perso** sur le modèle d’une autre.
@@ -36,6 +36,8 @@ Ensuite, Coffeegeny propose le réglage de demain, d’après la dégustation, l
 - **Fraîcheur et stock** : l’âge du café (au repos, au top, encore bon, vieillit, avec des repères différents pour l’espresso et les filtres) et ce qu’il reste dans le paquet, déduit de chaque tasse. L’appli prévient quand le paquet est presque fini, et le conseil tient compte de l’âge du café.
 - **Profil en toile d’araignée** : après chaque tasse notée, son profil comparé à la moyenne des précédentes ; dans l’historique, le profil moyen du café.
 - **Communauté** (facultatif) : un catalogue commun de moulins et de machines, et des réglages de départ tirés des recettes validées d’autres foyers avec le même moulin — seulement des médianes d’au moins 3 foyers, sans rien qui permette de les reconnaître.
+- **Fiche café complète** : producteur, lot, récolte, photo du paquet, composition des assemblages, prix et coût de la tasse.
+- **Note globale** en étoiles, les meilleures tasses, et l’**évolution** de chaque café (mouture, temps, note).
 - **Historique** de toutes les tasses, par café ou pour tout le foyer.
 - **Foyer partagé** : on partage cafés et recettes avec les personnes qui utilisent la même machine ; chacun signe ses tasses. On rejoint un foyer avec un code d’invitation.
 - **Français ou anglais**, selon la langue du téléphone ou au choix dans les réglages (retenu sur le compte) ; dates et nombres au format du pays.

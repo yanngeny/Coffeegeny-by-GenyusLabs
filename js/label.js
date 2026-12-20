@@ -247,7 +247,14 @@ export function parseLabel(text, roasters = [], now = new Date()) {
   }
   if (out.decaf && out.name && !/deca/i.test(strip(out.name))) out.name = `Décaféiné ${out.name}`;
 
-  // 8) date de torréfaction et poids du paquet
+  // 8) producteur, lot, récolte
+  if (tagged.farm) out.producer = cap(tagged.farm.toLowerCase());
+  const lot = raw.match(/\b(?:lot|batch)\s*(?:n°|no\.?|#|:)?\s*([A-Z0-9][A-Z0-9/-]{1,15})\b/i);
+  if (lot && /\d/.test(lot[1])) out.lot = lot[1].toUpperCase();
+  const harv = flat.match(/\b(?:recolte|harvest|cosecha|crop)\s*:?\s*((?:20)?\d{2}(?:\s*[\/-]\s*(?:20)?\d{2})?)\b/);
+  if (harv) out.harvest = harv[1].replace(/\s+/g, '');
+
+  // 9) date de torréfaction et poids du paquet
   const rd = roastDate(low, now);
   if (rd) out.roast_date = rd;
   const w = bagWeight(flat);
@@ -259,7 +266,7 @@ export function parseLabel(text, roasters = [], now = new Date()) {
 // Valeurs que la lecture d'étiquette peut produire (traduites à l'affichage, voir i18n).
 export const LABEL_VALUES = [...COUNTRIES.map(([c]) => c), ...PROCESSES.map(([p]) => p), ...ROASTS.map(([r]) => r), 'Assemblage', 'Décaféiné'];
 
-export const LABEL_KEYS = ['name', 'roaster', 'country', 'region', 'process', 'altitude', 'sca', 'variety', 'roast', 'species', 'profile', 'decaf', 'roast_date', 'bag_weight'];
+export const LABEL_KEYS = ['name', 'roaster', 'country', 'region', 'process', 'altitude', 'sca', 'variety', 'roast', 'species', 'profile', 'decaf', 'roast_date', 'bag_weight', 'producer', 'lot', 'harvest'];
 
 /* ---------- date de torréfaction ---------- */
 const MONTHS = [[/^jan/, 1], [/^fe[vb]/, 2], [/^mar/, 3], [/^(avr|apr)/, 4], [/^(mai|may)/, 5], [/^(juin|jun)/, 6], [/^(juil|jul)/, 7], [/^(aou|aug)/, 8], [/^sep/, 9], [/^oct/, 10], [/^nov/, 11], [/^dec/, 12]];

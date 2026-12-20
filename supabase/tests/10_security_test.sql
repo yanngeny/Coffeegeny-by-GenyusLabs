@@ -29,8 +29,11 @@ select public.t_assert(invite_code ~ '^[A-HJKMNP-Z2-9]{12}$', 'code d’invitati
 insert into public.setups (household_id, name) select household_id, 'Cuisine' from public.profiles where id = auth.uid();
 insert into public.coffees (household_id, name) select household_id, 'Burundi' from public.profiles where id = auth.uid();
 insert into public.custom_methods (household_id, name, base_method) select household_id, 'Chemex maison', 'm-pourover' from public.profiles where id = auth.uid();
+insert into public.coffee_photos (coffee_id, household_id, data) select id, household_id, 'AAAA' from public.coffees;
+select public.t_assert((select count(*) from public.coffee_photos) = 1, 'photo du paquet enregistrée');
 reset role;
 select invite_code as code, id as hid from public.households \gset
+select id as cid from public.coffees \gset
 set role authenticated;
 
 -- Un intrus ne voit rien et ne peut rien écrire.
@@ -39,6 +42,9 @@ select public.t_assert((select count(*) from public.coffees) = 0, 'intrus : aucu
 select public.t_assert((select count(*) from public.households) = 0, 'intrus : aucun foyer visible');
 select public.t_refused(format('insert into public.coffees (household_id, name) values (%L, %L)', :'hid', 'Intrus'), 'intrus : écriture dans un autre foyer');
 select public.t_assert((select count(*) from public.custom_methods) = 0, 'intrus : aucune méthode perso visible');
+select public.t_assert((select count(*) from public.coffee_photos) = 0, 'intrus : aucune photo visible');
+select public.t_refused(format('insert into public.coffee_photos (coffee_id, household_id, data) values (%L, %L, %L)', :'cid', :'hid', 'xx'), 'intrus : photo dans un autre foyer');
+select public.t_refused(format('insert into public.brews (household_id, coffee_id, method_id, rating) values (%L, gen_random_uuid(), %L, 6)', :'hid', 'm-espresso'), 'note hors de 1 à 5');
 select public.t_refused(format('insert into public.custom_methods (household_id, name, base_method) values (%L, %L, %L)', :'hid', 'Intrus', 'm-espresso'), 'intrus : méthode perso dans un autre foyer');
 -- Limite d'essais : 10 codes faux, puis même le bon code est refusé.
 select public.t_assert((public.join_household('WRONGWRONG01')).id is null, 'code faux sans erreur');

@@ -163,6 +163,19 @@ export async function communitySettings(grinderId, methodId, roaster = '', coffe
   return error ? [] : data || [];
 }
 
+// Photo du paquet (miniature) : chargée à la demande, jamais mise en cache sur le téléphone.
+export async function getPhoto(coffeeId) {
+  const { data, error } = await sb.from('coffee_photos').select('data').eq('coffee_id', coffeeId).maybeSingle();
+  return error ? '' : data?.data || '';
+}
+export async function setPhoto(coffeeId, b64) {
+  if (!b64) {
+    ok(await sb.from('coffee_photos').delete().eq('coffee_id', coffeeId));
+    return;
+  }
+  ok(await sb.from('coffee_photos').upsert({ coffee_id: coffeeId, household_id: hid(), data: b64, updated_at: new Date().toISOString() }));
+}
+
 export async function renameHousehold(name) {
   D.household = ok(await sb.from('households').update({ name }).eq('id', hid()).select().single());
   saveCache();

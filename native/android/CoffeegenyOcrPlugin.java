@@ -24,6 +24,7 @@ import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 
 /**
@@ -32,6 +33,8 @@ import java.io.File;
  *
  * scan() ouvre l'appareil photo ; la photo est écrite dans le cache privé de l'appli
  * (jamais dans la photothèque), lue, puis supprimée aussitôt, que la lecture réussisse ou non.
+ * Options : ocr (lire le texte, par défaut oui) et thumbnail (renvoyer aussi une miniature JPEG de 480 px
+ * en base64, pour la photo du paquet).
  */
 @CapacitorPlugin(name = "CoffeegenyOcr")
 public class CoffeegenyOcrPlugin extends Plugin {
@@ -93,7 +96,17 @@ public class CoffeegenyOcrPlugin extends Plugin {
                 call.reject("Image illisible");
                 return;
             }
-            recognize(call, bmp);
+            Boolean wantThumb = call.getBoolean("thumbnail", false);
+            Boolean wantText = call.getBoolean("ocr", true);
+            String thumb = Boolean.TRUE.equals(wantThumb) ? thumbnail(bmp) : null;
+            if (Boolean.FALSE.equals(wantText)) {
+                JSObject out = new JSObject();
+                out.put("text", "");
+                if (thumb != null) out.put("thumb", thumb);
+                call.resolve(out);
+                return;
+            }
+            recognize(call, bmp, thumb);
         } catch (Exception e) {
             wipe(f);
             call.reject("Lecture impossible : " + e.getMessage());
@@ -119,11 +132,25 @@ public class CoffeegenyOcrPlugin extends Plugin {
         return Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
     }
 
+    /** Miniature JPEG (480 px au plus grand côté, qualité 70) en base64, sans retour à la ligne. */
+    private static String thumbnail(Bitmap bmp) {
+        float r = Math.min(1f, 480f / Math.max(bmp.getWidth(), bmp.getHeight()));
+        Bitmap small = r < 1f ? Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(bmp.getWidth() * r)), Math.max(1, Math.round(bmp.getHeight() * r)), true) : bmp;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        small.compress(Bitmap.CompressFormat.JPEG, 70, out);
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+    }
+
     private void recognize(PluginCall call, Bitmap bmp) {
+        recognize(call, bmp, null);
+    }
+
+    private void recognize(PluginCall call, Bitmap bmp, String thumb) {
         recognizer().process(InputImage.fromBitmap(bmp, 0))
                 .addOnSuccessListener(result -> {
                     JSObject out = new JSObject();
                     out.put("text", result.getText());
+                    if (thumb != null) out.put("thumb", thumb);
                     call.resolve(out);
                 })
                 .addOnFailureListener(e -> call.reject("Lecture impossible : " + e.getMessage()));

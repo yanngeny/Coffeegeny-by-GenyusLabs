@@ -306,3 +306,31 @@ export function splitGear(text) {
   const i = s.indexOf(' ');
   return i < 0 ? { brand: s, model: s } : { brand: s.slice(0, i), model: s.slice(i + 1) };
 }
+
+/* ---------- prix, assemblage, note ---------- */
+
+// Montant en euros au format de la langue (« 0,58 € », « €0.58 »).
+export const money = (n) => (n === null || n === undefined || !Number.isFinite(+n) ? '' : (+n).toLocaleString(locale(), { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+// Coût d'une tasse : prix du paquet ÷ son poids × la dose. null si une donnée manque.
+export function costPerCup(coffee, dose) {
+  const p = num(coffee?.price);
+  const w = num(coffee?.bag_weight);
+  const d = num(dose);
+  return p !== null && w > 0 && d > 0 ? Math.round(((p / w) * d) * 100) / 100 : null;
+}
+// Composition d'un assemblage : lignes { name, pct } nettoyées (nom obligatoire, pourcentage de 0 à 100).
+export function cleanBlend(rows) {
+  return (rows || [])
+    .map((r) => ({ name: String(r?.name || '').trim().slice(0, 40), pct: num(r?.pct) }))
+    .filter((r) => r.name)
+    .map((r) => (r.pct !== null && r.pct >= 0 && r.pct <= 100 ? { name: r.name, pct: Math.round(r.pct) } : { name: r.name }));
+}
+export const blendLine = (rows) => cleanBlend(rows).map((r) => (r.pct !== undefined ? `${r.name} ${r.pct} %` : r.name)).join(' · ');
+export const blendTotal = (rows) => cleanBlend(rows).reduce((s, r) => s + (r.pct || 0), 0);
+// Note globale de 1 à 5 en étoiles.
+export const stars = (n) => (n >= 1 && n <= 5 ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
+// Note moyenne des tasses notées, arrondie au dixième ; { avg, n }.
+export function ratingAverage(brews) {
+  const r = brews.map((b) => b.rating).filter((x) => x >= 1 && x <= 5);
+  return r.length ? { avg: Math.round((r.reduce((a, b) => a + b, 0) / r.length) * 10) / 10, n: r.length } : { avg: null, n: 0 };
+}

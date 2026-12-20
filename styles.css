@@ -234,3 +234,24 @@ label.chk.left input{margin-top:2px;flex:none}
 .note.comm{display:flex;gap:8px;align-items:flex-start;background:var(--other);color:var(--other-ink)}
 .note.comm .ic{width:18px;height:18px;flex:none;margin-top:2px}
 .note.comm .sm{color:inherit;opacity:.8}
+
+.photo{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.bagph{width:100%;max-height:260px;object-fit:cover;border-radius:16px;border:1px solid var(--line)}
+.cost{display:flex;flex-direction:column;justify-content:center;padding:0 6px}
+.cost b{font-size:20px}
+
+.stars{display:flex;gap:6px;justify-content:center}
+.star{background:none;border:0;font-size:38px;line-height:1;color:var(--line);padding:4px;min-width:48px;min-height:48px}
+.star.on{color:#e0a100}
+.rstars{color:#e0a100;font-size:14px;letter-spacing:1px}
+.evo{display:flex;flex-direction:column;gap:2px}
+.evo-h{display:flex;gap:8px;align-items:baseline;font-size:13px;color:var(--muted)}
+.evo-h b{color:var(--text);font-size:15px}
+.evo-h .sm{margin-left:auto;font-size:12px}
+.evo-g{width:100%;height:auto}
+.evo-g polyline{fill:none;stroke:var(--brand);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.evo-g circle{fill:var(--brand)}
+.evo-g.time polyline{stroke:var(--other-ink)}
+.evo-g.time circle{fill:var(--other-ink)}
+.evo-g.rating polyline{stroke:#e0a100}
+.evo-g.rating circle{fill:#e0a100}

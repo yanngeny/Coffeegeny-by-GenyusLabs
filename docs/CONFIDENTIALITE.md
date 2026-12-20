@@ -24,7 +24,7 @@ Si le propriétaire du foyer l’active dans Réglages › Communauté, les rece
 
 ## Où elles sont stockées
 
-Chez Supabase (sous-traitant), dans un centre de données situé en Irlande (Union européenne). La connexion avec Google passe par Google. Les photos d’étiquettes sont lues sur ton téléphone et effacées aussitôt : elles ne sont jamais envoyées.
+Chez Supabase (sous-traitant), dans un centre de données situé en Irlande (Union européenne). La connexion avec Google passe par Google. Les photos d’étiquettes et de balance sont lues sur ton téléphone et effacées aussitôt. Seule une miniature de la photo du paquet (480 pixels) est gardée avec la fiche du café, visible des membres du foyer ; tu peux la retirer à tout moment.
 
 ## Combien de temps
 

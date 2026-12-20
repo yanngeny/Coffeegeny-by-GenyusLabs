@@ -1,5 +1,6 @@
 // Lecture photo : l'appareil photo et la reconnaissance de texte tournent sur le téléphone (plugin natif
-// CoffeegenyOcr, modèle ML Kit embarqué). La photo va dans le cache privé de l'appli, est lue puis supprimée.
+// CoffeegenyOcr, modèle ML Kit embarqué). La photo va dans le cache privé de l'appli, est lue puis supprimée ;
+// seule une miniature peut être renvoyée, pour servir de photo du paquet.
 const plugin = () => window.Capacitor?.Plugins?.CoffeegenyOcr;
 export const available = () => !!plugin();
 
@@ -7,4 +8,16 @@ export const available = () => !!plugin();
 export async function scan() {
   const { text, cancelled } = await plugin().scan();
   return cancelled ? '' : String(text || '');
+}
+
+// Étiquette : texte lu et miniature de la même photo ({ text: '', thumb: '' } si annulé).
+export async function scanWithThumb() {
+  const { text, thumb, cancelled } = await plugin().scan({ thumbnail: true });
+  return cancelled ? { text: '', thumb: '' } : { text: String(text || ''), thumb: thumb || '' };
+}
+
+// Photo du paquet seule (sans lecture du texte) : miniature JPEG en base64, ou '' si annulé.
+export async function photo() {
+  const { thumb, cancelled } = await plugin().scan({ thumbnail: true, ocr: false });
+  return cancelled ? '' : thumb || '';
 }
