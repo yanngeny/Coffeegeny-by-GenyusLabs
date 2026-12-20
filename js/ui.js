@@ -12,6 +12,7 @@ import { nextAdvice, grindScale, learnedStart, communityStart } from './advice.j
 import { searchBrews, searchCoffees } from './search.js';
 import { evolution } from './charts.js';
 import { brewsCsv, coffeesCsv, journalPdf, cupImage } from './export.js';
+import { updateWidget, listenWidgetLaunch } from './widget.js';
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
 import * as ocr from './ocr.js';
@@ -637,6 +638,31 @@ ${PRIVACY().map(([title, body]) => `<section class="priv"><h2>${E(title)}</h2><p
 }
 
 /* ---------- rendu ---------- */
+// Widget : le café en cours, sa recette et la mouture, ou rien (textes par défaut) tant que rien n'est choisi.
+function syncWidget() {
+  const setup = D().profile?.household_id ? currentSetup() : null;
+  const coffee = setup ? currentCoffee() : null;
+  if (!coffee) return updateWidget({ title: '', subtitle: '', action: t('Lancer') });
+  const r = currentRecipe();
+  const m = methodOf(r?.method_id || setupMethods(setup)[0].id);
+  const p = r?.params || firstParams(coffee, m.id, setup).params;
+  const sub = [r ? recipeLabel(r) : mName(m), headline(m, p), num(p.grind) !== null ? `${grinderName(setup)} ${fr(num(p.grind), 2)}` : ''].filter(Boolean).join(' · ');
+  updateWidget({ title: coffee.name, subtitle: sub, action: t('Lancer') });
+}
+// Bouton du widget : on lance la tasse dès que les données du foyer sont là.
+let launchWanted = false;
+function widgetLaunch() {
+  launchWanted = true;
+  tryWidgetLaunch();
+}
+function tryWidgetLaunch() {
+  if (!launchWanted || !D().profile?.household_id || !currentSetup() || !currentCoffee()) return;
+  if (['chrono', 'result'].includes(U.screen)) return (launchWanted = false);
+  launchWanted = false;
+  home();
+  ACT.launch();
+  render();
+}
 let rendering = false;
 function render() {
   if (rendering) return; // un événement déclenché pendant le remplacement de l'écran ne relance pas de rendu
@@ -646,6 +672,7 @@ function render() {
   } finally {
     rendering = false;
   }
+  syncWidget();
 }
 function renderNow() {
   // Popup de nouvelle version : jamais pendant une tasse, un formulaire ou un autre panneau.
@@ -1373,6 +1400,7 @@ async function enter(session) {
   if (!D().profile?.household_id) U.screen = 'household';
   else if (['loading', 'auth', 'household'].includes(U.screen)) U.screen = 'matin';
   render();
+  tryWidgetLaunch();
   autoUpdateCheck();
 }
 // À l'ouverture et au retour dans l'appli (au plus toutes les 6 h) : nouvelle version publiée ?
@@ -1431,6 +1459,7 @@ export function init(el) {
   data.onChange(() => {
     if (!['chrono', 'result', 'coffee', 'recipe', 'setup', 'auth'].includes(U.screen)) render();
   });
+  listenWidgetLaunch(widgetLaunch);
   supa.listenDeepLinks((msg) => {
     U.auth.info = msg;
     render();

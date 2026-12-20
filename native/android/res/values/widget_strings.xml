@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Brew my coffee again</string>
+    <string name="widget_description">Your current coffee and its recipe, one tap from the timer.</string>
+    <string name="widget_empty_title">Coffeegeny</string>
+    <string name="widget_empty_subtitle">Open the app to choose your coffee.</string>
+    <string name="widget_action">Start</string>
+</resources>

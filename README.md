@@ -39,6 +39,7 @@ Ensuite, Coffeegeny propose le réglage de demain, d’après la dégustation, l
 - **Fiche café complète** : producteur, lot, récolte, photo du paquet, composition des assemblages, prix et coût de la tasse.
 - **Note globale** en étoiles, les meilleures tasses, et l’**évolution** de chaque café (mouture, temps, note).
 - **Exports** : ton carnet en PDF, tes tasses et tes cafés en tableau (CSV pour Excel, Numbers ou Google Sheets), et une image de ta tasse à partager.
+- **Widget Android « Refaire mon café »** : le café en cours et sa recette sur l’écran d’accueil, et un bouton qui ouvre l’appli directement sur le chrono.
 - **Historique** de toutes les tasses, par café ou pour tout le foyer.
 - **Foyer partagé** : on partage cafés et recettes avec les personnes qui utilisent la même machine ; chacun signe ses tasses. On rejoint un foyer avec un code d’invitation.
 - **Français ou anglais**, selon la langue du téléphone ou au choix dans les réglages (retenu sur le compte) ; dates et nombres au format du pays.

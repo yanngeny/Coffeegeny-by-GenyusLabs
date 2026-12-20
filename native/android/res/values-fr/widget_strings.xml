@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Refaire mon café</string>
+    <string name="widget_description">Ton café en cours et sa recette, à un geste du chrono.</string>
+    <string name="widget_empty_title">Coffeegeny</string>
+    <string name="widget_empty_subtitle">Ouvre l’appli pour choisir ton café.</string>
+    <string name="widget_action">Lancer</string>
+</resources>

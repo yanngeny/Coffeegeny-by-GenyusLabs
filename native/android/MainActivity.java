@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(CoffeegenyOcrPlugin.class);
+        registerPlugin(CoffeegenyWidgetPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

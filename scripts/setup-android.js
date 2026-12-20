@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync, cpSync } from 'no
 
 const pkgDir = 'android/app/src/main/java/com/genyuslabs/coffeegeny';
 mkdirSync(pkgDir, { recursive: true });
-for (const f of ['MainActivity.java', 'CoffeegenyOcrPlugin.java']) copyFileSync(`native/android/${f}`, `${pkgDir}/${f}`);
+for (const f of ['MainActivity.java', 'CoffeegenyOcrPlugin.java', 'CoffeeWidget.java', 'CoffeegenyWidgetPlugin.java']) copyFileSync(`native/android/${f}`, `${pkgDir}/${f}`);
 
 // Lecture de texte sur le téléphone (modèle embarqué, hors ligne).
 const gradlePath = 'android/app/build.gradle';
@@ -44,7 +44,17 @@ if (!xml.includes('<queries>')) {
     '<data android:scheme="https"/></intent></queries>\n    <application';
   xml = xml.replace('<application', queries);
 }
+// Widget d'écran d'accueil « Refaire mon café ».
+if (!xml.includes('.CoffeeWidget')) {
+  const receiver =
+    '<receiver android:name=".CoffeeWidget" android:exported="false" android:label="@string/widget_name">\n' +
+    '            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>\n' +
+    '            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_coffee_info" />\n' +
+    '        </receiver>\n    </application>';
+  xml = xml.replace('</application>', receiver);
+  if (!xml.includes('.CoffeeWidget')) throw new Error('Manifeste : widget non ajouté');
+}
 writeFileSync(manifestPath, xml);
 
 cpSync('native/android/res', 'android/app/src/main/res', { recursive: true });
-console.log('Lecture d’étiquette, lien de connexion, liens https et icône installés');
+console.log('Lecture d’étiquette, widget, lien de connexion, liens https et icône installés');
