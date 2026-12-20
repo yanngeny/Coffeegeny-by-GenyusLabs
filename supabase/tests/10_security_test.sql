@@ -28,6 +28,7 @@ set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 select public.t_assert(invite_code ~ '^[A-HJKMNP-Z2-9]{12}$', 'code d’invitation de 12 caractères') from public.create_household('Maison');
 insert into public.setups (household_id, name) select household_id, 'Cuisine' from public.profiles where id = auth.uid();
 insert into public.coffees (household_id, name) select household_id, 'Burundi' from public.profiles where id = auth.uid();
+insert into public.custom_methods (household_id, name, base_method) select household_id, 'Chemex maison', 'm-pourover' from public.profiles where id = auth.uid();
 reset role;
 select invite_code as code, id as hid from public.households \gset
 set role authenticated;
@@ -37,6 +38,8 @@ set request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
 select public.t_assert((select count(*) from public.coffees) = 0, 'intrus : aucun café visible');
 select public.t_assert((select count(*) from public.households) = 0, 'intrus : aucun foyer visible');
 select public.t_refused(format('insert into public.coffees (household_id, name) values (%L, %L)', :'hid', 'Intrus'), 'intrus : écriture dans un autre foyer');
+select public.t_assert((select count(*) from public.custom_methods) = 0, 'intrus : aucune méthode perso visible');
+select public.t_refused(format('insert into public.custom_methods (household_id, name, base_method) values (%L, %L, %L)', :'hid', 'Intrus', 'm-espresso'), 'intrus : méthode perso dans un autre foyer');
 -- Limite d'essais : 10 codes faux, puis même le bon code est refusé.
 select public.t_assert((public.join_household('WRONGWRONG01')).id is null, 'code faux sans erreur');
 select public.join_household('WRONGWRONG02') \g /dev/null

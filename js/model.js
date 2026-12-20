@@ -32,8 +32,27 @@ export const METHODS = [
   { id: 'm-moka', name: 'Moka', ratio: 'water', clock: 'time', fields: ['dose', 'water', 'grind', 'time'] },
   { id: 'm-filtre', name: 'Filtre', ratio: 'water', clock: null, fields: ['dose', 'water', 'grind'] },
   { id: 'm-coldbrew', name: 'Cold brew', ratio: 'water', clock: null, fields: ['dose', 'water', 'grind', 'steepH'] },
+  { id: 'm-chemex', name: 'Chemex', ratio: 'water', clock: 'time', fields: ['dose', 'water', 'grind', 'bloom', 'pours', 'time', 'temp'] },
+  { id: 'm-kalita', name: 'Kalita Wave', ratio: 'water', clock: 'time', fields: ['dose', 'water', 'grind', 'bloom', 'pours', 'time', 'temp'] },
+  { id: 'm-clever', name: 'Clever Dripper', ratio: 'water', clock: 'steep', fields: ['dose', 'water', 'grind', 'steep', 'temp'] },
+  { id: 'm-siphon', name: 'Siphon', ratio: 'water', clock: 'steep', fields: ['dose', 'water', 'grind', 'steep', 'temp'] },
+  { id: 'm-turc', name: 'Café turc', ratio: 'water', clock: 'time', fields: ['dose', 'water', 'grind', 'time'] },
 ];
-export const methodOf = (id) => METHODS.find((m) => m.id === id) || null;
+
+// Méthodes personnalisées du foyer : un nom, et une méthode modèle dont elles reprennent champs, ratio et chrono.
+let CUSTOM = [];
+export function setCustomMethods(rows = []) {
+  CUSTOM = rows
+    .map((r) => {
+      const base = METHODS.find((m) => m.id === r.base_method);
+      return base ? { ...base, id: `x-${r.id}`, name: r.name, base: base.id, custom: true, rowId: r.id } : null;
+    })
+    .filter(Boolean);
+}
+export const allMethods = () => [...METHODS, ...CUSTOM];
+export const methodOf = (id) => METHODS.find((m) => m.id === id) || CUSTOM.find((m) => m.id === id) || null;
+// Valeurs de départ d'une méthode (une méthode perso prend celles de son modèle).
+export const defaultsOf = (id) => ({ ...(DEFAULTS[methodOf(id)?.base || id] || {}) });
 
 // Valeurs proposées pour une toute première recette.
 export const DEFAULTS = {
@@ -44,6 +63,11 @@ export const DEFAULTS = {
   'm-moka': { dose: 15, water: 150 },
   'm-filtre': { dose: 30, water: 500 },
   'm-coldbrew': { dose: 80, water: 1000, steepH: 16 },
+  'm-chemex': { dose: 30, water: 500, bloom: 45, pours: 3, temp: 94 },
+  'm-kalita': { dose: 15, water: 250, bloom: 30, pours: 4, temp: 93 },
+  'm-clever': { dose: 18, water: 300, steep: 180, temp: 94 },
+  'm-siphon': { dose: 20, water: 300, steep: 75, temp: 92 },
+  'm-turc': { dose: 8, water: 80 },
 };
 
 // Dégustation : liste fixe, notée de 0 à 5 ; un critère jamais touché n'est pas enregistré.
@@ -54,6 +78,10 @@ export const TASTE = [
   ['sweetness', 'Douceur'],
   ['astringency', 'Astringence'],
 ];
+
+// Suggestions de matériel (traduites à l'affichage ; texte libre accepté).
+export const BASKETS = ['Simple 7 g', 'Double 18 g', 'Double 20 g', 'Triple 21 g', 'IMS 18 g', 'VST 18 g', 'Porte-filtre sans fond'];
+export const WATERS = ['Robinet', 'Filtrée', 'Minérale', 'Eau de recette (minéralisée)'];
 
 export const PROCESSES = ['Lavé', 'Nature', 'Honey', 'Semi-lavé', 'Moussonné', 'Anaérobie', 'Assemblage'];
 export const STATUS = { test: 'À tester', tune: 'À affiner', ok: 'Validée' };
@@ -213,7 +241,8 @@ export function freshness(roastDate, methodId, now = new Date()) {
   if (Number.isNaN(+d)) return null;
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
   const days = Math.max(0, Math.round((today - d) / 86400000)); // en jours calendaires
-  const [rest, peak, ok] = FRESH[methodId === 'm-espresso' || methodId === 'm-moka' ? 'espresso' : 'filter'];
+  const base = methodOf(methodId)?.base || methodId;
+  const [rest, peak, ok] = FRESH[base === 'm-espresso' || base === 'm-moka' ? 'espresso' : 'filter'];
   const phase = days < rest ? 'rest' : days <= peak ? 'peak' : days <= ok ? 'ok' : 'old';
   const label = t({ rest: 'au repos', peak: 'au top', ok: 'encore bon', old: 'vieillit' }[phase]);
   return { days, phase, label, readyIn: phase === 'rest' ? rest - days : 0 };

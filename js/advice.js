@@ -97,7 +97,7 @@ const RATIO = { out: { step: 0.25, min: 1.5, max: 3.5 }, water: { step: 1, min: 
 
 // Nouveau ratio : plus long (+1) ou plus court (−1), arrondi au gramme. null si hors des bornes raisonnables.
 function shiftRatio(method, params, sign) {
-  if (method.id === 'm-coldbrew') return null;
+  if ((method.base || method.id) === 'm-coldbrew') return null;
   const R = RATIO[method.ratio];
   const r = ratioOf(method, params);
   const dose = num(params.dose);
@@ -194,7 +194,7 @@ function grindMove(dir, why, method, params, target, sc, learn) {
     learn.n = n;
   } else {
     // Sans chrono : un pas mesuré, plus large pour les méthodes douces (piston, filtre) que pour l'espresso.
-    const step = sc.range ? Math.max(sc.res, sc.range * (method?.id === 'm-espresso' ? 0.01 : 0.03)) : sc.unit;
+    const step = sc.range ? Math.max(sc.res, sc.range * ((method?.base || method?.id) === 'm-espresso' ? 0.01 : 0.03)) : sc.unit;
     c += dir === 'coarser' ? step : -step;
   }
   let grind = roundTo(fromCoarse(c, sc), sc.res);

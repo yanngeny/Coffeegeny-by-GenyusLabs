@@ -2,7 +2,7 @@
 // fixes passés à t() au moment de l'affichage (méthodes, champs, critères, procédés, pays…).
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { METHODS, FIELDS, TASTE, STATUS, PROCESSES } from '../js/model.js';
+import { METHODS, FIELDS, TASTE, STATUS, PROCESSES, BASKETS, WATERS } from '../js/model.js';
 import { MEASURE_MODES } from '../js/scale.js';
 import { LABEL_VALUES } from '../js/label.js';
 
@@ -46,7 +46,7 @@ export function allKeys() {
   for (const f of Object.values(FIELDS)) keys.add(f.label);
   for (const [, l] of TASTE) keys.add(l);
   for (const l of Object.values(STATUS)) keys.add(l);
-  for (const p of PROCESSES) keys.add(p);
+  for (const p of [...PROCESSES, ...BASKETS, ...WATERS]) keys.add(p);
   for (const m of Object.values(MEASURE_MODES)) keys.add(m.label), keys.add(m.hint);
   for (const v of LABEL_VALUES) keys.add(v);
   // valeurs techniques lues dans les conditions des appels (« dir === 'coarser' ? … ») : pas du texte affiché

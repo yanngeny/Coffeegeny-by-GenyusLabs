@@ -5,17 +5,18 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, startingPoint,
-  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, freshness, freshLine, stockLeft, stockState, tasteAverage,
+  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
 import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart } from '../js/advice.js';
+import { searchCoffees, searchBrews } from '../js/search.js';
 import { setLang, t as tr, tn, lang } from '../js/i18n.js';
 import EN from '../js/lang/en.js';
 import { allKeys } from './i18n-keys.js';
 import { SECTIONS as PRIVACY } from '../js/privacy.js';
 
 setLang('fr'); // les tests de logique sont écrits en français
-import { isNewer, releaseNotes } from '../js/update.js';
+import { isNewer, releaseNotes, missedReleases, releaseTitle } from '../js/update.js';
 import { parseLabel } from '../js/label.js';
 import { parseScale } from '../js/scale.js';
 
@@ -280,6 +281,77 @@ t('notes de version lisibles', () => {
   assert.deepEqual(releaseNotes("Coffeegeny 2.3.0 : choix de la mesure\n\n- Trois façons de mesurer\n- Photo de la balance\n"), ['Trois façons de mesurer', 'Photo de la balance']);
   assert.deepEqual(releaseNotes('Coffeegeny 2.2.1 : adresse de contact'), ['adresse de contact']);
   assert.deepEqual(releaseNotes('**Full Changelog**: https://github.com/x/y/compare/a...b'), []);
+});
+
+t('mise à jour : nouveautés cumulées des versions manquées', () => {
+  const rel = (tag, body, extra = {}) => ({ tag_name: tag, body, ...extra });
+  const list = [
+    rel('v2.7.1', 'Coffeegeny 2.7.1 : moulins à crans\n\n- Moulin sans cran'),
+    rel('v2.8.0-beta', 'x', { prerelease: true }),
+    rel('v2.6.0', 'Coffeegeny 2.6.0 : anglais\n\n- Toute l’appli en anglais'),
+    rel('v2.7.0', 'Coffeegeny 2.7.0 : une mouture qui apprend\n\n- Graduation\n- Ratio'),
+    rel('v2.5.0', 'Coffeegeny 2.5.0 : stock'),
+    rel('v2.9.0', 'brouillon', { draft: true }),
+  ];
+  const m = missedReleases(list, '2.5.0');
+  assert.deepEqual(m.map((r) => r.version), ['2.7.1', '2.7.0', '2.6.0']);
+  assert.deepEqual(m[1].notes, ['Graduation', 'Ratio']);
+  assert.equal(m[1].title, 'une mouture qui apprend');
+  assert.deepEqual(missedReleases(list, '2.7.1'), []);
+  assert.equal(releaseTitle('- seulement une liste'), '');
+});
+
+t('recherche : cafés et tasses, sans accents ni casse, tous les mots', () => {
+  const d = {
+    roasters: [{ id: 'r1', name: 'Les Cafés Félix' }],
+    coffees: [
+      { id: 'c1', name: 'Kayanza', roaster_id: 'r1', country: 'Burundi', process: 'Lavé', profile: 'Fruits rouges, cacao' },
+      { id: 'c2', name: 'Guji', country: 'Éthiopie', process: 'Nature', profile: 'Jasmin' },
+      { id: 'c3', name: 'Sans caf', decaf: true, country: 'Colombie' },
+    ],
+    brews: [
+      { id: 'b1', coffee_id: 'c1', method_id: 'm-espresso', notes: 'super crema', rating: 5 },
+      { id: 'b2', coffee_id: 'c2', method_id: 'm-piston', notes: '' },
+      { id: 'b3', coffee_id: 'c2', method_id: 'm-espresso', notes: '', rating: 3 },
+    ],
+  };
+  const ids = (l) => l.map((x) => x.id);
+  assert.deepEqual(ids(searchCoffees(d, 'felix')), ['c1']);
+  assert.deepEqual(ids(searchCoffees(d, 'ETHIOPIE nature')), ['c2']);
+  assert.deepEqual(ids(searchCoffees(d, 'ethiopie lave')), []);
+  assert.deepEqual(ids(searchCoffees(d, 'cacao')), ['c1']);
+  assert.deepEqual(ids(searchCoffees(d, 'déca')), ['c3']);
+  assert.equal(searchCoffees(d, '  ').length, 3);
+  assert.deepEqual(ids(searchBrews(d, 'piston')), ['b2']);
+  assert.deepEqual(ids(searchBrews(d, 'crema')), ['b1']);
+  assert.deepEqual(ids(searchBrews(d, 'jasmin', { methodId: 'm-espresso' })), ['b3']);
+  assert.deepEqual(ids(searchBrews(d, '', { minRating: 4 })), ['b1']);
+  setLang('en');
+  try {
+    assert.deepEqual(ids(searchCoffees(d, 'ethiopia natural')), ['c2']);
+    assert.deepEqual(ids(searchBrews(d, 'french press')), ['b2']);
+  } finally {
+    setLang('fr');
+  }
+});
+
+t('méthodes : nouvelles méthodes et méthodes perso sur un modèle', () => {
+  assert.equal(methodOf('m-chemex').ratio, 'water');
+  setCustomMethods([{ id: 'u1', name: 'Hario Switch', base_method: 'm-clever' }, { id: 'u2', name: 'Fantôme', base_method: 'm-inconnue' }]);
+  try {
+    const m = methodOf('x-u1');
+    assert.deepEqual([m.name, m.clock, m.ratio, m.custom, m.base], ['Hario Switch', 'steep', 'water', true, 'm-clever']);
+    assert.equal(methodOf('x-u2'), null);
+    assert.equal(defaultsOf('x-u1').steep, 180);
+    assert.ok(allMethods().some((x) => x.id === 'x-u1'));
+    // une méthode perso sur le modèle de l'espresso suit les repères de fraîcheur de l'espresso
+    setCustomMethods([{ id: 'u3', name: 'Ristretto', base_method: 'm-espresso' }]);
+    assert.equal(freshness('2026-12-15', 'x-u3', new Date('2026-12-20T10:00:00')).phase, 'rest');
+    const a = nextAdvice(methodOf('x-u3'), { dose: 18, out: 27, time: 30, grind: 18 }, { acidity: 4 }, [25, 33], {});
+    assert.equal(a.kind, 'ratio');
+  } finally {
+    setCustomMethods([]);
+  }
 });
 
 t('isNewer (mises à jour)', () => {

@@ -2,14 +2,16 @@
 // instantané), modifiées par des appels directs à la base. Chaque écriture met à jour la copie locale.
 import { sb, frError } from './supa.js';
 import { t } from './i18n.js';
+import { setCustomMethods } from './model.js';
 
-const COLLS = ['setups', 'roasters', 'coffees', 'recipes', 'brews'];
-const empty = () => ({ user: null, profile: null, household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [] });
+const COLLS = ['setups', 'roasters', 'coffees', 'recipes', 'brews', 'custom_methods'];
+const empty = () => ({ user: null, profile: null, household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [] });
 let D = empty();
 const listeners = new Set();
 export const get = () => D;
 export const onChange = (fn) => listeners.add(fn);
 const emit = () => {
+  setCustomMethods(D.custom_methods || []);
   for (const fn of listeners) fn();
 };
 
@@ -65,12 +67,12 @@ export async function refresh(user = D.user) {
   D.profile = profile;
   const hid = profile.household_id;
   if (!hid) {
-    Object.assign(D, { household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [] });
+    Object.assign(D, { household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [] });
     saveCache();
     emit();
     return D;
   }
-  const [household, people, setups, roasters, coffees, recipes, brews] = await Promise.all([
+  const [household, people, setups, roasters, coffees, recipes, brews, customMethods] = await Promise.all([
     sb.from('households').select('*').eq('id', hid).single().then(ok),
     sb.rpc('household_people', { p_id: hid }).then(ok),
     sb.from('setups').select('*').eq('household_id', hid).order('created_at').then(ok),
@@ -78,8 +80,10 @@ export async function refresh(user = D.user) {
     sb.from('coffees').select('*').eq('household_id', hid).order('name').then(ok),
     sb.from('recipes').select('*').eq('household_id', hid).order('created_at').then(ok),
     sb.from('brews').select('*').eq('household_id', hid).order('brewed_at', { ascending: false }).limit(1000).then(ok),
+    // Base pas encore migrée : pas de méthodes perso plutôt qu'une erreur.
+    sb.from('custom_methods').select('*').eq('household_id', hid).order('created_at').then((r) => (r.error ? [] : r.data)),
   ]);
-  Object.assign(D, { household, people, setups, roasters, coffees, recipes, brews });
+  Object.assign(D, { household, people, setups, roasters, coffees, recipes, brews, custom_methods: customMethods });
   saveCache();
   emit();
   return D;
@@ -185,6 +189,7 @@ export function exportJson() {
       roasters: strip(D.roasters),
       coffees: strip(D.coffees),
       recipes: strip(D.recipes),
+      custom_methods: strip(D.custom_methods || []),
       my_brews: strip(D.brews.filter((b) => b.user_id === me)),
     },
     null,

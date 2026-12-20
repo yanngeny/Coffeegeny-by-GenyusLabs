@@ -220,3 +220,13 @@ label.chk.left input{margin-top:2px;flex:none}
 .legend span::before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
 .legend .cur::before{background:var(--brand)}
 .legend .avg::before{background:var(--other-ink)}
+
+.upd-list{max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.upd-v{margin:10px 0 0;font-size:15px;font-weight:750}
+.upd-v span{font-weight:500;color:var(--muted)}
+
+.search{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 12px;min-height:48px}
+.search .ic{width:20px;height:20px;color:var(--muted);flex:none}
+.search input{flex:1;border:0;background:none;font:inherit;color:var(--text);outline:none;min-height:46px}
+.chip[disabled]{opacity:.45}
+.chip.dash{border-style:dashed;color:var(--brand)}
