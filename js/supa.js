@@ -54,6 +54,22 @@ export const resetPassword = async (email) => ok(await sb.auth.resetPasswordForE
 export const setPassword = async (password) => ok(await sb.auth.updateUser({ password }));
 export const signOut = async () => ok(await sb.auth.signOut());
 
+// Partage ou téléchargement d'un fichier texte (export des données).
+export async function shareFile(name, text) {
+  const P = Cap()?.Plugins;
+  if (isNative() && P?.Filesystem && P?.Share) {
+    await P.Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+    const { uri } = await P.Filesystem.getUri({ path: name, directory: 'CACHE' });
+    await P.Share.share({ title: 'Mes données Coffeegeny', url: uri, dialogTitle: 'Enregistrer ou envoyer mes données' });
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
 export async function signInGoogle() {
   if (!isNative()) {
     ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirect() } }));

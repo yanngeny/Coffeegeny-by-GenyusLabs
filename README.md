@@ -10,7 +10,8 @@ Tes réglages de café, toutes méthodes confondues (espresso, piston, pour-over
 - **Conseil pour demain** : d'après la dégustation puis le temps, et le sens de ton moulin (« Amer : ouvre à 18,5 »). Un geste pour le retenir ou valider la recette.
 - **Photo de l'étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes). Lecture sur le téléphone, hors ligne ; la photo est effacée aussitôt lue.
 - **Comptes** : e-mail + mot de passe, ou Google.
-- **Foyer partagé** : postes, cafés et recettes communs, tasses signées ; on rejoint un foyer avec son code d'invitation.
+- **Foyer partagé** : postes, cafés et recettes communs, tasses signées ; on rejoint un foyer avec son code d'invitation (renouvelable, essais limités) ; le propriétaire peut retirer un membre.
+- **Données personnelles** : hébergées dans l'Union européenne ; export des données et suppression du compte depuis l'appli ; politique de confidentialité dans `docs/CONFIDENTIALITE.md`.
 
 ## Stack
 

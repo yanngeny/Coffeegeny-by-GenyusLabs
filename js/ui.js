@@ -10,6 +10,7 @@ import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
 import * as ocr from './ocr.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
+import { SECTIONS as PRIVACY, UPDATED as PRIVACY_DATE, CONTACT } from './privacy.js';
 import { VERSION } from './version.js';
 
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,7 +19,7 @@ const U = {
   screen: 'loading', // loading | auth | household | matin | chrono | result | done | history | settings | coffee | recipe | setup
   sheet: '', // coffees
   stack: [],
-  auth: { mode: 'in', email: '', password: '', name: '', info: '' },
+  auth: { mode: 'in', email: '', password: '', name: '', info: '', accept: false },
   hh: { name: 'Mon foyer', code: '' },
   run: null, // tasse en cours : { recipeId, coffeeId, methodId, params, taste, notes, started, elapsed }
   done: null, // { brew, recipe, advice }
@@ -95,7 +96,7 @@ function go(screen) {
 function back() {
   stopClock();
   U.sheet = '';
-  U.screen = U.stack.pop() || 'matin';
+  U.screen = U.stack.pop() || (D().user ? 'matin' : 'auth');
   if (['chrono', 'result', 'done'].includes(U.screen)) U.screen = 'matin';
 }
 export function goBack() {
@@ -105,6 +106,11 @@ export function goBack() {
     return true;
   }
   if (['matin', 'auth', 'household', 'loading'].includes(U.screen) && !U.stack.length) return false;
+  if (U.screen === 'privacy' && !D().user) {
+    U.screen = U.stack.pop() || 'auth';
+    render();
+    return true;
+  }
   back();
   render();
   return true;
@@ -133,12 +139,13 @@ function authScreen() {
       ? `${field('Nouveau mot de passe', 'a.password', A.password, { type: 'password', ac: 'new-password', wide: true })}<button class="btn" data-act="setpw" ${U.busy ? 'disabled' : ''}>Enregistrer</button>`
       : `${A.mode === 'up' ? field('Prénom', 'a.name', A.name, { wide: true, ac: 'given-name' }) : ''}
 ${field('E-mail', 'a.email', A.email, { type: 'email', ac: 'email', wide: true })}
-${A.mode !== 'reset' ? field('Mot de passe', 'a.password', A.password, { type: 'password', ac: A.mode === 'up' ? 'new-password' : 'current-password', wide: true }) : ''}
+${A.mode !== 'reset' ? field('Mot de passe', 'a.password', A.password, { type: 'password', ac: A.mode === 'up' ? 'new-password' : 'current-password', wide: true, ph: A.mode === 'up' ? '8 caractères minimum' : '' }) : ''}
+${A.mode === 'up' ? `<label class="chk left"><input type="checkbox" data-in="a.accept" ${A.accept ? 'checked' : ''}><span>J’accepte la <button class="lnk inl" data-act="go" data-v="privacy">politique de confidentialité</button></span></label>` : ''}
 <button class="btn" data-act="${A.mode === 'reset' ? 'reset' : A.mode === 'up' ? 'signup' : 'signin'}" ${U.busy ? 'disabled' : ''}>${A.mode === 'reset' ? 'Recevoir le lien' : A.mode === 'up' ? 'Créer mon compte' : 'Se connecter'}</button>
 ${A.mode === 'in' ? '<button class="lnk" data-act="amode" data-v="reset">Mot de passe oublié ?</button>' : ''}
 ${A.mode === 'reset' ? '<button class="lnk" data-act="amode" data-v="in">Retour à la connexion</button>' : ''}`;
   return `<div class="auth">${logo(64)}<h1 class="brand-t">Coffeegeny</h1><p class="sm">Tes réglages de café, retrouvés en un geste.</p>
-${A.mode === 'in' || A.mode === 'up' ? `<button class="btn google" data-act="google" ${U.busy ? 'disabled' : ''}>${googleG()}Continuer avec Google</button><div class="or"><span>ou</span></div>` : `<h2>${title}</h2>`}
+${A.mode === 'in' || A.mode === 'up' ? `<button class="btn google" data-act="google" ${U.busy ? 'disabled' : ''}>${googleG()}Continuer avec Google</button><p class="tiny">En continuant, tu acceptes la <button class="lnk inl" data-act="go" data-v="privacy">politique de confidentialité</button>.</p><div class="or"><span>ou</span></div>` : `<h2>${title}</h2>`}
 ${A.info ? `<div class="note">${E(A.info)}</div>` : ''}
 ${form}
 ${A.mode === 'in' ? '<p class="sm">Pas encore de compte ? <button class="lnk inl" data-act="amode" data-v="up">Créer un compte</button></p>' : ''}
@@ -338,14 +345,22 @@ function settings() {
 ${card('user', 'Mon compte', `${field('Prénom', 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">Se déconnecter</button>`)}
 ${card('home', 'Postes café', `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="Poste actif : ${E(s.name)}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.machine, s.grinder, setupMethods(s).map((m) => m.name).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="Modifier ${E(s.name)}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}Nouveau poste</button>`)}
 ${card('bean', 'Cafés', `${coffees.map((c) => `<button class="row tap" data-act="editcoffee" data-v="${c.id}"><span class="grow2"><span class="t1">${E(c.name)}</span><span class="sm">${E([find('roasters', c.roaster_id)?.name, c.status === 'done' ? 'terminé' : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>`).join('') || '<span class="sm">Aucun café.</span>'}<button class="chip" data-act="newcoffee">${ic('plus')}Nouveau café</button>`)}
-${card('users', 'Foyer', `${field('Nom du foyer', 'hh.rename', d.household?.name || '', { wide: true })}
-<span class="sm">Pour partager tes cafés et tes recettes, donne ce code à l’autre personne : elle le saisit à la création de son compte.</span>
-<div class="code"><b>${E(d.household?.invite_code || '')}</b><button class="chip" data-act="copycode">Copier</button></div>
-<span class="sm">Membres : ${E(d.people.map((p) => p.display_name || 'sans prénom').join(', '))}</span>
+${card('users', 'Foyer', `${data.isOwner() ? field('Nom du foyer', 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
+<span class="sm">Pour partager tes cafés et tes recettes, donne ce code à l’autre personne : elle le saisit à la création de son compte. Ne le publie pas.</span>
+<div class="code"><b>${E(fmtCode(d.household?.invite_code))}</b><button class="chip" data-act="copycode">Copier</button></div>
+${data.isOwner() ? '<button class="chip" data-act="newcode">Changer le code (l’ancien ne marchera plus)</button>' : ''}
+<div class="members">${d.people
+    .map((p) => `<div class="row"><span class="who ${p.user_id === me() ? 'me' : ''}">${E((p.display_name || '?')[0].toUpperCase())}</span><span class="grow2"><span class="t1">${E(p.display_name || 'sans prénom')}${p.user_id === me() ? ' (toi)' : ''}</span><span class="sm">${p.role === 'owner' ? 'propriétaire' : 'membre'}</span></span>${data.isOwner() && p.user_id !== me() ? `<button class="chip" data-act="removemember" data-v="${p.user_id}">Retirer</button>` : ''}</div>`)
+    .join('')}</div>
 <button class="chip" data-act="leavehouse">Quitter ce foyer</button>`)}
+${card('shield', 'Mes données', `<span class="sm">Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.</span>
+<div class="chips"><button class="chip" data-act="exportdata">Exporter mes données</button><button class="chip" data-act="go" data-v="privacy">Confidentialité</button></div>
+<button class="btn dng" data-act="deleteaccount">${ic('trash')}Supprimer mon compte</button>`)}
 ${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? 'Vérifie s’il existe une nouvelle version.' : upd.state === 'checking' ? 'Vérification…' : upd.state === 'error' ? E(upd.msg) : upd.newer ? `Version ${E(upd.version)} disponible.` : 'Tu as la dernière version.'}</span><div class="chips"><button class="chip" data-act="checkupd">Vérifier</button>${upd?.newer ? '<button class="chip on" data-act="getupd">Télécharger</button>' : ''}</div>`)}
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
 }
+
+const fmtCode = (c) => String(c || '').replace(/(.{4})(?=.)/g, '$1 ');
 
 /* ---------- formulaires ---------- */
 function coffeeForm() {
@@ -370,7 +385,7 @@ ${field('Espèce', 'c.species', F.species, { wide: true, ph: '100 % Arabica' })}
     : '<button class="lnk" data-act="cmore">Ajouter origine, procédé, profil…</button>'
 }
 <button class="btn big" data-act="savecoffee" ${U.busy ? 'disabled' : ''}>${ic('check')}Enregistrer</button>
-${F.id ? `${scanBtn}<button class="btn sec" data-act="coffeedone">${F.status === 'done' ? 'Remettre en cours' : 'Paquet terminé'}</button><button class="btn dng" data-act="delcoffee">${ic('trash')}Supprimer ce café</button>` : ''}`;
+${F.id ? `${scanBtn}<button class="btn sec" data-act="coffeedone">${F.status === 'done' ? 'Remettre en cours' : 'Paquet terminé'}</button>${data.canDelete(F) ? `<button class="btn dng" data-act="delcoffee">${ic('trash')}Supprimer ce café</button>` : ''}` : ''}`;
 }
 
 function recipeForm() {
@@ -393,7 +408,7 @@ ${field('Nom', 'f.variant', F.variant, { wide: true, ph: `${m.name} ${fmtRatio(r
 ${m.clock === 'time' ? `<div class="grid2">${field('Temps cible mini', 'f.target_lo', F.target_lo, { mode: 'numeric', unit: 's', ph: String(m.target?.[0] ?? '') })}${field('Temps cible maxi', 'f.target_hi', F.target_hi, { mode: 'numeric', unit: 's', ph: String(m.target?.[1] ?? '') })}</div>` : ''}
 <label class="fld wide"><span>Notes</span><textarea rows="3" data-in="f.notes">${E(F.notes)}</textarea></label>
 <button class="btn big" data-act="saverecipe" ${U.busy ? 'disabled' : ''}>${ic('check')}Enregistrer</button>
-${F.id ? `<button class="btn dng" data-act="delrecipe">${ic('trash')}Supprimer la recette</button>` : ''}`;
+${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic('trash')}Supprimer la recette</button>` : ''}`;
 }
 
 function setupForm() {
@@ -407,12 +422,19 @@ ${field('Pas d’un cran du moulin', 's.grind_step', F.grind_step, { wide: true,
 <div class="sec">Méthodes utilisées ici</div>
 <div class="chips">${METHODS.map((m) => `<button class="chip ${F.methods.includes(m.id) ? 'on' : ''}" data-act="smethod" data-v="${m.id}">${E(m.name)}</button>`).join('')}</div>
 <button class="btn big" data-act="savesetup" ${U.busy ? 'disabled' : ''}>${ic('check')}Enregistrer</button>
-${F.id ? `<button class="btn dng" data-act="delsetup">${ic('trash')}Supprimer ce poste</button>` : ''}`;
+${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delsetup">${ic('trash')}Supprimer ce poste</button>` : ''}`;
+}
+
+/* ---------- confidentialité ---------- */
+function privacy() {
+  return `${topBack('Confidentialité')}<p class="sm">Mise à jour le ${E(PRIVACY_DATE)}</p>
+${PRIVACY.map(([t, body]) => `<section class="priv"><h2>${E(t)}</h2><p>${E(body)}</p></section>`).join('')}
+<a class="lnk" href="mailto:${E(CONTACT)}">${E(CONTACT)}</a>`;
 }
 
 /* ---------- rendu ---------- */
 function render() {
-  const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">Chargement…</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm };
+  const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">Chargement…</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy };
   let html;
   try {
     html = (screens[U.screen] || matin)();
@@ -482,6 +504,8 @@ const ACT = {
       const A = U.auth;
       if (!A.name.trim()) throw new Error('Indique ton prénom');
       if (!A.email || !A.password) throw new Error('E-mail et mot de passe requis');
+      if (A.password.length < 8) throw new Error('Le mot de passe doit faire au moins 8 caractères.');
+      if (!A.accept) throw new Error('Accepte la politique de confidentialité pour créer ton compte.');
       const r = await supa.signUp(A.email, A.password, A.name);
       if (!r.session) Object.assign(A, { mode: 'in', info: 'Compte créé. Ouvre le lien reçu par e-mail pour l’activer, puis connecte-toi.', password: '' });
     }),
@@ -762,6 +786,37 @@ const ACT = {
       await data.leaveHousehold();
       U.stack = [];
       U.screen = 'household';
+    });
+  },
+  newcode: () => {
+    if (!window.confirm('Créer un nouveau code ? L’ancien ne permettra plus de rejoindre le foyer.')) return;
+    return busy(async () => {
+      await data.regenerateCode();
+      flash('Nouveau code créé');
+    });
+  },
+  removemember: (v) => {
+    const name = personName(v);
+    if (!window.confirm(`Retirer ${name} du foyer ? Ses tasses restent dans l’historique.`)) return;
+    return busy(async () => {
+      await data.removeMember(v);
+      flash(`${name} ne fait plus partie du foyer`);
+    });
+  },
+  exportdata: () =>
+    busy(async () => {
+      await supa.shareFile(`Coffeegeny_export_${new Date().toISOString().slice(0, 10)}.json`, data.exportJson());
+    }),
+  deleteaccount: () => {
+    const alone = D().people.length <= 1;
+    const what = alone ? 'ton compte, tes tasses, et ton foyer avec tous ses cafés et recettes' : 'ton compte et tes tasses (les cafés et recettes restent aux autres membres du foyer)';
+    if (!window.confirm(`Supprimer définitivement ${what} ? C’est irréversible.`)) return;
+    if (!window.confirm('Dernière confirmation : supprimer mon compte maintenant ?')) return;
+    return busy(async () => {
+      await data.deleteAccount();
+      U.stack = [];
+      U.screen = 'auth';
+      Object.assign(U.auth, { mode: 'in', info: 'Ton compte et tes données ont été supprimés.', password: '' });
     });
   },
   checkupd: async () => {

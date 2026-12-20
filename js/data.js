@@ -33,8 +33,14 @@ export function loadCache(user) {
   D = { ...empty(), user };
   return false;
 }
+// Déconnexion ou suppression du compte : rien ne reste sur le téléphone.
 export function clear() {
   D = empty();
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('coffeegeny.cache.')) localStorage.removeItem(k);
+  } catch {
+    /* ignore */
+  }
   emit();
 }
 
@@ -53,6 +59,8 @@ export async function refresh(user = D.user) {
     const m = ok(await sb.from('household_members').select('household_id').eq('user_id', user.id).limit(1));
     if (m.length) profile = ok(await sb.from('profiles').update({ household_id: m[0].household_id }).eq('id', user.id).select().single());
   }
+  // La politique de confidentialité est acceptée à l'inscription (case à cocher) ou en continuant avec Google.
+  if (!profile.privacy_accepted_at) profile = ok(await sb.from('profiles').update({ privacy_accepted_at: new Date().toISOString() }).eq('id', user.id).select().single());
   D.profile = profile;
   const hid = profile.household_id;
   if (!hid) {
@@ -103,7 +111,9 @@ export async function save(coll, row) {
 }
 
 export async function remove(coll, id) {
-  ok(await sb.from(coll).delete().eq('id', id));
+  const gone = ok(await sb.from(coll).delete().eq('id', id).select('id'));
+  // Les règles de la base filtrent sans erreur : aucune ligne supprimée = pas le droit.
+  if (!gone?.length) throw new Error('Seul le propriétaire du foyer ou la personne qui l’a ajouté peut le supprimer.');
   D[coll] = D[coll].filter((r) => r.id !== id);
   // Suppressions en cascade côté base : on les reflète localement.
   if (coll === 'coffees') {
@@ -132,8 +142,51 @@ export async function createHousehold(name) {
   return refresh();
 }
 export async function joinHousehold(code) {
-  ok(await sb.rpc('join_household', { p_code: code }));
+  const h = ok(await sb.rpc('join_household', { p_code: code }));
+  if (!h?.id) throw new Error('Code inconnu. Vérifie-le auprès de la personne qui t’invite.');
   return refresh();
+}
+export const isOwner = () => D.people.some((p) => p.user_id === D.user?.id && p.role === 'owner');
+export const canDelete = (row) => isOwner() || (row?.created_by && row.created_by === D.user?.id);
+export async function regenerateCode() {
+  const code = ok(await sb.rpc('regenerate_invite_code', { p_id: hid() }));
+  D.household = { ...D.household, invite_code: code };
+  saveCache();
+  emit();
+}
+export async function removeMember(userId) {
+  ok(await sb.rpc('remove_member', { p_id: hid(), p_user: userId }));
+  return refresh();
+}
+// Droit à l'effacement : supprime le compte et tout ce qui lui appartient, puis vide le téléphone.
+export async function deleteAccount() {
+  ok(await sb.rpc('delete_my_account'));
+  try {
+    await sb.auth.signOut({ scope: 'local' });
+  } catch {
+    /* session déjà invalide */
+  }
+  clear();
+}
+// Droit à la portabilité : toutes les données du compte et de son foyer, en JSON lisible.
+export function exportJson() {
+  const me = D.user?.id;
+  const strip = (rows) => rows.map(({ household_id, ...r }) => r);
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      app: 'Coffeegeny',
+      account: { id: me, email: D.user?.email, display_name: D.profile?.display_name, privacy_accepted_at: D.profile?.privacy_accepted_at },
+      household: D.household ? { name: D.household.name, members: D.people.map((p) => ({ display_name: p.display_name, role: p.role, me: p.user_id === me })) } : null,
+      setups: strip(D.setups),
+      roasters: strip(D.roasters),
+      coffees: strip(D.coffees),
+      recipes: strip(D.recipes),
+      my_brews: strip(D.brews.filter((b) => b.user_id === me)),
+    },
+    null,
+    2,
+  );
 }
 export async function leaveHousehold() {
   ok(await sb.rpc('leave_household', { p_id: hid() }));
