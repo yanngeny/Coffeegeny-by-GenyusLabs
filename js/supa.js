@@ -57,16 +57,18 @@ export const setPassword = async (password) => ok(await sb.auth.updateUser({ pas
 export const signOut = async () => ok(await sb.auth.signOut());
 
 // Partage ou téléchargement d'un fichier texte (export des données).
-export async function shareFile(name, text) {
+// Fichier binaire : data en base64 avec { base64: true, mime }. title : texte de la feuille de partage.
+export async function shareFile(name, data, { base64 = false, mime = 'application/json', title = t('Mes données Coffeegeny') } = {}) {
   const P = Cap()?.Plugins;
   if (isNative() && P?.Filesystem && P?.Share) {
-    await P.Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+    await P.Filesystem.writeFile({ path: name, data, directory: 'CACHE', ...(base64 ? {} : { encoding: 'utf8' }) });
     const { uri } = await P.Filesystem.getUri({ path: name, directory: 'CACHE' });
-    await P.Share.share({ title: t('Mes données Coffeegeny'), url: uri, dialogTitle: t('Enregistrer ou envoyer mes données') });
+    await P.Share.share({ title, url: uri, dialogTitle: t('Enregistrer ou envoyer') });
     return;
   }
+  const blob = base64 ? new Blob([Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0))], { type: mime }) : new Blob([data], { type: mime });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.href = URL.createObjectURL(blob);
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);

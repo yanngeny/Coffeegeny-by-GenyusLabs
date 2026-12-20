@@ -12,6 +12,7 @@ import { radar, ratedCount } from '../js/radar.js';
 import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart } from '../js/advice.js';
 import { searchCoffees, searchBrews } from '../js/search.js';
 import { evolution } from '../js/charts.js';
+import { brewsCsv, coffeesCsv, pdfText } from '../js/export.js';
 import { setLang, t as tr, tn, lang } from '../js/i18n.js';
 import EN from '../js/lang/en.js';
 import { allKeys } from './i18n-keys.js';
@@ -401,6 +402,30 @@ t('graphique d’évolution : mouture, temps et note', () => {
   assert.match(svg, /<b>5\/5<\/b>/);
   assert.doesNotMatch(svg, /NaN/);
   assert.equal(evolution(brews.slice(0, 2)), '');
+});
+
+t('exports : CSV au format de la langue, texte du PDF', () => {
+  const d = {
+    people: [{ user_id: 'u1', display_name: 'Yann' }],
+    setups: [{ id: 's1', name: 'Cuisine' }],
+    roasters: [{ id: 'r1', name: 'Félix' }],
+    coffees: [{ id: 'c1', name: 'Kenya; "AA"', roaster_id: 'r1', country: 'Kenya', process: 'Lavé', blend: [], price: 14.5, bag_weight: 250 }],
+    brews: [{ id: 'b1', coffee_id: 'c1', setup_id: 's1', user_id: 'u1', method_id: 'm-espresso', brewed_at: '2026-12-20T07:30:00Z', params: { dose: 18, out: 36.5, grind: 18.5, time: 29 }, taste: { acidity: 3 }, rating: 4, notes: 'ligne 1\nligne 2' }],
+  };
+  const csv = brewsCsv(d);
+  assert.ok(csv.startsWith('\ufeffDate;Heure;Café;'));
+  const row = csv.split('\r\n')[1];
+  assert.match(row, /^2026-12-20;\d\d:\d\d;"Kenya; ""AA""";Félix;Espresso;Cuisine;18;36,5;;2,03;18,5;29;;;3;;;;;4;"ligne 1\nligne 2";Yann$/);
+  assert.match(coffeesCsv(d).split('\r\n')[1], /^"Kenya; ""AA""";Félix;Kenya;;Lavé;/);
+  setLang('en');
+  try {
+    assert.ok(brewsCsv(d).startsWith('\ufeffDate,Time of day,Coffee,'));
+    assert.match(brewsCsv(d).split('\r\n')[1], /,36\.5,,2\.03,18\.5,29,/);
+  } finally {
+    setLang('fr');
+  }
+  assert.equal(pdfText('L’Éthiopie « fruitée » → 18 g ★★☆ … 2–3 €'), 'L\'Éthiopie "fruitée" -> 18 g **- ... 2-3 €');
+  assert.equal(pdfText('咖啡 ok'), ' ok');
 });
 
 t('isNewer (mises à jour)', () => {

@@ -11,6 +11,7 @@ import { radar, ratedCount } from './radar.js';
 import { nextAdvice, grindScale, learnedStart, communityStart } from './advice.js';
 import { searchBrews, searchCoffees } from './search.js';
 import { evolution } from './charts.js';
+import { brewsCsv, coffeesCsv, journalPdf, cupImage } from './export.js';
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
 import * as ocr from './ocr.js';
@@ -403,6 +404,7 @@ function done() {
   const before = tasteAverage(D().brews.filter((b) => b.coffee_id === brew.coffee_id && b.id !== brew.id));
   const web = ratedCount(brew.taste) >= 3 ? `<div class="card radarc">${radar([...(before.n ? [{ values: before.values, cls: 'avg' }] : []), { values: brew.taste, cls: 'cur' }])}<div class="legend"><span class="cur">${t('Cette tasse')}</span>${before.n ? `<span class="avg">${tn(before.n, 'Moyenne de la précédente', 'Moyenne des {n} précédentes')}</span>` : ''}</div></div>` : '';
   return `<div class="donep"><div class="okc">${ic('check')}</div><h1>${t('Bonne dégustation')}</h1><p class="sm">${E(line)}</p>
+<button class="chip" data-act="sharecup" data-v="${brew.id}">${ic('share')}${t('Partager cette tasse')}</button>
 ${web}
 ${advice.kind ? `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.title)}</b><span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
 <div class="grow"></div>
@@ -460,7 +462,7 @@ function history() {
       const h = !H.best && dl !== day ? `<div class="day">${E(dl)}</div>` : '';
       day = dl;
       const mine = b.user_id === me();
-      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}${H.best ? `<span class="sm">${E(dl)}</span>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${b.rating ? `<span class="rstars" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">${stars(b.rating)}</span>` : ''}${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}${mine ? `<button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
+      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}${H.best ? `<span class="sm">${E(dl)}</span>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${b.rating ? `<span class="rstars" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">${stars(b.rating)}</span>` : ''}${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}<button class="ib x" data-act="sharecup" data-v="${b.id}" aria-label="${t('Partager cette tasse')}">${ic('share')}</button>${mine ? `<button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
     })
     .join('');
   const avg = scope === 'coffee' ? tasteAverage(list) : { n: 0 };
@@ -501,6 +503,8 @@ ${data.isOwner() ? `<button class="chip" data-act="newcode">${t('Changer le code
 ${card('globe', t('Communauté'), `<span class="sm">${t('Partager anonymement les recettes validées du foyer (moulin, méthode, café et torréfacteur, mouture, ratio, temps) pour que d’autres partent d’un bon réglage. Ni prénom, ni e-mail, ni notes : seules des médianes d’au moins 3 foyers sont montrées.')}</span>
 ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share" ${d.household?.share_community ? 'checked' : ''}> ${t('Partager nos réglages avec la communauté')}</label>` : `<b>${t(d.household?.share_community ? 'Ce foyer partage ses réglages.' : 'Ce foyer ne partage pas ses réglages.')}</b><span class="sm">${t('Seul le propriétaire du foyer peut changer ce choix.')}</span>`}
 <span class="sm">${t('Les réglages de la communauté te sont proposés dans tous les cas, si ton moulin est dans le catalogue commun.')}</span>`)}
+${card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imprimer ou envoyer, et tes tasses et tes cafés en tableau (Excel, Numbers, Google Sheets).')}</span>
+<div class="chips"><button class="chip" data-act="exppdf" ${U.busy ? 'disabled' : ''}>${t('Carnet PDF')}</button><button class="chip" data-act="expcsv" data-v="brews">${t('Tasses (CSV)')}</button><button class="chip" data-act="expcsv" data-v="coffees">${t('Cafés (CSV)')}</button></div>`)}
 ${card('shield', t('Mes données'), `<span class="sm">${t('Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.')}</span>
 <div class="chips"><button class="chip" data-act="exportdata">${t('Exporter mes données')}</button><button class="chip" data-act="go" data-v="privacy">${t('Confidentialité')}</button></div>
 <button class="btn dng" data-act="deleteaccount">${ic('trash')}${t('Supprimer mon compte')}</button>`)}
@@ -508,6 +512,7 @@ ${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? t('Vérifi
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
 }
 
+const today = () => new Date().toISOString().slice(0, 10);
 const fmtCode = (c) => String(c || '').replace(/(.{4})(?=.)/g, '$1 ');
 
 /* ---------- formulaires ---------- */
@@ -1196,6 +1201,24 @@ const ACT = {
       flash(t('{name} ne fait plus partie du foyer', { name }));
     });
   },
+  exppdf: () =>
+    busy(async () => {
+      const b64 = await journalPdf(D(), { householdName: D().household?.name || '', grinderName });
+      await supa.shareFile(`Coffeegeny_${t('carnet')}_${today()}.pdf`, b64, { base64: true, mime: 'application/pdf', title: t('Mon carnet Coffeegeny') });
+    }),
+  expcsv: (v) =>
+    busy(async () => {
+      const csv = v === 'coffees' ? coffeesCsv(D()) : brewsCsv(D());
+      await supa.shareFile(`Coffeegeny_${t(v === 'coffees' ? 'cafes' : 'tasses')}_${today()}.csv`, csv, { mime: 'text/csv', title: t(v === 'coffees' ? 'Mes cafés' : 'Mes tasses') });
+    }),
+  sharecup: (v) =>
+    busy(async () => {
+      const brew = find('brews', v) || (U.done?.brew?.id === v ? U.done.brew : null);
+      if (!brew) return;
+      const coffee = find('coffees', brew.coffee_id);
+      const b64 = cupImage({ brew, coffee, roaster: find('roasters', coffee?.roaster_id)?.name || '', setupGrinder: grinderName(find('setups', brew.setup_id)) });
+      await supa.shareFile(`Coffeegeny_${today()}.png`, b64, { base64: true, mime: 'image/png', title: coffee?.name || 'Coffeegeny' });
+    }),
   exportdata: () =>
     busy(async () => {
       await supa.shareFile(`Coffeegeny_export_${new Date().toISOString().slice(0, 10)}.json`, data.exportJson());

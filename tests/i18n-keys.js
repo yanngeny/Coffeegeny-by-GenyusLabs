@@ -50,6 +50,6 @@ export function allKeys() {
   for (const m of Object.values(MEASURE_MODES)) keys.add(m.label), keys.add(m.hint);
   for (const v of LABEL_VALUES) keys.add(v);
   // valeurs techniques lues dans les conditions des appels (« dir === 'coarser' ? … ») : pas du texte affiché
-  const TECH = new Set(['coarser', 'done', 'owner', 'reset', 'time', 'up', 'in', 'ok', 'fast', 'slow', 'coffee']);
+  const TECH = new Set(['coarser', 'done', 'owner', 'reset', 'time', 'up', 'in', 'ok', 'fast', 'slow', 'coffee', 'coffees']);
   return [...keys].filter((k) => k.trim() && /[A-Za-zÀ-ÿ]/.test(k) && !TECH.has(k)).sort();
 }
