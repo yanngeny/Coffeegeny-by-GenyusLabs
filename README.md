@@ -78,7 +78,7 @@ Pas d’Android ? Coffeegeny s’ouvre aussi dans le navigateur : **https://yann
 
 Pour l’avoir comme une appli : sur iPhone, dans Safari, bouton Partager › « Sur l’écran d’accueil » ; sur Android ou ordinateur, menu ⋮ › « Installer l’application ». L’appli l’explique au premier lancement.
 
-Ce qui n’y est pas (des fonctions propres à Android) : lecture de l’étiquette et de l’écran de la balance par photo (la photo du paquet, elle, marche), widget et raccourcis de l’icône, Santé Connect, rappels et notifications (le bip du minuteur marche tant que l’appli est à l’écran). La liste est aussi dans l’appli, réglages › carte « Version web ». Une recette partagée depuis la version web donne un lien qui s’ouvre dans n’importe quel navigateur.
+Ce qui n’y est pas (des fonctions propres à Android) : lecture de l’étiquette par photo (la photo du paquet et celle de l’écran de la balance, elles, marchent), widget et raccourcis de l’icône, Santé Connect, rappels et notifications (le bip du minuteur marche tant que l’appli est à l’écran). La liste est aussi dans l’appli, réglages › carte « Version web ». Une recette partagée depuis la version web donne un lien qui s’ouvre dans n’importe quel navigateur.
 
 ---
 

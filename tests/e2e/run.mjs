@@ -45,7 +45,7 @@ window.Capacitor = { Plugins: {
     writeCaffeine: async (o) => { window.__hc.rec[o.id] = o; },
     remove: async (o) => { delete window.__hc.rec[o.id]; },
   },
-  CoffeegenyOcr: { scan: async (o) => ({ text: o && o.ocr === false ? '' : ${JSON.stringify(LABEL)}, thumb: o && o.thumbnail ? '/9j/' : undefined }) },
+  CoffeegenyOcr: { scan: async (o) => (o && o.thumbSize ? { text: window.__scaleText || '', thumb: window.__scaleThumb } : { text: o && o.ocr === false ? '' : ${JSON.stringify(LABEL)}, thumb: o && o.thumbnail ? '/9j/' : undefined }) },
 } };`;
 
 // Données d'un foyer type : un poste, trois cafés, des recettes et des tasses.
@@ -345,6 +345,44 @@ await scenario('coût de la tasse, dépenses et caféine dans Santé Connect', a
   await p.clock.runFor(800);
   check(!(await db(p, (id) => window.__hc.rec[id], b.id)), 'tasse supprimée de Santé Connect');
 });
+
+// Photo de l'écran d'une balance à LED (chiffres à segments) : le poids et le temps doivent être lus sur l'image,
+// même quand la lecture de texte ne rend que du bruit.
+const BALANCE = new URL('./fixtures/balance-led.jpg', import.meta.url);
+const fieldValues = (p) => p.evaluate(() => document.querySelector('.screen')?.innerText.replace(/\s+/g, ' '));
+async function scalePhotoFlow(p, pick) {
+  await p.click('[data-act="go"][data-v="settings"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="setmode"][data-v="photo"]');
+  await p.clock.runFor(500);
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  await pick();
+  await until(p, () => document.querySelector('.screen')?.dataset.s === 'result', 'écran du résultat', 80);
+  await p.clock.runFor(300);
+  const v = await fieldValues(p);
+  check(/39[.,]7/.test(v) && /\b31\b/.test(v), `poids et temps lus sur la photo : ${v.slice(0, 300)}`);
+}
+await scenario(
+  'photo de la balance (Android) : chiffres à segments lus sur l’image',
+  async (p) => {
+    await scalePhotoFlow(p, async () => {
+      await p.click('[data-act="launch"]');
+    });
+  },
+  { init: `window.__scaleThumb = ${JSON.stringify(readFileSync(BALANCE).toString('base64'))}; window.__scaleText = 'M U 3 1 g 3 9 7 @/T';` },
+);
+await scenario(
+  'photo de la balance (version web) : choix d’image et lecture des segments',
+  async (p) => {
+    await scalePhotoFlow(p, async () => {
+      const chooser = p.waitForEvent('filechooser');
+      await p.click('[data-act="launch"]');
+      await (await chooser).setFiles(BALANCE.pathname);
+    });
+  },
+  { native: false, init: `localStorage.setItem('coffeegeny.web.install', JSON.stringify({ never: true }));` },
+);
 
 await scenario(
   'anglais',

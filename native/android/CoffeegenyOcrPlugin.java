@@ -33,8 +33,9 @@ import java.io.File;
  *
  * scan() ouvre l'appareil photo ; la photo est écrite dans le cache privé de l'appli
  * (jamais dans la photothèque), lue, puis supprimée aussitôt, que la lecture réussisse ou non.
- * Options : ocr (lire le texte, par défaut oui) et thumbnail (renvoyer aussi une miniature JPEG de 480 px
- * en base64, pour la photo du paquet).
+ * Options : ocr (lire le texte, par défaut oui) et thumbnail (renvoyer aussi une miniature JPEG en base64 :
+ * 480 px pour la photo du paquet ; thumbSize / thumbQuality pour une image plus grande, comme celle de l'écran
+ * d'une balance, lue ensuite par le lecteur d'afficheur à segments de l'appli).
  */
 @CapacitorPlugin(name = "CoffeegenyOcr")
 public class CoffeegenyOcrPlugin extends Plugin {
@@ -98,7 +99,9 @@ public class CoffeegenyOcrPlugin extends Plugin {
             }
             Boolean wantThumb = call.getBoolean("thumbnail", false);
             Boolean wantText = call.getBoolean("ocr", true);
-            String thumb = Boolean.TRUE.equals(wantThumb) ? thumbnail(bmp) : null;
+            Integer size = call.getInt("thumbSize", 480);
+            Integer quality = call.getInt("thumbQuality", 70);
+            String thumb = Boolean.TRUE.equals(wantThumb) ? thumbnail(bmp, Math.max(120, Math.min(2000, size == null ? 480 : size)), Math.max(40, Math.min(95, quality == null ? 70 : quality))) : null;
             if (Boolean.FALSE.equals(wantText)) {
                 JSObject out = new JSObject();
                 out.put("text", "");
@@ -132,12 +135,12 @@ public class CoffeegenyOcrPlugin extends Plugin {
         return Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
     }
 
-    /** Miniature JPEG (480 px au plus grand côté, qualité 70) en base64, sans retour à la ligne. */
-    private static String thumbnail(Bitmap bmp) {
-        float r = Math.min(1f, 480f / Math.max(bmp.getWidth(), bmp.getHeight()));
+    /** Image JPEG réduite (max px au plus grand côté) en base64, sans retour à la ligne. */
+    private static String thumbnail(Bitmap bmp, int max, int quality) {
+        float r = Math.min(1f, (float) max / Math.max(bmp.getWidth(), bmp.getHeight()));
         Bitmap small = r < 1f ? Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(bmp.getWidth() * r)), Math.max(1, Math.round(bmp.getHeight() * r)), true) : bmp;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        small.compress(Bitmap.CompressFormat.JPEG, 70, out);
+        small.compress(Bitmap.CompressFormat.JPEG, quality, out);
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
     }
 

@@ -549,6 +549,13 @@ t('caféine estimée et coût figé de la tasse', () => {
   assert.equal(s.caffeinePerDay, Math.round((175 + 175 + 30000 * 0.012 * 0.9) / 3 / 5) * 5);
 });
 
+t('balance à segments : deux-points perdus, zéro en tête', () => {
+  assert.deepEqual(parseScale('031 39.7', { weight: 36, time: 28 }), { time: 31, weight: 39.7 });
+  assert.deepEqual(parseScale('03 397', { weight: 36, time: 28 }), { weight: 39.7 });
+  assert.deepEqual(parseScale('245 250.1', { weight: 250, time: 170 }), { time: 165, weight: 250.1 });
+  assert.equal(parseScale('0:31 39.7 571', { weight: 36, time: 28 }).weight, 39.7);
+});
+
 t('statistiques : totaux, classements, calendrier', () => {
   const d = {
     roasters: [{ id: 'r1', name: 'Félix' }],

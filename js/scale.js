@@ -31,6 +31,16 @@ export function parseScale(text, expected = {}) {
   const ew = expected.weight || null;
   const et = expected.time || null;
 
+  // Afficheur à segments dont les deux-points n'ont pas été lus : « 245 » peut vouloir dire 2:45.
+  // On ajoute cette lecture quand les deux derniers chiffres forment des secondes valides.
+  for (const n of nums) {
+    if (n.dec || n.unit || n.v < 100 || n.v > 5959 || n.v % 100 >= 60) continue;
+    const s = Math.floor(n.v / 100) * 60 + (n.v % 100);
+    if (et && Math.abs(s - et) < Math.abs(n.v - et)) clock.push(s);
+  }
+  // « 031 » (zéro en tête) se lit 0:31.
+  for (const m of t.matchAll(/(?<![\d.,:])0(\d{2})(?![\d.,:])/g)) if (+m[1] < 60) clock.push(+m[1]);
+
   // Temps : m:ss d'abord, sinon un nombre suivi de « s », sinon le plus proche du temps attendu.
   if (clock.length) out.time = et ? clock.sort((a, b) => Math.abs(a - et) - Math.abs(b - et))[0] : clock[0];
   else {

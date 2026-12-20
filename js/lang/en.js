@@ -754,7 +754,7 @@ export default {
   // version web : fonctions absentes, installation sur l'écran d'accueil
   "Version web": "Web version",
   "Tu utilises Coffeegeny dans ton navigateur : ton compte, tes cafés, tes recettes et tes tasses sont les mêmes que dans l’appli Android. Quelques fonctions du téléphone n’y sont pas :": "You're using Coffeegeny in your browser: your account, coffees, recipes and cups are the same as in the Android app. A few phone features aren't available here:",
-  "Lecture de l’étiquette et de l’écran de la balance par photo : tu remplis les champs à la main (la photo du paquet, elle, marche).": "Reading the label and the scale's screen from a photo: you fill in the fields by hand (the bag photo does work).",
+  "Lecture de l’étiquette par photo : tu remplis la fiche du café à la main (la photo du paquet et celle de l’écran de la balance, elles, marchent).": "Reading the label from a photo: you fill in the coffee's details by hand (the bag photo and the scale screen photo do work).",
   "Widget d’écran d’accueil et raccourcis de l’icône.": "Home screen widget and app icon shortcuts.",
   "Santé Connect (caféine de tes tasses).": "Health Connect (caffeine from your cups).",
   "Rappels et notifications : café prêt, paquet presque vide, étapes du minuteur écran verrouillé. Le bip du minuteur marche tant que l’appli est à l’écran.": "Reminders and notifications: coffee ready, bag almost empty, timer steps with the screen locked. The timer beep works while the app is on screen.",

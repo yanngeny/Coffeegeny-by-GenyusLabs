@@ -10,6 +10,12 @@ export async function scan() {
   return cancelled ? '' : String(text || '');
 }
 
+// Écran de balance : texte lu (secours) et image de 1200 px, lue par le lecteur d'afficheur à segments.
+export async function scanScale() {
+  const { text, thumb, cancelled } = await plugin().scan({ thumbnail: true, thumbSize: 1200, thumbQuality: 85 });
+  return cancelled ? { text: '', thumb: '' } : { text: String(text || ''), thumb: thumb || '' };
+}
+
 // Étiquette : texte lu et miniature de la même photo ({ text: '', thumb: '' } si annulé).
 export async function scanWithThumb() {
   const { text, thumb, cancelled } = await plugin().scan({ thumbnail: true });

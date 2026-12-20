@@ -25,7 +25,8 @@ import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, sched
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
 import * as ocr from './ocr.js';
-import { thumbFromFile } from './photo.js';
+import { thumbFromFile, pickImage, imageDataFromFile, imageDataFromBase64 } from './photo.js';
+import { readSevenSegment } from './sevenseg.js';
 import { installOffer, installState, saveInstallState, isStandalone, installTarget } from './install.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
 import { parseScale, MEASURE_MODES } from './scale.js';
@@ -100,10 +101,13 @@ function currentRecipe() {
   const list = recipesHere();
   return list.find((r) => r.id === D().profile?.current_recipe_id) || list[0] || null;
 }
-// Façon de mesurer, retenue par compte ; sans appareil photo (navigateur), la photo devient une saisie directe.
+// Photo de la balance : appareil photo de l'appli Android, ou choix d'image sur la version web (le lecteur
+// d'afficheur à segments tourne dans le navigateur).
+const scalePhotoOk = () => ocr.available() || supa.isWeb();
+// Façon de mesurer, retenue par compte ; sans photo possible, la photo devient une saisie directe.
 const measureMode = () => {
   const m = D().profile?.measure_mode || 'chrono';
-  return m === 'photo' && !ocr.available() ? 'manual' : m;
+  return m === 'photo' && !scalePhotoOk() ? 'manual' : m;
 };
 // Fraîcheur et reste du paquet, pour une méthode donnée (les repères de repos diffèrent entre espresso et filtre).
 const freshOf = (coffee, methodId) => freshness(coffee?.roast_date, methodId);
@@ -256,7 +260,7 @@ const linkOf = (payload) => (supa.isWeb() ? shareLink(payload, webBase()) : shar
 // on garde son événement pour le bouton « Installer ». Safari (iPhone) ne le fait jamais : on montre les étapes.
 let installEvt = null;
 const WEB_MISSING = () => [
-  t('Lecture de l’étiquette et de l’écran de la balance par photo : tu remplis les champs à la main (la photo du paquet, elle, marche).'),
+  t('Lecture de l’étiquette par photo : tu remplis la fiche du café à la main (la photo du paquet et celle de l’écran de la balance, elles, marchent).'),
   t('Widget d’écran d’accueil et raccourcis de l’icône.'),
   t('Santé Connect (caféine de tes tasses).'),
   t('Rappels et notifications : café prêt, paquet presque vide, étapes du minuteur écran verrouillé. Le bip du minuteur marche tant que l’appli est à l’écran.'),
@@ -457,7 +461,7 @@ function launchButton() {
 }
 function measureSheet() {
   const cur = D().profile?.measure_mode || 'chrono';
-  const modes = Object.entries(MEASURE_MODES).filter(([k]) => k !== 'photo' || ocr.available());
+  const modes = Object.entries(MEASURE_MODES).filter(([k]) => k !== 'photo' || scalePhotoOk());
   return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Façon de mesurer')}"><span class="grab"></span><h2>${t('Comment mesures-tu ?')}</h2>
 <p class="sm">${t('Ton choix est retenu pour les fois suivantes.')}</p>
 <div class="sheet-list">${modes
@@ -725,7 +729,7 @@ ${card('user', t('Mon compte'), `${field(t('Prénom'), 'p.name', myName(), { wid
 ${supa.isWeb() ? webCard() : ''}
 ${card('globe', t('Langue'), `<div class="chips">${[['', t('Automatique')], ...Object.entries(LANGS)].map(([k, l]) => `<button class="chip ${langPref() === k ? 'on' : ''}" data-act="setlang" data-v="${k}">${E(l)}</button>`).join('')}</div>${langPref() ? '' : `<span class="sm">${t('Celle du téléphone : {l}', { l: LANGS[lang()] })}</span>`}`)}
 ${card('clock', t('Mesure de l’extraction'), `<label class="chk"><input type="checkbox" data-in="x.sound" ${soundOn() ? 'checked' : ''}> ${t('Bip et vibration à chaque étape du minuteur')}</label><span class="sm">${E(t(MEASURE_MODES[measureMode()].hint))}</span><div class="chips">${Object.entries(MEASURE_MODES)
-    .filter(([k]) => k !== 'photo' || ocr.available())
+    .filter(([k]) => k !== 'photo' || scalePhotoOk())
     .map(([k, m]) => `<button class="chip ${measureMode() === k ? 'on' : ''}" data-act="setmode" data-v="${k}">${E(t(m.label))}</button>`)
     .join('')}</div>`)}
 ${card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.machine, s.grinder, s.basket, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`)}
@@ -1130,24 +1134,43 @@ async function ensureRecipe(R) {
   return data.save('recipes', { coffee_id: R.coffeeId, setup_id: currentSetup().id, method_id: m.id, variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim(), status: 'test', params, notes: R.note || '' });
 }
 // Photo de l'écran de la balance → poids en tasse et temps ; ce qui est lu est surligné dans le résultat.
+// Les chiffres à segments sont lus sur l'image (sevenseg.js) ; le texte de ML Kit ne sert qu'en secours.
 async function readScale(first) {
   const R = U.run;
   const m = methodOf(R.methodId);
-  U.busy = true;
-  render();
+  const web = !ocr.available();
+  // Sur le web, le sélecteur d'image doit s'ouvrir tout de suite, pendant le toucher.
+  const picking = web ? pickImage() : null;
   let text = '';
+  let img = null;
   try {
-    text = await ocr.scan();
+    if (web) {
+      const file = await picking;
+      if (file) {
+        U.busy = true;
+        render();
+        img = await imageDataFromFile(file, 1200).catch(() => null);
+      }
+    } else {
+      U.busy = true;
+      render();
+      const r = await ocr.scanScale();
+      text = r.text;
+      if (r.thumb) img = await imageDataFromBase64(r.thumb, 1200).catch(() => null);
+    }
   } finally {
     U.busy = false;
   }
-  if (!text) {
+  if (!text && !img) {
     if (first) U.run = null; // photo annulée : on reste sur l'écran du matin
     return;
   }
   const tgt = R.target;
   const expected = { weight: m.ratio === 'out' ? num(R.base.out) : num(R.base.water), time: num(R.base[m.clock]) || (tgt ? (tgt[0] + tgt[1]) / 2 : null) };
-  const got = parseScale(text, expected);
+  const seg = img ? readSevenSegment(img) : { text: '' };
+  const a = parseScale(seg.text, expected);
+  const b = parseScale(text, expected);
+  const got = { weight: a.weight ?? b.weight, time: a.time ?? b.time };
   const scanned = [];
   const wKey = m.ratio === 'out' ? 'out' : null;
   if (wKey && got.weight !== undefined) {
