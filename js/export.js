@@ -1,7 +1,7 @@
 // Exports : tableaux CSV (ouverts par Excel, Numbers ou Google Sheets), carnet en PDF, image d'une tasse.
 // Tout est fabriqué sur le téléphone, à partir des données déjà chargées ; rien ne part sans que l'utilisateur
 // choisisse où envoyer le fichier.
-import { methodOf, num, fr, ratioOf, summary, tasteLine, TASTE, stars, blendLine, costPerCup, money, ratingAverage } from './model.js';
+import { methodOf, num, fr, ratioOf, summary, tasteLine, TASTE, stars, blendLine, costPerCup, money, ratingAverage, extraction, extractionLine } from './model.js';
 import { t, lang, locale } from './i18n.js';
 
 /* ---------- CSV ---------- */
@@ -27,12 +27,12 @@ export function brewsCsv(d) {
   const roaster = (c) => d.roasters.find((r) => r.id === c?.roaster_id)?.name || '';
   const setup = (id) => d.setups.find((s) => s.id === id);
   const person = (uid) => d.people.find((p) => p.user_id === uid)?.display_name || '';
-  const head = [t('Date'), t('Heure'), t('Café'), t('Torréfacteur'), t('Méthode'), t('Poste'), t('Dose (g)'), t('En tasse (g)'), t('Eau (g)'), t('Ratio'), t('Mouture'), t('Temps (s)'), t('Infusion (s)'), t('Température'), ...TASTE.map(([, l]) => t(l)), t('Note globale'), t('Notes'), t('Par')];
+  const head = [t('Date'), t('Heure'), t('Café'), t('Torréfacteur'), t('Méthode'), t('Poste'), t('Dose (g)'), t('En tasse (g)'), t('Eau (g)'), t('Ratio'), t('Mouture'), t('Temps (s)'), t('Infusion (s)'), t('Température'), 'TDS (%)', t('Extraction (%)'), ...TASTE.map(([, l]) => t(l)), t('Note globale'), t('Notes'), t('Par')];
   const rows = d.brews.map((b) => {
     const c = coffee(b.coffee_id);
     const m = methodOf(b.method_id);
     const p = b.params || {};
-    return [day(b.brewed_at), hm(b.brewed_at), c?.name || '', roaster(c), m ? t(m.name) : b.method_id, setup(b.setup_id)?.name || '', num(p.dose), num(p.out), num(p.water), m ? ratioOf(m, p) : null, num(p.grind), num(p.time), num(p.steep), num(p.temp), ...TASTE.map(([k]) => (Number.isFinite(b.taste?.[k]) ? b.taste[k] : null)), b.rating || null, b.notes || '', person(b.user_id)];
+    return [day(b.brewed_at), hm(b.brewed_at), c?.name || '', roaster(c), m ? t(m.name) : b.method_id, setup(b.setup_id)?.name || '', num(p.dose), num(p.out), num(p.water), m ? ratioOf(m, p) : null, num(p.grind), num(p.time), num(p.steep), num(p.temp), num(p.tds), m ? extraction(m, p)?.ey ?? null : null, ...TASTE.map(([k]) => (Number.isFinite(b.taste?.[k]) ? b.taste[k] : null)), b.rating || null, b.notes || '', person(b.user_id)];
   });
   return toCsv(head, rows);
 }
@@ -133,7 +133,7 @@ export async function journalPdf(d, { householdName = '', grinderName = () => ''
       for (const b of brews.slice(0, 8)) {
         const m = methodOf(b.method_id);
         const s = d.setups.find((x) => x.id === b.setup_id);
-        text(`${new Date(b.brewed_at).toLocaleDateString(locale())} · ${m ? t(m.name) : ''} · ${summary(m, b.params, grinderName(s))}${b.rating ? ` · ${stars(b.rating)}` : ''}${Object.keys(b.taste || {}).length ? ` · ${tasteLine(b.taste)}` : ''}${b.notes ? ` · ${b.notes}` : ''}`, 9);
+        text(`${new Date(b.brewed_at).toLocaleDateString(locale())} · ${m ? t(m.name) : ''} · ${summary(m, b.params, grinderName(s))}${extractionLine(m, b.params) ? ` · ${extractionLine(m, b.params)}` : ''}${b.rating ? ` · ${stars(b.rating)}` : ''}${Object.keys(b.taste || {}).length ? ` · ${tasteLine(b.taste)}` : ''}${b.notes ? ` · ${b.notes}` : ''}`, 9);
       }
       if (brews.length > 8) text(t('… et {n} autres tasses (export CSV pour tout voir)', { n: brews.length - 8 }), 9, 'italic', muted);
     }

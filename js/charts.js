@@ -1,5 +1,5 @@
 // Évolution d'un café, tasse après tasse : mouture, temps et note, en petits graphiques alignés (SVG pur).
-import { num, fr, fmtTime, methodOf } from './model.js';
+import { num, fr, fmtTime, methodOf, extraction } from './model.js';
 import { t } from './i18n.js';
 
 const W = 300;
@@ -14,6 +14,7 @@ export function evolution(brews, grinderLabel = '') {
   const series = [
     { key: 'grind', label: grinderLabel || t('Mouture'), get: (b) => num(b.params?.grind), fmt: (v) => fr(v, 2) },
     m?.clock ? { key: 'time', label: t(m.clock === 'time' ? 'Temps' : 'Infusion'), get: (b) => num(b.params?.[m.clock]), fmt: (v) => fmtTime(Math.round(v)) } : null,
+    { key: 'ey', label: t('Extraction'), get: (b) => extraction(m, b.params)?.ey ?? null, fmt: (v) => `${fr(v, 1)} %` },
     { key: 'rating', label: t('Note'), get: (b) => (b.rating >= 1 ? b.rating : null), fmt: (v) => `${v}/5`, min: 1, max: 5 },
   ].filter(Boolean);
   const x = (i) => PAD + ((W - 2 * PAD) * i) / Math.max(1, list.length - 1);

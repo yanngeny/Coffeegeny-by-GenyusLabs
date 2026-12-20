@@ -5,7 +5,7 @@ import * as supa from './supa.js';
 import {
   FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
   headline, summary, targetOf, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
-  freshness, freshLine, stockLeft, stockState, tasteAverage, gearLabel, findGear, splitGear, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
+  freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, splitGear, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
 } from './model.js';
 import { radar, ratedCount } from './radar.js';
 import { nextAdvice, grindScale, learnedStart, communityStart } from './advice.js';
@@ -370,6 +370,13 @@ function stopClock() {
 }
 
 /* ---------- résultat ---------- */
+// Réfractomètre : TDS saisi en fin de tasse, extraction calculée en direct (voir onInput).
+function tdsBlock(R, m) {
+  const x = extraction(m, { ...cleanParams(m, R.params), tds: num(R.params.tds) });
+  const [lo, hi] = tdsRange(m);
+  return `<div class="grid2"><label class="fld"><span>TDS</span><span class="fv"><input type="text" inputmode="decimal" data-in="rp.tds" value="${E(R.params.tds ?? '')}" placeholder="${fr(lo, 2)}–${fr(hi, 2)}"><i>%</i></span></label><div class="cost"><span class="sm">${t('Extraction')}</span><b id="eyv" class="${x ? `ey-${x.status}` : ''}">${x ? `${x.estimated ? '≈ ' : ''}${fr(x.ey, 1)} %` : '–'}</b></div></div>
+<span class="sm">${t('Repère : {lo}–{hi} % d’extraction.', { lo: EY_RANGE[0], hi: EY_RANGE[1] })}${x?.estimated ? ` ${t('Boisson estimée : l’eau moins 2 g par gramme de café.')}` : ''}</span>`;
+}
 function result() {
   const R = U.run;
   const m = methodOf(R.methodId);
@@ -393,6 +400,7 @@ function result() {
 ${readNote}
 <div class="tiles t${tiles.length}">${tiles.join('')}</div>
 ${tnote ? `<div class="tnote ${tnote === 'ok' ? 'ok' : 'warn'}">${fmtTime(secs)} · ${t({ fast: 'trop rapide', slow: 'trop lent', ok: 'dans la cible' }[tnote])} (${tgt[0]}–${tgt[1]} s)</div>` : ''}
+${setup?.refractometer ? tdsBlock(R, m) : ''}
 <div class="sec">${t('Dégustation')}<span class="sm">${t('facultatif')}</span></div>
 ${TASTE.map(([k, lf]) => {
   const l = t(lf);
@@ -410,7 +418,7 @@ function done() {
   const { brew, recipe, advice } = U.done;
   const m = methodOf(brew.method_id);
   const setup = currentSetup();
-  const line = [stars(brew.rating), summary(m, brew.params, grinderName(setup)), tasteLine(brew.taste)].filter(Boolean).join(' · ');
+  const line = [stars(brew.rating), summary(m, brew.params, grinderName(setup)), extractionLine(m, brew.params), tasteLine(brew.taste)].filter(Boolean).join(' · ');
   const g = num(recipe.params.grind);
   const before = tasteAverage(D().brews.filter((b) => b.coffee_id === brew.coffee_id && b.id !== brew.id));
   const web = ratedCount(brew.taste) >= 3 ? `<div class="card radarc">${radar([...(before.n ? [{ values: before.values, cls: 'avg' }] : []), { values: brew.taste, cls: 'cur' }])}<div class="legend"><span class="cur">${t('Cette tasse')}</span>${before.n ? `<span class="avg">${tn(before.n, 'Moyenne de la précédente', 'Moyenne des {n} précédentes')}</span>` : ''}</div></div>` : '';
@@ -473,7 +481,7 @@ function history() {
       const h = !H.best && dl !== day ? `<div class="day">${E(dl)}</div>` : '';
       day = dl;
       const mine = b.user_id === me();
-      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}${H.best ? `<span class="sm">${E(dl)}</span>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${b.rating ? `<span class="rstars" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">${stars(b.rating)}</span>` : ''}${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}<button class="ib x" data-act="sharecup" data-v="${b.id}" aria-label="${t('Partager cette tasse')}">${ic('share')}</button>${mine ? `<button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
+      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}${H.best ? `<span class="sm">${E(dl)}</span>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${extraction(m, b.params) ? `<span class="sm">${E(extractionLine(m, b.params))}</span>` : ''}${b.rating ? `<span class="rstars" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">${stars(b.rating)}</span>` : ''}${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}<button class="ib x" data-act="sharecup" data-v="${b.id}" aria-label="${t('Partager cette tasse')}">${ic('share')}</button>${mine ? `<button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
     })
     .join('');
   const avg = scope === 'coffee' ? tasteAverage(list) : { n: 0 };
@@ -632,6 +640,7 @@ ${F.grind_stepless ? `<span class="sm">${t('Réglage continu : précision au dix
 ${field(t('Panier'), 's.basket', F.basket, { wide: true, list: 'baskets', ph: t('Double 18 g') })}<datalist id="baskets">${BASKETS.map((b) => `<option value="${E(t(b))}">`).join('')}</datalist>
 ${field(t('Eau'), 's.water', F.water, { wide: true, list: 'waters', ph: t('Filtrée') })}<datalist id="waters">${WATERS.map((w) => `<option value="${E(t(w))}">`).join('')}</datalist>
 ${field(t('Balance'), 's.scale', F.scale, { wide: true, ph: 'Timemore Black Mirror' })}
+<label class="chk"><input type="checkbox" data-in="s.refractometer" ${F.refractometer ? 'checked' : ''}> ${t('J’ai un réfractomètre : mesurer le TDS et l’extraction')}</label>
 <div class="sec">${t('Méthodes utilisées ici')}</div>
 <div class="chips">${allMethods().map((m) => `<button class="chip ${F.methods.includes(m.id) ? 'on' : ''}" data-act="smethod" data-v="${m.id}">${E(mName(m))}</button>`).join('')}<button class="chip dash" data-act="newmethod">${ic('plus')}${t('Méthode perso')}</button></div>
 ${F.newm ? `<div class="card col">${field(t('Nom de la méthode'), 'nm.name', F.newm.name, { wide: true, ph: 'Origami, Hario Switch…' })}<span class="sm">${t('Sur le modèle de :')}</span><div class="chips">${METHODS.map((m) => `<button class="chip ${F.newm.base === m.id ? 'on' : ''}" data-act="nmbase" data-v="${m.id}">${E(mName(m))}</button>`).join('')}</div><span class="sm">${t('Elle reprend ses champs, son ratio et son chrono.')}</span><button class="btn sec" data-act="addmethod" ${U.busy ? 'disabled' : ''}>${ic('plus')}${t('Ajouter cette méthode')}</button></div>` : ''}
@@ -929,6 +938,7 @@ const ACT = {
       const m = methodOf(R.methodId);
       const recipe = await ensureRecipe(R);
       const params = cleanParams(m, R.params);
+      if (num(R.params.tds) > 0 && num(R.params.tds) < 30) params.tds = num(R.params.tds);
       const brew = await data.save('brews', { coffee_id: R.coffeeId, setup_id: currentSetup().id, recipe_id: recipe.id, method_id: m.id, params, taste: cleanTaste(R.taste), notes: R.notes.trim(), ...(R.rating ? { rating: R.rating } : {}) });
       if (D().profile.current_coffee_id !== R.coffeeId || D().profile.current_recipe_id !== recipe.id) await data.setProfile({ current_coffee_id: R.coffeeId, current_recipe_id: recipe.id });
       const setup = currentSetup();
@@ -1193,7 +1203,7 @@ const ACT = {
       };
       const grinder_id = await link('grinder', F.grinder, { stepless: !!F.grind_stepless, grind_step: F.grind_stepless ? null : step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up });
       const machine_id = await link('machine', F.machine, {});
-      const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), grinder_id, machine_id, name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(F.grinder || '').trim(), basket: String(F.basket || '').trim(), water: String(F.water || '').trim(), scale: String(F.scale || '').trim(), grind_stepless: !!F.grind_stepless, grind_step: step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
+      const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), grinder_id, machine_id, name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(F.grinder || '').trim(), basket: String(F.basket || '').trim(), water: String(F.water || '').trim(), scale: String(F.scale || '').trim(), refractometer: !!F.refractometer, grind_stepless: !!F.grind_stepless, grind_step: step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
       if (!F.id && !find('setups', D().profile.current_setup_id)) await data.setProfile({ current_setup_id: saved.id });
       back();
       flash(t('Poste enregistré'));
@@ -1321,7 +1331,18 @@ function onInput(el) {
       row.querySelector('.tv').innerHTML = `<span class="val">${+v} / 5</span><button class="ib x" data-act="tclear" data-v="${key}" aria-label="Effacer ${label}">${ic('x')}</button>`;
     }
   } else if (ns === 'r') U.run[key] = v;
-  else if (ns === 'rp') U.run.params[key] = v;
+  else if (ns === 'rp') {
+    U.run.params[key] = v;
+    if (key === 'tds') {
+      const m = methodOf(U.run.methodId);
+      const x = extraction(m, { ...cleanParams(m, U.run.params), tds: num(v) });
+      const el2 = root.querySelector('#eyv');
+      if (el2) {
+        el2.textContent = x ? `${x.estimated ? '≈ ' : ''}${fr(x.ey, 1)} %` : '–';
+        el2.className = x ? `ey-${x.status}` : '';
+      }
+    }
+  }
   else if (ns === 'c' || ns === 's' || ns === 'f') U.form[key] = v;
   else if (ns === 'fp') U.form.params[key] = v;
   else if (ns === 'nm') U.form.newm[key] = v;

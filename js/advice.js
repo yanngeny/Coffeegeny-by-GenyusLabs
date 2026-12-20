@@ -9,7 +9,7 @@
 //
 // Ratio. Quand le temps est bon, c'est la dégustation qui décide : acide → tasse plus longue, amer ou plate →
 // plus courte. Acide et amer à la fois : extraction inégale, on garde les réglages et on soigne la préparation.
-import { num, fr, fmtTime, fmtRatio, ratioOf, methodOf } from './model.js';
+import { num, fr, fmtTime, fmtRatio, ratioOf, methodOf, extraction } from './model.js';
 import { t } from './i18n.js';
 
 // Graduation du moulin : plage (mini, maxi) si connue, précision d'un réglage et sens.
@@ -159,6 +159,16 @@ function baseAdvice(method, params, taste, target, setup, learn) {
       if (r) return ratioMove(r, method, t('Amer et très corsé'), t('un peu plus d’eau allège la tasse'));
     }
     return grindMove('coarser', t((taste.bitterness ?? 0) >= 4 ? 'Amer' : 'Astringent'), method, params, target, sc, learn);
+  }
+  // Mesure du réfractomètre, sans défaut de goût signalé : sous-extrait → extraire plus, sur-extrait → moins.
+  const x = extraction(method, params);
+  if (x && x.status !== 'ok' && speed !== 'fast' && speed !== 'slow') {
+    const why = t(x.status === 'under' ? 'Extraction {ey} %, sous-extraite' : 'Extraction {ey} %, sur-extraite', { ey: fr(x.ey, 1) });
+    if (speed === 'ok') {
+      const r = shiftRatio(method, params, x.status === 'under' ? +1 : -1);
+      if (r) return ratioMove(r, method, why, t(x.status === 'under' ? 'une tasse plus longue extrait davantage' : 'une tasse plus courte extrait moins'));
+    }
+    return grindMove(x.status === 'under' ? 'finer' : 'coarser', why, method, params, target, sc, learn);
   }
   if (thin) {
     const r = shiftRatio(method, params, -1);

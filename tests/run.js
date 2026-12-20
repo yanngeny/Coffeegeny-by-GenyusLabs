@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, startingPoint,
   similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearLabel, splitGear,
-  costPerCup, money, cleanBlend, blendLine, blendTotal, stars, ratingAverage, freshness, freshLine, stockLeft, stockState, tasteAverage,
+  costPerCup, money, cleanBlend, blendLine, blendTotal, stars, ratingAverage, extraction, extractionLine, tdsRange, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
 import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart } from '../js/advice.js';
@@ -19,7 +19,7 @@ import { allKeys } from './i18n-keys.js';
 import { SECTIONS as PRIVACY } from '../js/privacy.js';
 
 setLang('fr'); // les tests de logique sont écrits en français
-import { isNewer, releaseNotes, missedReleases, releaseTitle } from '../js/update.js';
+import { isNewer, releaseNotes, missedReleases, releaseTitle, notesIn } from '../js/update.js';
 import { parseLabel } from '../js/label.js';
 import { parseScale } from '../js/scale.js';
 
@@ -415,7 +415,7 @@ t('exports : CSV au format de la langue, texte du PDF', () => {
   const csv = brewsCsv(d);
   assert.ok(csv.startsWith('\ufeffDate;Heure;Café;'));
   const row = csv.split('\r\n')[1];
-  assert.match(row, /^2026-12-20;\d\d:\d\d;"Kenya; ""AA""";Félix;Espresso;Cuisine;18;36,5;;2,03;18,5;29;;;3;;;;;4;"ligne 1\nligne 2";Yann$/);
+  assert.match(row, /^2026-12-20;\d\d:\d\d;"Kenya; ""AA""";Félix;Espresso;Cuisine;18;36,5;;2,03;18,5;29;;;;;3;;;;;4;"ligne 1\nligne 2";Yann$/);
   assert.match(coffeesCsv(d).split('\r\n')[1], /^"Kenya; ""AA""";Félix;Kenya;;Lavé;/);
   setLang('en');
   try {
@@ -426,6 +426,45 @@ t('exports : CSV au format de la langue, texte du PDF', () => {
   }
   assert.equal(pdfText('L’Éthiopie « fruitée » → 18 g ★★☆ … 2–3 €'), 'L\'Éthiopie "fruitée" -> 18 g **- ... 2-3 €');
   assert.equal(pdfText('咖啡 ok'), ' ok');
+});
+
+t('notes de version : français ou anglais selon la langue', () => {
+  const body = 'Coffeegeny 2.14.0 : extraction\n\n- Mesure du TDS\n- Rendement d’extraction\n\nEnglish:\nCoffeegeny 2.14.0: extraction\n\n- TDS measurement\n- Extraction yield\n';
+  assert.deepEqual(releaseNotes(notesIn(body, 'fr')), ['Mesure du TDS', 'Rendement d’extraction']);
+  assert.deepEqual(releaseNotes(notesIn(body, 'en')), ['TDS measurement', 'Extraction yield']);
+  assert.equal(releaseTitle(notesIn(body, 'en')), 'extraction');
+  assert.equal(notesIn('- seulement français', 'en'), '- seulement français');
+  setLang('en');
+  try {
+    assert.deepEqual(missedReleases([{ tag_name: 'v2.14.0', body }], '2.13.0')[0].notes, ['TDS measurement', 'Extraction yield']);
+  } finally {
+    setLang('fr');
+  }
+});
+
+t('réfractomètre : extraction et conseil', () => {
+  const esp = methodOf('m-espresso');
+  const x = extraction(esp, { dose: 18, out: 36, tds: 9.5 });
+  assert.deepEqual([x.ey, x.status, x.estimated], [19, 'ok', false]);
+  assert.equal(extraction(esp, { dose: 18, out: 36, tds: 8 }).status, 'under');
+  const pis = methodOf('m-piston');
+  const y = extraction(pis, { dose: 30, water: 500, tds: 1.3 });
+  assert.deepEqual([y.ey, y.estimated], [19.1, true]);
+  assert.equal(extraction(esp, { dose: 18, out: 36 }), null);
+  assert.equal(extractionLine(esp, { dose: 18, out: 36, tds: 9.5 }), 'TDS 9,5 % · Extraction 19 %');
+  assert.deepEqual(tdsRange(esp), [8, 12]);
+  // temps bon, rien au goût, mais sous-extrait : tasse plus longue
+  let a = nextAdvice(esp, { dose: 18, out: 36, time: 29, grind: 18, tds: 8 }, {}, [25, 33], { grind_step: 0.5 });
+  assert.equal(a.kind, 'ratio');
+  assert.match(a.text, /Extraction 16 %, sous-extraite/);
+  // piston sur-extrait : plus gros
+  a = nextAdvice(pis, { dose: 30, water: 500, steep: 240, grind: 60, tds: 1.7 }, {}, null, { grind_step: 1 });
+  assert.deepEqual([a.dir, a.grind], ['coarser', 61]);
+  // le goût passe avant la mesure
+  a = nextAdvice(esp, { dose: 18, out: 36, time: 29, grind: 18, tds: 8 }, { bitterness: 5 }, [25, 33], { grind_step: 0.5 });
+  assert.match(a.text, /Amer/);
+  const br = (i, tds) => ({ method_id: 'm-espresso', brewed_at: String(i), params: { dose: 18, out: 36, grind: 18, time: 28, tds } });
+  assert.match(evolution([br(3, 10), br(2, 9), br(1, 8.5)]), /Extraction<\/span><b>20 %<\/b>/);
 });
 
 t('isNewer (mises à jour)', () => {

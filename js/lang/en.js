@@ -544,4 +544,14 @@ export default {
   '{n} modification envoyée': '{n} change sent',
   '{n} modifications envoyées': '{n} changes sent',
   'Hors ligne : tes modifications partiront au retour du réseau': 'Offline: your changes will be sent when you are back online',
+  // réfractomètre
+  Extraction: 'Extraction',
+  'Extraction (%)': 'Extraction (%)',
+  'Extraction {ey} %, sous-extraite': 'Extraction {ey}%, under-extracted',
+  'Extraction {ey} %, sur-extraite': 'Extraction {ey}%, over-extracted',
+  'une tasse plus courte extrait moins': 'a shorter cup extracts less',
+  'une tasse plus longue extrait davantage': 'a longer cup extracts more',
+  'J’ai un réfractomètre : mesurer le TDS et l’extraction': 'I have a refractometer: measure TDS and extraction',
+  'Repère : {lo}–{hi} % d’extraction.': 'Guide: {lo}–{hi}% extraction.',
+  'Boisson estimée : l’eau moins 2 g par gramme de café.': 'Beverage estimated: water minus 2 g per gram of coffee.',
 };

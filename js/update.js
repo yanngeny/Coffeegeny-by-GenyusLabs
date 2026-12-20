@@ -1,7 +1,7 @@
 // Vérifie les releases GitHub (un seul GET anonyme, aucune donnée envoyée) : la plus récente, et toutes celles
 // publiées depuis la version installée, pour afficher les nouveautés cumulées.
 import { REPO, VERSION } from './version.js';
-import { t } from './i18n.js';
+import { t, lang } from './i18n.js';
 
 const nums = (v) =>
   String(v)
@@ -26,7 +26,21 @@ export function missedReleases(list, local) {
   return (list || [])
     .filter((r) => !r.draft && !r.prerelease && isNewer(vOf(r), local))
     .sort((a, b) => (isNewer(vOf(a), vOf(b)) ? -1 : isNewer(vOf(b), vOf(a)) ? 1 : 0))
-    .map((r) => ({ version: vOf(r), title: releaseTitle(r.body), notes: releaseNotes(r.body), rel: r }));
+    .map((r) => {
+      const body = notesIn(r.body, lang());
+      return { version: vOf(r), title: releaseTitle(body), notes: releaseNotes(body), rel: r };
+    });
+}
+
+// Texte d'une release dans une langue : les notes écrites après une ligne « English: » sont l'anglais, le reste le
+// français. Sans partie anglaise (anciennes versions), le français sert pour tout le monde.
+export function notesIn(body, lng = 'fr') {
+  const s = String(body || '');
+  const m = s.match(/^\s*English\s*:\s*$/im);
+  if (!m) return s;
+  const fr = s.slice(0, m.index).trim();
+  const en = s.slice(m.index + m[0].length).trim();
+  return lng === 'en' && en ? en : fr;
 }
 
 export async function checkUpdate() {

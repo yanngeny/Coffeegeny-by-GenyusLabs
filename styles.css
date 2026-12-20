@@ -259,3 +259,8 @@ label.chk.left input{margin-top:2px;flex:none}
 .offbar{display:flex;align-items:center;gap:8px;background:var(--warn-soft);color:var(--warn);border:0;border-radius:12px;padding:8px 12px;font:inherit;font-size:14px;text-align:left;width:100%}
 .offbar .ic{width:18px;height:18px;flex:none}
 .offbar.sync{background:var(--other);color:var(--other-ink)}
+
+.ey-ok{color:var(--ok)}
+.ey-under,.ey-over{color:var(--warn)}
+.evo-g.ey polyline{stroke:var(--ok)}
+.evo-g.ey circle{fill:var(--ok)}

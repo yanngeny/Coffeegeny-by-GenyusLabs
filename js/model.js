@@ -334,3 +334,31 @@ export function ratingAverage(brews) {
   const r = brews.map((b) => b.rating).filter((x) => x >= 1 && x <= 5);
   return r.length ? { avg: Math.round((r.reduce((a, b) => a + b, 0) / r.length) * 10) / 10, n: r.length } : { avg: null, n: 0 };
 }
+
+/* ---------- TDS et rendement d'extraction (réfractomètre, facultatif) ---------- */
+
+// Repères SCA : extraction 18–22 % ; TDS 8–12 % pour l'espresso, 1,15–1,45 % pour un filtre.
+export const EY_RANGE = [18, 22];
+export const tdsRange = (method) => ((method?.base || method?.id) === 'm-espresso' || method?.ratio === 'out' ? [8, 12] : [1.15, 1.45]);
+
+// Rendement d'extraction = TDS × boisson ÷ café. La boisson est le poids en tasse s'il est connu ; sinon, pour un
+// filtre ou une infusion, l'eau moins ce que retient la mouture (≈ 2 g par gramme de café) : la valeur est estimée.
+// Renvoie { tds, ey, status: 'under' | 'ok' | 'over', estimated } ou null.
+export function extraction(method, p = {}) {
+  const tds = num(p.tds);
+  const dose = num(p.dose);
+  if (!(tds > 0) || !(dose > 0)) return null;
+  let bev = num(p.out);
+  let estimated = false;
+  if (!(bev > 0) && num(p.water) > 0) {
+    bev = num(p.water) - 2 * dose;
+    estimated = true;
+  }
+  if (!(bev > 0)) return null;
+  const ey = Math.round(((tds * bev) / dose) * 10) / 10;
+  return { tds, ey, status: ey < EY_RANGE[0] ? 'under' : ey > EY_RANGE[1] ? 'over' : 'ok', estimated };
+}
+export const extractionLine = (method, p) => {
+  const x = extraction(method, p);
+  return x ? `TDS ${fr(x.tds, 2)} % · ${t('Extraction')} ${x.estimated ? '≈ ' : ''}${fr(x.ey, 1)} %` : '';
+};

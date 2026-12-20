@@ -15,14 +15,20 @@ Coffeegeny remplace le carnet (ou le Google Doc) où l’on note ses réglages d
 
 1. **Lancer** : l’écran du matin affiche le café en cours et sa recette en très gros (18 g → 36 g, mouture 18, cible 25–33 s).
 2. **Mesurer**, à ta façon, et l’appli retient ton choix : le chrono intégré en plein écran, une **photo de l’écran de ta balance** (poids et temps se remplissent tout seuls), ou une saisie directe.
-3. **Enregistrer** : temps et poids déjà remplis (+ / −), et cinq curseurs facultatifs pour la dégustation : acidité, amertume, corps, douceur, astringence. Un curseur que tu ne touches pas n’est pas noté.
+3. **Enregistrer** : temps et poids déjà remplis (+ / −), cinq curseurs facultatifs pour la dégustation (acidité, amertume, corps, douceur, astringence) et une note en étoiles. Un curseur que tu ne touches pas n’est pas noté. Avec un réfractomètre, tu ajoutes le TDS et l’appli calcule l’extraction.
 
-Ensuite, Coffeegeny propose le réglage de demain, d’après la dégustation, le temps et le sens de ton moulin : « Amer : ouvre la mouture à 18,5 ». Un geste pour le retenir, ou pour valider la recette.
+Ensuite, Coffeegeny propose le réglage de demain, appris sur tes dernières tasses : la mouture quand le temps n’y est pas (« Trop lent : ouvre la mouture à 18,5 »), le ratio quand c’est le goût qui cloche (« Amer : passe au ratio 1:1,75 »). Un geste pour le retenir, ou pour valider la recette.
 
 <p align="center">
   <img src="docs/captures/degustation.png" width="200" alt="Dégustation avec cinq curseurs facultatifs">
   <img src="docs/captures/etiquette.png" width="200" alt="Fiche café remplie depuis la photo de l’étiquette">
-  <img src="docs/captures/historique.png" width="200" alt="Historique des tasses">
+  <img src="docs/captures/historique.png" width="200" alt="Historique : recherche, évolution du café, profil moyen">
+</p>
+
+<p align="center">
+  <img src="docs/captures/reglages.png" width="200" alt="Réglages : communauté et exports">
+  <img src="docs/captures/matin-sombre.png" width="200" alt="Écran du matin en thème sombre">
+  <img src="docs/captures/anglais.png" width="200" alt="L’appli en anglais">
 </p>
 
 ## Ce que fait l’appli
@@ -89,6 +95,7 @@ La configuration (secrets, connexion Google, base) est décrite dans [`docs/CONF
 ## Feuille de route
 
 - D’autres langues (le français et l’anglais sont en place ; ajouter une langue = un fichier dans `js/lang/`).
+- Notes de version : écrire les nouveautés en français, puis une ligne « English: » suivie des mêmes en anglais ; l’appli montre celles de la langue choisie.
 - Balances Bluetooth (selon les marques).
 - Version iPhone.
 
