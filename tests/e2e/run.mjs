@@ -29,7 +29,7 @@ const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
 const LABEL = 'Brûlerie de Pithecus\nMOKA SIDAMO\nÉthiopie\nSCA 85\n1900-2100 m\nNature\nFloral & fruité : fruits rouges, abricot\nTorréfié le 12/12/2026\nPoids net 250 g';
 // Faux modules natifs, et traces des appels pour les vérifier.
 const NATIVE = `
-window.__ln = []; window.__vib = []; window.__widget = []; window.__appL = {}; window.__perm = 'prompt';
+window.__ln = []; window.__vib = []; window.__widget = []; window.__appL = {}; window.__perm = 'prompt'; window.__hc = { granted: false, rec: {} };
 window.Capacitor = { Plugins: {
   App: { addListener: (n, f) => { (window.__appL[n] ||= []).push(f); return { remove() {} }; }, getLaunchUrl: async () => ({}) },
   Haptics: { vibrate: async (o) => window.__vib.push(o) },
@@ -39,6 +39,12 @@ window.Capacitor = { Plugins: {
     schedule: async (o) => window.__ln.push(o), cancel: async () => {}, getPending: async () => ({ notifications: [] }),
   },
   CoffeegenyWidget: { update: async (p) => window.__widget.push(p) },
+  CoffeegenyHealth: {
+    status: async () => ({ available: true, granted: window.__hc.granted }),
+    request: async () => { window.__hc.granted = true; return { available: true, granted: true }; },
+    writeCaffeine: async (o) => { window.__hc.rec[o.id] = o; },
+    remove: async (o) => { delete window.__hc.rec[o.id]; },
+  },
   CoffeegenyOcr: { scan: async (o) => ({ text: o && o.ocr === false ? '' : ${JSON.stringify(LABEL)}, thumb: o && o.thumbnail ? '/9j/' : undefined }) },
 } };`;
 
@@ -120,7 +126,7 @@ async function until(p, fn, what, tries = 40) {
   throw new Error(`délai dépassé : ${what}`);
 }
 const screen = (p) => p.evaluate(() => document.querySelector('.screen')?.dataset.s);
-const db = (p, fn) => p.evaluate(fn);
+const db = (p, fn, arg) => p.evaluate(fn, arg);
 async function brew(p, secs, after = async () => {}) {
   await p.click('[data-act="launch"]');
   await p.clock.runFor(secs * 1000 + 300);
@@ -299,6 +305,40 @@ await scenario('raccourcis de l’icône et bouton du widget', async (p) => {
   check((await screen(p)) === 'chrono', 'Refaire mon café');
   const w = await db(p, () => window.__widget.at(-1));
   check(w?.title === 'Burundi Kayanza', `widget : ${JSON.stringify(w)}`);
+});
+
+await scenario('coût de la tasse, dépenses et caféine dans Santé Connect', async (p) => {
+  await p.click('[data-act="go"][data-v="settings"]');
+  await p.clock.runFor(300);
+  check((await text(p, 'main')).includes('Santé Connect'), 'carte Santé Connect');
+  await p.check('[data-in="x.health"]');
+  await p.clock.runFor(500);
+  check(await db(p, () => window.__hc.granted), 'autorisation demandée');
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  await brew(p, 29);
+  const b = await db(p, () => window.__DB.brews.at(-1));
+  check(b.params.cost === 1.08, `coût figé : ${JSON.stringify(b.params)}`);
+  const doneTxt = await text(p, '.donep');
+  check(/1,08\s€ la tasse/.test(doneTxt) && /≈ 175 mg de caféine/.test(doneTxt), `fin : ${doneTxt}`);
+  const rec = await db(p, (id) => window.__hc.rec[id], b.id);
+  check(rec?.mg === 175 && rec.name === 'Burundi Kayanza', `Santé Connect : ${JSON.stringify(rec)}`);
+  // Le paquet suivant coûte plus cher : la tasse déjà bue garde son prix.
+  await p.evaluate(() => (window.__DB.coffees.find((c) => c.id === 'c1').price = 30));
+  await p.click('[data-act="finish"]');
+  await p.clock.runFor(500);
+  await p.click('[data-act="go"][data-v="history"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="go"][data-v="stats"]');
+  await p.clock.runFor(300);
+  const st = await text(p, 'main');
+  if (process.env.SHOTS) await p.locator('.spend').locator('..').screenshot({ path: `${process.env.SHOTS}/depenses.png` });
+  check(/Dépenses par mois/.test(st) && /Ce mois-ci/.test(st) && /mg\s*de caféine par jour de café/.test(st), `stats : ${st.slice(0, 400)}`);
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  await p.locator(`[data-act="delbrew"][data-v="${b.id}"]`).click();
+  await p.clock.runFor(800);
+  check(!(await db(p, (id) => window.__hc.rec[id], b.id)), 'tasse supprimée de Santé Connect');
 });
 
 await scenario(

@@ -13,7 +13,8 @@ import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, community
 import { searchCoffees, searchBrews } from '../js/search.js';
 import { evolution } from '../js/charts.js';
 import { readBackup, planRestore } from '../js/backup.js';
-import { computeStats, yearHeatmap } from '../js/stats.js';
+import { computeStats, yearHeatmap, monthlySpend, brewCost } from '../js/stats.js';
+import { caffeineMg } from '../js/caffeine.js';
 import { planReminders } from '../js/reminders.js';
 import { sharePayload, shareLink, readShare, importParams } from '../js/share.js';
 import { cleanFlavors, flavorLine, flavorCounts } from '../js/flavors.js';
@@ -513,6 +514,37 @@ t('roue des arômes : notes, comptage, recherche', () => {
   } finally {
     setLang('fr');
   }
+});
+
+t('caféine estimée et coût figé de la tasse', () => {
+  assert.equal(caffeineMg({ species: 'Arabica' }, 'm-espresso', 18), 175);
+  assert.equal(caffeineMg({ species: '100 % Robusta' }, 'm-piston', 30), 595);
+  assert.equal(caffeineMg({ blend: [{ name: 'Brésil arabica' }, { name: 'Inde robusta' }] }, 'm-pourover', 15), 230);
+  assert.equal(caffeineMg({ species: 'Arabica', decaf: true }, 'm-espresso', 18), 10);
+  assert.equal(caffeineMg({}, 'm-espresso', ''), null);
+  const c = { price: 15, bag_weight: 250 };
+  assert.equal(brewCost({ params: { dose: 18, cost: 0.5 } }, c), 0.5);
+  assert.equal(brewCost({ params: { dose: 18 } }, c), 1.08);
+  assert.equal(brewCost({ params: { dose: 18 } }, { price: 15 }), null);
+  const d = {
+    coffees: [{ id: 'c1', price: 15, bag_weight: 250, species: 'Arabica' }, { id: 'c2' }],
+    brews: [
+      { coffee_id: 'c1', user_id: 'u1', method_id: 'm-espresso', brewed_at: '2026-12-02T07:00:00', params: { dose: 18, cost: 0.9 } },
+      { coffee_id: 'c1', user_id: 'u2', method_id: 'm-espresso', brewed_at: '2026-12-03T07:00:00', params: { dose: 18 } },
+      { coffee_id: 'c1', user_id: 'u1', method_id: 'm-espresso', brewed_at: '2026-10-15T07:00:00', params: { dose: 18, cost: 1 } },
+      { coffee_id: 'c2', user_id: 'u1', method_id: 'm-piston', brewed_at: '2026-12-04T07:00:00', params: { dose: 30 } },
+      { coffee_id: 'c1', user_id: 'u1', method_id: 'm-espresso', brewed_at: '2025-11-30T07:00:00', params: { dose: 18, cost: 2 } },
+    ],
+    roasters: [],
+  };
+  const m = monthlySpend(d, { now: new Date('2026-12-20T12:00:00') });
+  assert.equal(m.length, 12);
+  assert.deepEqual([m[0].month, m[11].month], ['2026-01', '2026-12']);
+  assert.deepEqual([m[11].spent, m[11].cups, m[9].spent], [1.98, 2, 1]);
+  assert.equal(monthlySpend(d, { who: 'u1', now: new Date('2026-12-20T12:00:00') })[11].spent, 0.9);
+  const s = computeStats(d, { from: new Date('2026-12-01T00:00:00'), to: new Date('2026-12-21T00:00:00') });
+  assert.deepEqual([s.spent, s.priced, s.perCup], [1.98, 2, 0.99]);
+  assert.equal(s.caffeinePerDay, Math.round((175 + 175 + 30000 * 0.012 * 0.9) / 3 / 5) * 5);
 });
 
 t('statistiques : totaux, classements, calendrier', () => {

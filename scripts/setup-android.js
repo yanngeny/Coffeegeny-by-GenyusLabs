@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync, cpSync } from 'no
 
 const pkgDir = 'android/app/src/main/java/com/genyuslabs/coffeegeny';
 mkdirSync(pkgDir, { recursive: true });
-for (const f of ['MainActivity.java', 'CoffeegenyOcrPlugin.java', 'CoffeeWidget.java', 'CoffeegenyWidgetPlugin.java']) copyFileSync(`native/android/${f}`, `${pkgDir}/${f}`);
+for (const f of ['MainActivity.java', 'CoffeegenyOcrPlugin.java', 'CoffeeWidget.java', 'CoffeegenyWidgetPlugin.java', 'CoffeegenyHealthPlugin.java']) copyFileSync(`native/android/${f}`, `${pkgDir}/${f}`);
 
 // Lecture de texte sur le téléphone (modèle embarqué, hors ligne).
 const gradlePath = 'android/app/build.gradle';
@@ -64,7 +64,18 @@ if (!xml.includes('.CoffeeWidget')) {
   xml = xml.replace('</application>', receiver);
   if (!xml.includes('.CoffeeWidget')) throw new Error('Manifeste : widget non ajouté');
 }
+// Santé Connect (Android 14+) : écrire la caféine. Android exige une page « usage de l'autorisation » :
+// c'est l'appli elle-même (alias de l'activité principale).
+if (!xml.includes('android.permission.health.WRITE_NUTRITION')) xml = xml.replace('<application', '<uses-permission android:name="android.permission.health.WRITE_NUTRITION" />\n    <application');
+if (!xml.includes('VIEW_PERMISSION_USAGE')) {
+  const alias =
+    '<activity-alias android:name="ViewPermissionUsageActivity" android:exported="true" android:targetActivity=".MainActivity" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">\n' +
+    '            <intent-filter><action android:name="android.intent.action.VIEW_PERMISSION_USAGE" /><category android:name="android.intent.category.HEALTH_PERMISSIONS" /></intent-filter>\n' +
+    '        </activity-alias>\n    </application>';
+  xml = xml.replace('</application>', alias);
+  if (!xml.includes('VIEW_PERMISSION_USAGE')) throw new Error('Manifeste : Santé Connect non déclaré');
+}
 writeFileSync(manifestPath, xml);
 
 cpSync('native/android/res', 'android/app/src/main/res', { recursive: true });
-console.log('Lecture d’étiquette, widget, notifications, lien de connexion, liens https et icône installés');
+console.log('Lecture d’étiquette, widget, Santé Connect, notifications, lien de connexion, liens https et icône installés');

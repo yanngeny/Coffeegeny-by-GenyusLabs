@@ -51,6 +51,8 @@ Ensuite, Coffeegeny propose le réglage de demain, appris sur tes dernières tas
 - **Partager une recette** avec n’importe qui, par lien ou QR code : elle s’ajoute à ses cafés, avec la mouture si vous avez le même moulin.
 - **Comparer deux tasses** côte à côte, différences en couleur et profils superposés.
 - **Exports** : ton carnet en PDF, tes tasses et tes cafés en tableau (CSV pour Excel, Numbers ou Google Sheets), et une image de ta tasse à partager.
+- **Coût de la tasse** figé au prix du paquet, dépenses par mois et coût moyen dans les statistiques.
+- **Caféine** estimée pour chaque tasse et, si tu l’actives, ajoutée à **Santé Connect** (Android 14 et plus).
 - **Raccourcis de l’icône** (appui long) : Refaire mon café, Nouveau paquet, Historique.
 - **Widget Android « Refaire mon café »** : le café en cours et sa recette sur l’écran d’accueil, et un bouton qui ouvre l’appli directement sur le chrono.
 - **Hors ligne** : sans réseau, tout continue de marcher ; les modifications partent toutes seules au retour du réseau, dans l’ordre.
@@ -74,7 +76,7 @@ L’appli Android se télécharge depuis la page [Releases](../../releases) (fic
 
 ## Pour les développeurs
 
-Tests : `npm test` (logique, traductions) et `npm run test:e2e` (12 parcours dans un vrai navigateur, avec une fausse base et de faux modules Android) ; les deux tournent sur GitHub à chaque modification.
+Tests : `npm test` (logique, traductions) et `npm run test:e2e` (13 parcours dans un vrai navigateur, avec une fausse base et de faux modules Android) ; les deux tournent sur GitHub à chaque modification.
 
 
 **Stack** : HTML, CSS et JavaScript sans framework, empaquetés avec [Capacitor](https://capacitorjs.com) pour Android. Comptes et données sur [Supabase](https://supabase.com) (Postgres, règles d’accès par ligne). Lecture d’étiquette avec ML Kit, sur le téléphone.

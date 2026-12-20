@@ -13,7 +13,9 @@ import { searchBrews, searchCoffees } from './search.js';
 import { evolution } from './charts.js';
 import { brewsCsv, coffeesCsv, journalPdf, cupImage } from './export.js';
 import { updateWidget, listenWidgetLaunch } from './widget.js';
-import { computeStats, yearHeatmap } from './stats.js';
+import { computeStats, yearHeatmap, monthlySpend } from './stats.js';
+import { brewCaffeine } from './caffeine.js';
+import * as health from './health.js';
 import { readBackup, planRestore } from './backup.js';
 import { planReminders, remindersOn, setReminders } from './reminders.js';
 import { sharePayload, shareLink, readShare, importParams, sameGrinder, IMPORT_URL, COFFEE_KEYS } from './share.js';
@@ -213,6 +215,16 @@ const refreshNotif = () =>
   notificationState().then((s) => {
     if (s !== U.notif) {
       U.notif = s;
+      render();
+    }
+  });
+// Santé Connect : proposé dans les réglages seulement si le téléphone le permet (Android 14+).
+U.health = { available: false, granted: false };
+const refreshHealth = () =>
+  health.status().then((s) => {
+    if (s.available !== U.health.available || s.granted !== U.health.granted) {
+      U.health = s;
+      if (!s.granted) health.disable();
       render();
     }
   });
@@ -568,7 +580,10 @@ function done() {
   const g = num(recipe.params.grind);
   const before = tasteAverage(D().brews.filter((b) => b.coffee_id === brew.coffee_id && b.id !== brew.id));
   const web = ratedCount(brew.taste) >= 3 ? `<div class="card radarc">${radar([...(before.n ? [{ values: before.values, cls: 'avg' }] : []), { values: brew.taste, cls: 'cur' }])}<div class="legend"><span class="cur">${t('Cette tasse')}</span>${before.n ? `<span class="avg">${tn(before.n, 'Moyenne de la précédente', 'Moyenne des {n} précédentes')}</span>` : ''}</div></div>` : '';
-  return `<div class="donep"><div class="okc">${ic('check')}</div><h1>${t('Bonne dégustation')}</h1><p class="sm">${E(line)}</p>
+  const cost = num(brew.params?.cost);
+  const mg = brewCaffeine(brew, find('coffees', brew.coffee_id));
+  const extra = [cost !== null ? t('{c} la tasse', { c: money(cost) }) : '', mg ? t('≈ {mg} mg de caféine', { mg }) : ''].filter(Boolean).join(' · ');
+  return `<div class="donep"><div class="okc">${ic('check')}</div><h1>${t('Bonne dégustation')}</h1><p class="sm">${E(line)}</p>${extra ? `<p class="sm">${E(extra)}</p>` : ''}
 <button class="chip" data-act="sharecup" data-v="${brew.id}">${ic('share')}${t('Partager cette tasse')}</button>
 ${web}
 ${advice.kind ? `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.title)}</b><span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
@@ -680,6 +695,7 @@ ${card('globe', t('Communauté'), `<span class="sm">${t('Partager anonymement le
 ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share" ${d.household?.share_community ? 'checked' : ''}> ${t('Partager nos réglages avec la communauté')}</label>` : `<b>${t(d.household?.share_community ? 'Ce foyer partage ses réglages.' : 'Ce foyer ne partage pas ses réglages.')}</b><span class="sm">${t('Seul le propriétaire du foyer peut changer ce choix.')}</span>`}
 <span class="sm">${t('Les réglages de la communauté te sont proposés dans tous les cas, si ton moulin est dans le catalogue commun.')}</span>`)}
 ${notificationsAvailable() ? card('clock', t('Rappels'), `${notifStatus()}<label class="chk"><input type="checkbox" data-in="x.reminders" ${remindersOn() ? 'checked' : ''}> ${t('Me prévenir sur le téléphone')}</label><span class="sm">${t('Quand un café a fini son repos ou commence à vieillir, quand un paquet est presque vide, et quand un cold brew est prêt.')}</span>`) : ''}
+${U.health.available ? card('heart', t('Santé Connect'), `<label class="chk"><input type="checkbox" data-in="x.health" ${health.enabled() && U.health.granted ? 'checked' : ''}> ${t('Ajouter la caféine de mes tasses')}</label><span class="sm">${t('Chaque tasse que tu bois ajoute sa caféine estimée (selon la dose, l’espèce et la méthode) à ton suivi santé Android. Rien ne quitte le téléphone.')}</span>`) : ''}
 ${card('share', t('Recette partagée'), `<span class="sm">${t('Quelqu’un t’a envoyé une recette Coffeegeny ? Colle le lien ou le code ici.')}</span><label class="fld wide"><span>${t('Lien ou code')}</span><textarea rows="2" data-in="x.importtext">${E(U.importText || '')}</textarea></label><button class="chip" data-act="importpaste">${t('Voir la recette')}</button>`)}
 ${card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imprimer ou envoyer, et tes tasses et tes cafés en tableau (Excel, Numbers, Google Sheets).')}</span>
 <div class="chips"><button class="chip" data-act="exppdf" ${U.busy ? 'disabled' : ''}>${t('Carnet PDF')}</button><button class="chip" data-act="expcsv" data-v="brews">${t('Tasses (CSV)')}</button><button class="chip" data-act="expcsv" data-v="coffees">${t('Cafés (CSV)')}</button></div>`)}
@@ -841,14 +857,24 @@ function statsScreen() {
   if (!st.cups) return `${topBack(t('Statistiques'))}${statsChips(S, many)}<div class="card empty"><b>${t('Pas encore de tasse sur cette période')}</b></div>`;
   return `${topBack(t('Statistiques'))}
 ${statsChips(S, many)}
-<div class="stiles">${tile(st.cups, tn(st.cups, 'tasse', 'tasses'))}${tile(fr(st.perWeek, 1), t('par semaine'))}${tile(st.grams >= 1000 ? `${fr(st.grams / 1000, 2)} kg` : `${st.grams} g`, t('de café'))}${st.priced ? tile(E(money(st.spent)), t('dépensés')) : ''}${st.rating.n ? tile(`★ ${fr(st.rating.avg, 1)}`, t('note moyenne')) : ''}${tile(st.days, tn(st.days, 'jour de café', 'jours de café'))}</div>
+<div class="stiles">${tile(st.cups, tn(st.cups, 'tasse', 'tasses'))}${tile(fr(st.perWeek, 1), t('par semaine'))}${tile(st.grams >= 1000 ? `${fr(st.grams / 1000, 2)} kg` : `${st.grams} g`, t('de café'))}${st.priced ? tile(E(money(st.spent)), t('dépensés')) : ''}${st.perCup !== null ? tile(E(money(st.perCup)), t('la tasse en moyenne')) : ''}${st.caffeinePerDay ? tile(`${st.caffeinePerDay} mg`, t('de caféine par jour de café')) : ''}${st.rating.n ? tile(`★ ${fr(st.rating.avg, 1)}`, t('note moyenne')) : ''}${tile(st.days, tn(st.days, 'jour de café', 'jours de café'))}</div>
 ${S.period !== '30' ? `<div class="card col"><div class="stitle">${ic('clock')}${t('Ton année {y}', { y: now.getFullYear() })}</div>${yearHeatmap(st.byDay, now.getFullYear())}<div class="legend heatl"><span>${t('moins')}</span><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>${t('plus')}</span></div></div>` : ''}
+${spendCard(d, S)}
 ${st.best ? `<div class="card col"><div class="stitle">★ ${t('Ton meilleur café')}</div><b>${E(st.best.name)}</b><span class="sm">${t('{avg}/5 de moyenne sur {n} tasses notées', { avg: fr(st.best.avg, 1), n: st.best.n })}</span></div>` : ''}
 ${bars(t('Cafés les plus bus'), st.coffees, (x) => x.name)}
 ${bars(t('Torréfacteurs'), st.roasters)}
 ${bars(t('Origines'), st.countries)}
 ${bars(t('Méthodes'), st.methods, (x) => mName(methodOf(x.key)))}
 ${st.flavors.length ? `<div class="card col"><div class="stitle">${ic('flask')}${t('Ta signature aromatique')}</div>${st.flavors.map((x) => `<div class="flbar"><span>${E(x.name)}</span><i style="width:${Math.max(8, (x.n / st.flavors[0].n) * 100)}%;background:${x.color}"></i><b>${x.n}</b></div>`).join('')}</div>` : ''}`;
+}
+// Dépenses par mois sur un an, en barres verticales (affiché dès qu'un paquet a un prix).
+function spendCard(d, S) {
+  const rows = monthlySpend(d, { who: S.who === 'me' ? me() : 'all' });
+  if (!rows.some((r) => r.cups)) return '';
+  const max = Math.max(...rows.map((r) => r.spent)) || 1;
+  const last = rows[rows.length - 1];
+  const mon = (k) => new Date(`${k}-01T12:00:00`).toLocaleDateString(locale(), { month: 'narrow' });
+  return `<div class="card col"><div class="stitle">${t('Dépenses par mois')}</div><div class="spend">${rows.map((r) => `<div class="sbar" title="${E(money(r.spent))}"><i style="height:calc((100% - 18px) * ${r.spent ? Math.max(0.04, r.spent / max).toFixed(3) : 0})"></i><span>${E(mon(r.month))}</span></div>`).join('')}</div><span class="sm">${t('Ce mois-ci : {c}', { c: money(last.spent) })}</span></div>`;
 }
 const statsChips = (S, many) =>
   `<div class="chips">${[['30', t('30 jours')], ['year', t('Cette année')], ['all', t('Depuis le début')]].map(([k, l]) => `<button class="chip ${S.period === k ? 'on' : ''}" data-act="stperiod" data-v="${k}">${E(l)}</button>`).join('')}${many ? `<span class="vsep"></span><button class="chip ${S.who === 'me' ? 'on' : ''}" data-act="stwho" data-v="me">${t('Moi')}</button><button class="chip ${S.who === 'all' ? 'on' : ''}" data-act="stwho" data-v="all">${t('Foyer')}</button>` : ''}</div>`;
@@ -1288,12 +1314,16 @@ const ACT = {
       const recipe = await ensureRecipe(R);
       const params = cleanParams(m, R.params);
       if (num(R.params.tds) > 0 && num(R.params.tds) < 30) params.tds = num(R.params.tds);
+      // Coût figé au prix du paquet d'aujourd'hui : un prochain paquet plus cher ne change pas les anciennes tasses.
+      const cost = costPerCup(find('coffees', R.coffeeId), params.dose);
+      if (cost !== null) params.cost = cost;
       const brew = await data.save('brews', { coffee_id: R.coffeeId, setup_id: currentSetup().id, recipe_id: recipe.id, method_id: m.id, params, taste: cleanTaste(R.taste), notes: R.notes.trim(), ...(R.rating ? { rating: R.rating } : {}), ...(R.flavors?.length ? { flavors: cleanFlavors(R.flavors) } : {}) });
       if (D().profile.current_coffee_id !== R.coffeeId || D().profile.current_recipe_id !== recipe.id) await data.setProfile({ current_coffee_id: R.coffeeId, current_recipe_id: recipe.id });
       const setup = currentSetup();
       const byDate = (a, b) => String(b.brewed_at).localeCompare(String(a.brewed_at));
       const pool = D().brews.filter((b) => b.setup_id === setup.id && b.method_id === m.id).sort(byDate);
       const learn = { pool, history: pool.filter((b) => b.coffee_id === R.coffeeId) };
+      health.logBrew(brew, find('coffees', R.coffeeId));
       U.done = { brew, recipe, advice: nextAdvice(m, params, brew.taste, R.target, setup, freshOf(find('coffees', R.coffeeId), m.id), learn) };
       U.run = null;
       U.stack = [];
@@ -1337,7 +1367,10 @@ const ACT = {
   },
   delbrew: (v) => {
     if (!window.confirm(t('Supprimer cette tasse ?'))) return;
-    return busy(() => data.remove('brews', v));
+    return busy(async () => {
+      await data.remove('brews', v);
+      health.forgetBrew(v);
+    });
   },
 
   // cafés
@@ -1744,6 +1777,16 @@ async function onChange(el) {
     await data.setProfile({ display_name: v });
     return flash(t('Prénom mis à jour'));
   }
+  if (k === 'x.health') {
+    if (!el.checked) {
+      health.disable();
+      return flash(t('Caféine : plus envoyée à Santé Connect'));
+    }
+    const ok = await health.enable();
+    U.health = await health.status();
+    render();
+    return flash(t(ok ? 'Caféine envoyée à Santé Connect' : 'Autorisation refusée dans Santé Connect'));
+  }
   if (k === 'x.reminders') {
     setReminders(el.checked);
     syncReminders();
@@ -1928,7 +1971,8 @@ export function init(el) {
   });
   listenWidgetLaunch(widgetLaunch);
   refreshNotif();
-  document.addEventListener('visibilitychange', () => !document.hidden && refreshNotif());
+  refreshHealth();
+  document.addEventListener('visibilitychange', () => !document.hidden && (refreshNotif(), refreshHealth()));
   // Lien de recette partagée (QR code scanné, lien touché) : aperçu dès que les données sont là.
   const onImport = (url) => {
     if (!url || !url.startsWith(IMPORT_URL)) return;

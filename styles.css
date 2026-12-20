@@ -324,3 +324,9 @@ label.chk.left input{margin-top:2px;flex:none}
 .sm.ok .ic{width:16px;height:16px}
 
 .filechip{cursor:pointer}
+
+/* Dépenses par mois */
+.spend { display: flex; align-items: flex-end; gap: 4px; height: 96px; }
+.sbar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.sbar i { display: block; width: 100%; max-width: 18px; border-radius: 4px 4px 0 0; background: var(--brand); }
+.sbar span { font-size: 11px; line-height: 14px; color: var(--muted); }
