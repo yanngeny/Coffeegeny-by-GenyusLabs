@@ -5,4 +5,8 @@
     <string name="widget_empty_title">Coffeegeny</string>
     <string name="widget_empty_subtitle">Open the app to choose your coffee.</string>
     <string name="widget_action">Start</string>
+    <string name="sc_launch">Brew again</string>
+    <string name="sc_launch_long">Brew my coffee again</string>
+    <string name="sc_newcoffee">New bag</string>
+    <string name="sc_history">History</string>
 </resources>

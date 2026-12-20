@@ -355,6 +355,21 @@ export async function setPhoto(coffeeId, b64) {
   ok(await sb.from('coffee_photos').upsert({ coffee_id: coffeeId, household_id: hid(), data: b64, updated_at: new Date().toISOString() }));
 }
 
+// Restauration : envoie les lignes préparées par planRestore, dans l'ordre des liens, par paquets de 200.
+// Réseau nécessaire (des centaines de lignes ne passent pas par la file hors ligne).
+export async function restoreRows(rows) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error(t('Connexion nécessaire pour restaurer une sauvegarde.'));
+  const h = hid();
+  for (const coll of ['custom_methods', 'setups', 'roasters', 'coffees', 'recipes', 'brews']) {
+    const list = rows[coll] || [];
+    for (let i = 0; i < list.length; i += 200) {
+      const chunk = list.slice(i, i + 200).map((r) => ({ ...r, household_id: h }));
+      if (chunk.length) await call(() => sb.from(coll).insert(chunk));
+    }
+  }
+  return refresh();
+}
+
 export async function renameHousehold(name) {
   D.household = ok(await sb.from('households').update({ name }).eq('id', hid()).select().single());
   saveCache();

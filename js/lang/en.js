@@ -731,4 +731,12 @@ export default {
   "Notifications refusées. Pour les activer : Paramètres du téléphone › Applications › Coffeegeny › Notifications.": "Notifications are off. To turn them on: phone Settings › Apps › Coffeegeny › Notifications.",
   "Autoriser les notifications": "Allow notifications",
   "Sans notifications : les rappels et les signaux écran verrouillé ne pourront pas s’afficher.": "Without notifications, reminders and locked-screen signals cannot be shown.",
+  // sauvegarde
+  "Connexion nécessaire pour restaurer une sauvegarde.": "A connection is needed to restore a backup.",
+  "Restaurer une sauvegarde": "Restore a backup",
+  "Ce fichier n’est pas une sauvegarde Coffeegeny.": "This file is not a Coffeegeny backup.",
+  "Tout ce que contient cette sauvegarde est déjà dans ton foyer.": "Everything in this backup is already in your household.",
+  "Ajouter à ton foyer : {c} cafés, {r} recettes, {b} tasses, {s} postes, {o} torréfacteurs ? Ce qui y est déjà ne sera pas recopié.": "Add to your household: {c} coffees, {r} recipes, {b} cups, {s} setups, {o} roasters? Anything already there will not be copied again.",
+  "Sauvegarde restaurée : {n} élément ajouté": "Backup restored: {n} item added",
+  "Sauvegarde restaurée : {n} éléments ajoutés": "Backup restored: {n} items added",
 };

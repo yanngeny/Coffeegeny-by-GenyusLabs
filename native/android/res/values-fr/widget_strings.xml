@@ -5,4 +5,8 @@
     <string name="widget_empty_title">Coffeegeny</string>
     <string name="widget_empty_subtitle">Ouvre l’appli pour choisir ton café.</string>
     <string name="widget_action">Lancer</string>
+    <string name="sc_launch">Refaire</string>
+    <string name="sc_launch_long">Refaire mon café</string>
+    <string name="sc_newcoffee">Nouveau paquet</string>
+    <string name="sc_history">Historique</string>
 </resources>

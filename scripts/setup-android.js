@@ -34,6 +34,11 @@ if (!xml.includes('android:scheme="com.genyuslabs.coffeegeny"')) {
     '        </activity>';
   xml = xml.replace('</activity>', filter);
 }
+// Raccourcis de l'icône (appui long) : Refaire mon café, Nouveau paquet, Historique.
+if (!xml.includes('android.app.shortcuts')) {
+  xml = xml.replace('</activity>', '    <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n        </activity>');
+  if (!xml.includes('android.app.shortcuts')) throw new Error('Manifeste : raccourcis non ajoutés');
+}
 // L'appli ne doit avoir qu'une instance : le retour de connexion revient dans la même.
 xml = xml.replace(/android:launchMode="[^"]*"/, 'android:launchMode="singleTask"');
 

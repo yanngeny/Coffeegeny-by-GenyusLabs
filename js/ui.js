@@ -14,6 +14,7 @@ import { evolution } from './charts.js';
 import { brewsCsv, coffeesCsv, journalPdf, cupImage } from './export.js';
 import { updateWidget, listenWidgetLaunch } from './widget.js';
 import { computeStats, yearHeatmap } from './stats.js';
+import { readBackup, planRestore } from './backup.js';
 import { planReminders, remindersOn, setReminders } from './reminders.js';
 import { sharePayload, shareLink, readShare, importParams, sameGrinder, IMPORT_URL, COFFEE_KEYS } from './share.js';
 import { FAMILIES, noteName, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
@@ -683,7 +684,7 @@ ${card('share', t('Recette partagée'), `<span class="sm">${t('Quelqu’un t’a
 ${card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imprimer ou envoyer, et tes tasses et tes cafés en tableau (Excel, Numbers, Google Sheets).')}</span>
 <div class="chips"><button class="chip" data-act="exppdf" ${U.busy ? 'disabled' : ''}>${t('Carnet PDF')}</button><button class="chip" data-act="expcsv" data-v="brews">${t('Tasses (CSV)')}</button><button class="chip" data-act="expcsv" data-v="coffees">${t('Cafés (CSV)')}</button></div>`)}
 ${card('shield', t('Mes données'), `<span class="sm">${t('Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.')}</span>
-<div class="chips"><button class="chip" data-act="exportdata">${t('Exporter mes données')}</button><button class="chip" data-act="go" data-v="privacy">${t('Confidentialité')}</button></div>
+<div class="chips"><button class="chip" data-act="exportdata">${t('Exporter mes données')}</button><label class="chip filechip">${t('Restaurer une sauvegarde')}<input type="file" accept="application/json,.json" data-in="x.backup" hidden></label><button class="chip" data-act="go" data-v="privacy">${t('Confidentialité')}</button></div>
 <button class="btn dng" data-act="deleteaccount">${ic('trash')}${t('Supprimer mon compte')}</button>`)}
 ${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? t('Vérifie s’il existe une nouvelle version.') : upd.state === 'checking' ? t('Vérification…') : upd.state === 'error' ? E(upd.msg) : upd.newer ? t('Version {v} disponible.', { v: E(upd.version) }) : t('Tu as la dernière version.')}</span><div class="chips"><button class="chip" data-act="checkupd">${t('Vérifier')}</button>${upd?.newer ? `<button class="chip on" data-act="getupd">${t('Télécharger')}</button>` : ''}</div>`)}
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
@@ -1748,6 +1749,24 @@ async function onChange(el) {
     syncReminders();
     return flash(t(el.checked ? 'Rappels activés' : 'Rappels désactivés'));
   }
+  if (k === 'x.backup') {
+    const file = el.files?.[0];
+    el.value = '';
+    if (!file) return;
+    const backup = readBackup(await file.text());
+    if (!backup) return flash(t('Ce fichier n’est pas une sauvegarde Coffeegeny.'));
+    const plan = planRestore(backup, D());
+    const c = plan.counts;
+    const total = Object.values(c).reduce((a, b) => a + b, 0);
+    if (!total) return flash(t('Tout ce que contient cette sauvegarde est déjà dans ton foyer.'));
+    const msg = t('Ajouter à ton foyer : {c} cafés, {r} recettes, {b} tasses, {s} postes, {o} torréfacteurs ? Ce qui y est déjà ne sera pas recopié.', { c: c.coffees, r: c.recipes, b: c.brews, s: c.setups, o: c.roasters });
+    if (!window.confirm(msg)) return;
+    await busy(async () => {
+      await data.restoreRows(plan.rows);
+      flash(tn(total, 'Sauvegarde restaurée : {n} élément ajouté', 'Sauvegarde restaurée : {n} éléments ajoutés'));
+    });
+    return render();
+  }
   if (k === 'x.importtext') {
     U.importText = el.value;
     return;
@@ -1919,6 +1938,21 @@ export function init(el) {
     render();
   };
   window.Capacitor?.Plugins?.App?.addListener?.('appUrlOpen', ({ url }) => onImport(url));
+  // Raccourcis de l'icône : nouveau paquet, historique (« Refaire mon café » passe par le lien du widget).
+  const onShortcut = (url) => {
+    const m = String(url || '').match(/^com\.genyuslabs\.coffeegeny:\/\/(newcoffee|history)/);
+    if (!m) return;
+    const goThere = () => {
+      if (!D().profile?.household_id) return setTimeout(goThere, 500);
+      home();
+      if (m[1] === 'newcoffee') ACT.newcoffee();
+      else go('history');
+      render();
+    };
+    goThere();
+  };
+  window.Capacitor?.Plugins?.App?.addListener?.('appUrlOpen', ({ url }) => onShortcut(url));
+  window.Capacitor?.Plugins?.App?.getLaunchUrl?.().then((r) => onShortcut(r?.url)).catch(() => {});
   window.Capacitor?.Plugins?.App?.getLaunchUrl?.().then((r) => onImport(r?.url)).catch(() => {});
   // Le réseau annoncé n'est pas toujours prêt à la seconde : on attend un peu, et on réessaie tant que des
   // modifications attendent.

@@ -12,6 +12,7 @@ import { radar, ratedCount } from '../js/radar.js';
 import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart } from '../js/advice.js';
 import { searchCoffees, searchBrews } from '../js/search.js';
 import { evolution } from '../js/charts.js';
+import { readBackup, planRestore } from '../js/backup.js';
 import { computeStats, yearHeatmap } from '../js/stats.js';
 import { planReminders } from '../js/reminders.js';
 import { sharePayload, shareLink, readShare, importParams } from '../js/share.js';
@@ -568,6 +569,32 @@ t('partage : lien, lecture, mouture seulement pour le même moulin', () => {
   assert.equal(importParams(back, { grinder: 'Niche' }).grind, undefined);
   assert.equal(readShare('n’importe quoi'), null);
   assert.equal(readShare(link.slice(0, -5)), null);
+});
+
+t('sauvegarde : restauration sans doublon, liens refaits', () => {
+  const backup = {
+    app: 'Coffeegeny',
+    custom_methods: [{ id: 'm1', name: 'Hario Switch', base_method: 'm-clever' }],
+    setups: [{ id: 's1', name: 'Cuisine', grinder: 'DF54', methods: ['m-espresso', 'x-m1'] }, { id: 's2', name: 'Bureau', methods: ['x-m1'] }],
+    roasters: [{ id: 'r1', name: 'Félix' }],
+    coffees: [{ id: 'c1', name: 'Kenya', roaster_id: 'r1' }, { id: 'c2', name: 'Guji', roaster_id: 'r1' }],
+    recipes: [{ id: 'rc1', coffee_id: 'c2', setup_id: 's2', method_id: 'x-m1', variant: 'Switch', params: { dose: 15 } }],
+    my_brews: [{ id: 'b1', coffee_id: 'c2', setup_id: 's2', recipe_id: 'rc1', method_id: 'x-m1', brewed_at: '2026-12-01T07:00:00Z', params: { dose: 15 }, user_id: 'quelquun', household_id: 'autre' }, { id: 'b2', coffee_id: 'c1', method_id: 'm-espresso', brewed_at: '2026-12-02T07:00:00Z', params: {} }],
+  };
+  // foyer actuel : la Cuisine, Félix, le Kenya et sa tasse existent déjà
+  const d = { custom_methods: [], setups: [{ id: 'S', name: 'cuisine' }], roasters: [{ id: 'R', name: 'FELIX' }], coffees: [{ id: 'C', name: 'Kenya', roaster_id: 'R' }], recipes: [], brews: [{ coffee_id: 'C', method_id: 'm-espresso', brewed_at: '2026-12-02T08:00:00+01:00' }] };
+  const { rows, counts, skipped } = planRestore(backup, d);
+  assert.deepEqual(counts, { custom_methods: 1, setups: 1, roasters: 0, coffees: 1, recipes: 1, brews: 1 });
+  assert.deepEqual(skipped, { custom_methods: 0, setups: 1, roasters: 1, coffees: 1, recipes: 0, brews: 1 });
+  const xm = `x-${rows.custom_methods[0].id}`;
+  assert.deepEqual(rows.setups[0].methods, [xm]);
+  assert.equal(rows.coffees[0].roaster_id, 'R');
+  assert.deepEqual([rows.recipes[0].coffee_id, rows.recipes[0].setup_id, rows.recipes[0].method_id], [rows.coffees[0].id, rows.setups[0].id, xm]);
+  const b = rows.brews[0];
+  assert.deepEqual([b.coffee_id, b.recipe_id, b.method_id, b.user_id, b.household_id], [rows.coffees[0].id, rows.recipes[0].id, xm, undefined, undefined]);
+  assert.notEqual(b.id, 'b1');
+  assert.equal(readBackup('{"app":"Autre"}'), null);
+  assert.equal(readBackup('pas du json'), null);
 });
 
 t('isNewer (mises à jour)', () => {

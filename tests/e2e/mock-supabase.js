@@ -31,8 +31,8 @@
         if (this.t === 'coffees') Object.assign(base, { status: 'active' });
         if (['coffees', 'recipes', 'setups', 'roasters', 'custom_methods'].includes(this.t)) base.created_by = session.user.id;
         if (this.t === 'recipes') Object.assign(base, { status: 'test', params: {}, notes: '' });
-        const r = { ...base, ...this.payload };
-        T.push(r); rows = [r];
+        const list = Array.isArray(this.payload) ? this.payload : [this.payload];
+        rows = list.map((pl) => { const r = { ...base, id: uid(), ...pl }; T.push(r); return r; });
       } else if (this.op === 'upsert') {
         const T2 = DB[this.t]; const i = T2.findIndex((r) => r.coffee_id === this.payload.coffee_id);
         if (i >= 0) T2[i] = { ...this.payload }; else T2.push({ ...this.payload }); rows = [this.payload];

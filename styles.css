@@ -322,3 +322,5 @@ label.chk.left input{margin-top:2px;flex:none}
 .note.notif > .ic{display:none}
 .sm.ok{color:var(--ok);display:flex;gap:6px;align-items:center}
 .sm.ok .ic{width:16px;height:16px}
+
+.filechip{cursor:pointer}

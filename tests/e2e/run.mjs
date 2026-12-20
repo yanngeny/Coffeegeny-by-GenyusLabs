@@ -110,6 +110,15 @@ const check = (ok, what) => {
   if (!ok) throw new Error(what);
 };
 const text = (p, sel) => p.innerText(sel);
+// Attend qu'une condition (évaluée dans la page) devienne vraie, en faisant avancer l'horloge simulée.
+async function until(p, fn, what, tries = 40) {
+  for (let i = 0; i < tries; i++) {
+    if (await p.evaluate(fn)) return;
+    await p.clock.runFor(250);
+    await p.waitForTimeout(25);
+  }
+  throw new Error(`délai dépassé : ${what}`);
+}
 const screen = (p) => p.evaluate(() => document.querySelector('.screen')?.dataset.s);
 const db = (p, fn) => p.evaluate(fn);
 async function brew(p, secs, after = async () => {}) {
@@ -200,7 +209,9 @@ await scenario('hors ligne : file d’attente puis envoi au retour du réseau', 
   check(/Hors ligne/.test(await text(p, '.offbar')), 'bandeau hors ligne');
   check((await db(p, () => window.__DB.brews.length)) === n0, 'rien envoyé hors ligne');
   await ctx.setOffline(false);
-  await p.clock.runFor(4000);
+  await p.evaluate((n) => (window.__n0 = n), n0);
+  await until(p, () => window.__DB.brews.length > window.__n0, 'envoi au retour du réseau', 60);
+  await p.clock.runFor(500);
   check((await db(p, () => window.__DB.brews.length)) === n0 + 1, 'tasse envoyée au retour du réseau');
   check((await p.locator('.offbar').count()) === 0, 'bandeau disparu');
 });
@@ -250,6 +261,44 @@ await scenario('notifications : bandeau d’autorisation et rappels', async (p) 
   check((await p.locator('.note.notif').count()) === 0, 'bandeau fermé');
   const titles = await db(p, () => (window.__ln.at(-1)?.notifications || []).map((n) => n.title));
   check(titles.some((x) => /vieillit|est prêt/.test(x)), `rappels : ${titles}`);
+});
+
+await scenario('sauvegarde : exporter, perdre un café, restaurer', async (p) => {
+  const json = await p.evaluate(async () => (await import('/js/data.js')).exportJson());
+  await p.evaluate(() => {
+    const DB = window.__DB;
+    DB.coffees = DB.coffees.filter((c) => c.id !== 'c3');
+    DB.recipes = DB.recipes.filter((r) => r.coffee_id !== 'c3');
+    DB.brews = DB.brews.filter((b) => b.coffee_id !== 'c3');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await p.clock.runFor(1500);
+  const n = await db(p, () => window.__DB.coffees.length);
+  await p.click('[data-act="go"][data-v="settings"]');
+  await p.setInputFiles('[data-in="x.backup"]', { name: 'sauvegarde.json', mimeType: 'application/json', buffer: Buffer.from(json) });
+  await until(p, () => /restaurée/.test(document.querySelector('.toast')?.textContent || ''), 'restauration');
+  const after = await db(p, () => ({ coffees: window.__DB.coffees.map((c) => c.name), recipes: window.__DB.recipes.length, piston: window.__DB.brews.filter((b) => b.method_id === 'm-piston').length }));
+  check(after.coffees.length === n + 1 && after.coffees.includes('Blend Maison'), `cafés après restauration : ${after.coffees}`);
+  check(after.recipes === 2 && after.piston === 1, `recette et tasse du café restauré : ${JSON.stringify(after)}`);
+  // une deuxième restauration n'ajoute rien
+  await p.setInputFiles('[data-in="x.backup"]', { name: 'sauvegarde.json', mimeType: 'application/json', buffer: Buffer.from(json) });
+  await until(p, () => /déjà dans ton foyer/.test(document.querySelector('.toast')?.textContent || ''), 'seconde restauration sans effet');
+  check((await db(p, () => window.__DB.coffees.length)) === n + 1, 'pas de doublon');
+});
+
+await scenario('raccourcis de l’icône et bouton du widget', async (p) => {
+  const open = (url) => p.evaluate((u) => window.__appL.appUrlOpen.forEach((f) => f({ url: u })), url);
+  await open('com.genyuslabs.coffeegeny://newcoffee');
+  await p.clock.runFor(500);
+  check((await screen(p)) === 'coffee', 'raccourci Nouveau paquet');
+  await open('com.genyuslabs.coffeegeny://history');
+  await p.clock.runFor(500);
+  check((await screen(p)) === 'history', 'raccourci Historique');
+  await open('com.genyuslabs.coffeegeny://launch');
+  await p.clock.runFor(2500);
+  check((await screen(p)) === 'chrono', 'Refaire mon café');
+  const w = await db(p, () => window.__widget.at(-1));
+  check(w?.title === 'Burundi Kayanza', `widget : ${JSON.stringify(w)}`);
 });
 
 await scenario(

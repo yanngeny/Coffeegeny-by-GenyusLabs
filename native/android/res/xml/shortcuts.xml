@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Raccourcis de l'icône (appui long) : ouvrent l'appli sur un lien com.genyuslabs.coffeegeny://… -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/sc_launch"
+        android:shortcutId="launch"
+        android:shortcutLongLabel="@string/sc_launch_long"
+        android:shortcutShortLabel="@string/sc_launch">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.genyuslabs.coffeegeny://launch"
+            android:targetClass="com.genyuslabs.coffeegeny.MainActivity"
+            android:targetPackage="com.genyuslabs.coffeegeny" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/sc_newcoffee"
+        android:shortcutId="newcoffee"
+        android:shortcutLongLabel="@string/sc_newcoffee"
+        android:shortcutShortLabel="@string/sc_newcoffee">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.genyuslabs.coffeegeny://newcoffee"
+            android:targetClass="com.genyuslabs.coffeegeny.MainActivity"
+            android:targetPackage="com.genyuslabs.coffeegeny" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/sc_history"
+        android:shortcutId="history"
+        android:shortcutLongLabel="@string/sc_history"
+        android:shortcutShortLabel="@string/sc_history">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.genyuslabs.coffeegeny://history"
+            android:targetClass="com.genyuslabs.coffeegeny.MainActivity"
+            android:targetPackage="com.genyuslabs.coffeegeny" />
+    </shortcut>
+</shortcuts>

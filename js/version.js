@@ -1,2 +1,2 @@
-export const VERSION = '2.17.1';
+export const VERSION = '2.18.0';
 export const REPO = 'yanngeny/Coffeegeny-by-GenyusLabs';
