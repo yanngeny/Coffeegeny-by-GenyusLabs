@@ -13,6 +13,7 @@ import { searchBrews, searchCoffees } from './search.js';
 import { evolution } from './charts.js';
 import { brewsCsv, coffeesCsv, journalPdf, cupImage } from './export.js';
 import { updateWidget, listenWidgetLaunch } from './widget.js';
+import { FAMILIES, noteName, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
 import { stepsOf, defaultSteps, cleanSteps, stepLabel, stepAt, scaleParams, STEP_KEYS } from './steps.js';
 import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound } from './alerts.js';
 import { ic, logo, methodTag } from './icons.js';
@@ -432,6 +433,15 @@ function tdsBlock(R, m) {
   return `<div class="grid2"><label class="fld"><span>TDS</span><span class="fv"><input type="text" inputmode="decimal" data-in="rp.tds" value="${E(R.params.tds ?? '')}" placeholder="${fr(lo, 2)}–${fr(hi, 2)}"><i>%</i></span></label><div class="cost"><span class="sm">${t('Extraction')}</span><b id="eyv" class="${x ? `ey-${x.status}` : ''}">${x ? `${x.estimated ? '≈ ' : ''}${fr(x.ey, 1)} %` : '–'}</b></div></div>
 <span class="sm">${t('Repère : {lo}–{hi} % d’extraction.', { lo: EY_RANGE[0], hi: EY_RANGE[1] })}${x?.estimated ? ` ${t('Boisson estimée : l’eau moins 2 g par gramme de café.')}` : ''}</span>`;
 }
+// Roue des arômes : les notes choisies en haut, puis une famille à déplier pour en toucher d'autres.
+function flavorPicker(R) {
+  const sel = cleanFlavors(R.flavors);
+  const open = FAMILIES.find((f) => f.id === U.flavorFamily);
+  return `<div class="sec">${t('Arômes')}<span class="sm">${t('facultatif')}</span></div>
+${sel.length ? `<div class="chips">${sel.map((id) => `<button class="chip on fl" data-act="flavor" data-v="${id}">${E(noteName(id))} ${ic('x')}</button>`).join('')}</div>` : ''}
+<div class="wheel">${FAMILIES.map((f) => `<button class="fam ${open?.id === f.id ? 'on' : ''}" style="--fc:${f.color}" data-act="flfam" data-v="${f.id}">${E(t(f.name))}</button>`).join('')}</div>
+${open ? `<div class="chips">${open.notes.map(([id]) => `<button class="chip ${sel.includes(id) ? 'on' : ''}" style="--fc:${open.color}" data-act="flavor" data-v="${id}">${E(noteName(id))}</button>`).join('')}</div>` : ''}`;
+}
 function result() {
   const R = U.run;
   const m = methodOf(R.methodId);
@@ -463,6 +473,7 @@ ${TASTE.map(([k, lf]) => {
   const set = v !== undefined && v !== null;
   return `<div class="taste ${set ? '' : 'unset'}" data-k="${k}"><div class="line"><b>${l}</b><span class="tv">${set ? `<span class="val">${v} / 5</span><button class="ib x" data-act="tclear" data-v="${k}" aria-label="${t('Effacer {x}', { x: l })}">${ic('x')}</button>` : `<span class="sm">${t('non noté')}</span>`}</span></div><input type="range" min="0" max="5" step="1" value="${set ? v : 0}" data-in="t.${k}" aria-label="${l}"></div>`;
 }).join('')}
+${flavorPicker(R)}
 <div class="sec">${t('Note globale')}<span class="sm">${t('facultatif')}</span></div>
 <div class="stars" role="radiogroup" aria-label="${t('Note globale')}">${[1, 2, 3, 4, 5].map((n) => `<button class="star ${(R.rating || 0) >= n ? 'on' : ''}" data-act="rate" data-v="${n}" role="radio" aria-checked="${R.rating === n}" aria-label="${tn(n, '{n} étoile', '{n} étoiles')}">★</button>`).join('')}</div>
 ${U.more ? `<label class="fld wide"><span>${t('Note')}</span><textarea rows="2" data-in="r.notes" placeholder="${t('Fruits à noyau bien présents…')}">${E(R.notes)}</textarea></label>` : `<button class="lnk" data-act="more">${t('Ajouter une note')}</button>`}
@@ -473,7 +484,7 @@ function done() {
   const { brew, recipe, advice } = U.done;
   const m = methodOf(brew.method_id);
   const setup = currentSetup();
-  const line = [stars(brew.rating), summary(m, brew.params, grinderName(setup)), extractionLine(m, brew.params), tasteLine(brew.taste)].filter(Boolean).join(' · ');
+  const line = [stars(brew.rating), summary(m, brew.params, grinderName(setup)), extractionLine(m, brew.params), tasteLine(brew.taste), flavorLine(brew.flavors)].filter(Boolean).join(' · ');
   const g = num(recipe.params.grind);
   const before = tasteAverage(D().brews.filter((b) => b.coffee_id === brew.coffee_id && b.id !== brew.id));
   const web = ratedCount(brew.taste) >= 3 ? `<div class="card radarc">${radar([...(before.n ? [{ values: before.values, cls: 'avg' }] : []), { values: brew.taste, cls: 'cur' }])}<div class="legend"><span class="cur">${t('Cette tasse')}</span>${before.n ? `<span class="avg">${tn(before.n, 'Moyenne de la précédente', 'Moyenne des {n} précédentes')}</span>` : ''}</div></div>` : '';
@@ -506,6 +517,13 @@ ${cur ? `<button class="lnk" data-act="editcoffee" data-v="${cur.id}">${t('Fiche
 
 /* ---------- historique ---------- */
 // Courbe du café : la méthode filtrée, sinon la plus utilisée pour ce café sur ce poste.
+// Arômes perçus sur ce café : les plus fréquents, en barres de la couleur de leur famille.
+function flavorCard(brews) {
+  const c = flavorCounts(brews);
+  if (!c.length) return '';
+  const max = c[0].n;
+  return `<div class="card col"><div class="stitle">${ic('flask')}${t('Arômes perçus')}</div>${c.map((x) => `<div class="flbar"><span>${E(x.name)}</span><i style="width:${Math.max(8, (x.n / max) * 100)}%;background:${x.color}"></i><b>${x.n}</b></div>`).join('')}</div>`;
+}
 function evoCard(coffee) {
   const setup = currentSetup();
   const mine = D().brews.filter((b) => b.coffee_id === coffee.id && (!U.hist.method || b.method_id === U.hist.method));
@@ -536,7 +554,9 @@ function history() {
       const h = !H.best && dl !== day ? `<div class="day">${E(dl)}</div>` : '';
       day = dl;
       const mine = b.user_id === me();
-      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}${H.best ? `<span class="sm">${E(dl)}</span>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${extraction(m, b.params) ? `<span class="sm">${E(extractionLine(m, b.params))}</span>` : ''}${b.rating ? `<span class="rstars" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">${stars(b.rating)}</span>` : ''}${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}<button class="ib x" data-act="sharecup" data-v="${b.id}" aria-label="${t('Partager cette tasse')}">${ic('share')}</button>${mine ? `<button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
+      const picked = H.cmp?.includes(b.id);
+      if (H.cmp) return `${h}<button class="hrow pick ${picked ? 'on' : ''}" data-act="cmppick" data-v="${b.id}" aria-pressed="${picked}"><span class="tag">${picked ? ic('check') : E(methodTag(mName(m)))}</span><span class="grow2"><b>${E(find('coffees', b.coffee_id)?.name || '')}</b><span class="sm">${E(dl)}</span><span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${b.rating ? `<span class="rstars">${stars(b.rating)}</span>` : ''}</span></button>`;
+      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}${H.best ? `<span class="sm">${E(dl)}</span>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${extraction(m, b.params) ? `<span class="sm">${E(extractionLine(m, b.params))}</span>` : ''}${b.rating ? `<span class="rstars" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">${stars(b.rating)}</span>` : ''}${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${(b.flavors || []).length ? `<span class="sm fl">${E(flavorLine(b.flavors))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}<button class="ib x" data-act="sharecup" data-v="${b.id}" aria-label="${t('Partager cette tasse')}">${ic('share')}</button>${mine ? `<button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
     })
     .join('');
   const avg = scope === 'coffee' ? tasteAverage(list) : { n: 0 };
@@ -544,9 +564,11 @@ function history() {
   return `${topBack(scope === 'coffee' && coffee ? coffee.name : t('Historique'))}
 <label class="search">${ic('search')}<input type="search" data-in="hq.q" value="${E(H.q)}" placeholder="${t('Café, torréfacteur, pays, arôme…')}" aria-label="${t('Rechercher')}" autocomplete="off"></label>
 ${usedMethods.length > 1 ? `<div class="chips"><button class="chip ${H.method ? '' : 'on'}" data-act="hmethod" data-v="">${t('Toutes les méthodes')}</button>${usedMethods.map((m) => `<button class="chip ${H.method === m.id ? 'on' : ''}" data-act="hmethod" data-v="${m.id}">${E(mName(m))}</button>`).join('')}</div>` : ''}
-<div class="chips"><button class="chip ${scope === 'coffee' ? 'on' : ''}" data-act="hscope" data-v="coffee" ${searching ? 'disabled' : ''}>${t('Ce café')}</button><button class="chip ${scope === 'all' ? 'on' : ''}" data-act="hscope" data-v="all">${t('Tous les cafés')}</button><button class="chip ${H.best ? 'on' : ''}" data-act="hbest">★ ${t('Les meilleures')}</button>${many ? `<span class="vsep"></span><button class="chip ${U.hist.who === 'me' ? 'on' : ''}" data-act="hwho" data-v="me">${t('Moi')}</button><button class="chip ${U.hist.who === 'all' ? 'on' : ''}" data-act="hwho" data-v="all">${t('Foyer')}</button>` : ''}</div>
-${scope === 'coffee' && coffee && !H.best ? evoCard(coffee) : ''}
-${prof}
+<div class="chips"><button class="chip ${scope === 'coffee' ? 'on' : ''}" data-act="hscope" data-v="coffee" ${searching ? 'disabled' : ''}>${t('Ce café')}</button><button class="chip ${scope === 'all' ? 'on' : ''}" data-act="hscope" data-v="all">${t('Tous les cafés')}</button><button class="chip ${H.best ? 'on' : ''}" data-act="hbest">★ ${t('Les meilleures')}</button><button class="chip ${H.cmp ? 'on' : ''}" data-act="cmpmode">${t('Comparer')}</button>${many ? `<span class="vsep"></span><button class="chip ${U.hist.who === 'me' ? 'on' : ''}" data-act="hwho" data-v="me">${t('Moi')}</button><button class="chip ${U.hist.who === 'all' ? 'on' : ''}" data-act="hwho" data-v="all">${t('Foyer')}</button>` : ''}</div>
+${H.cmp ? `<div class="note">${t(H.cmp.length ? 'Touche une deuxième tasse.' : 'Touche les deux tasses à comparer.')}</div>` : ''}
+${scope === 'coffee' && coffee && !H.best && !H.cmp ? evoCard(coffee) : ''}
+${H.cmp ? '' : prof}
+${scope === 'coffee' && !H.cmp ? flavorCard(list) : ''}
 ${rows || (searching || H.method ? `<div class="card empty"><b>${t('Aucune tasse ne correspond')}</b><span class="sm">${t('Essaie un autre mot, ou une autre méthode.')}</span></div>` : `<div class="card empty"><b>${t('Pas encore de tasse')}</b><span class="sm">${t('Chaque tasse enregistrée apparaît ici.')}</span></div>`)}`;
 }
 
@@ -719,6 +741,52 @@ ${D().custom_methods.length ? `<div class="members">${D().custom_methods.map((r)
 ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delsetup">${ic('trash')}${t('Supprimer ce poste')}</button>` : ''}`;
 }
 
+/* ---------- comparaison de deux tasses ---------- */
+function compareScreen() {
+  const [a, b] = (U.compare || []).map((id) => find('brews', id));
+  if (!a || !b) return `${topBack(t('Comparer'))}`;
+  const row = (label, fa, fb) => {
+    const va = fa(a);
+    const vb = fb ? fb(b) : fa(b);
+    if (!va && !vb) return '';
+    return `<div class="cmprow ${va !== vb ? 'diff' : ''}"><span class="sm">${E(label)}</span><span>${E(va || '–')}</span><span>${E(vb || '–')}</span></div>`;
+  };
+  const ma = methodOf(a.method_id);
+  const mb = methodOf(b.method_id);
+  const p = (k, d) => (x) => {
+    const v = num(x.params?.[k]);
+    return v === null ? '' : fr(v, d);
+  };
+  const ratioTxt = (x) => fmtRatio(ratioOf(methodOf(x.method_id), x.params));
+  const timeTxt = (x) => {
+    const m = methodOf(x.method_id);
+    return m?.clock && num(x.params?.[m.clock]) !== null ? fmtTime(num(x.params[m.clock])) : '';
+  };
+  const both = ratedCount(a.taste) >= 3 && ratedCount(b.taste) >= 3;
+  return `${topBack(t('Comparer'))}
+<div class="cmprow head"><span></span><b class="ca">A · ${E(dayWord(a.brewed_at))}</b><b class="cb">B · ${E(dayWord(b.brewed_at))}</b></div>
+<div class="card col cmp">
+${row(t('Café'), (x) => find('coffees', x.coffee_id)?.name || '')}
+${row(t('Méthode'), (x) => mName(methodOf(x.method_id)))}
+${row(t('Café') + ' (g)', p('dose', 1))}
+${row(t('En tasse') + ' (g)', p('out', 1))}
+${row(t('Eau') + ' (g)', p('water', 0))}
+${row(t('Ratio'), ratioTxt)}
+${row(t('Mouture'), p('grind', 2))}
+${row(t('Temps'), timeTxt)}
+${row(t('Température'), p('temp', 0))}
+${row('TDS', (x) => (num(x.params?.tds) ? `${fr(num(x.params.tds), 2)} %` : ''))}
+${row(t('Extraction'), (x) => (extraction(methodOf(x.method_id), x.params) ? `${fr(extraction(methodOf(x.method_id), x.params).ey, 1)} %` : ''))}
+${TASTE.map(([k, l]) => row(t(l), (x) => (Number.isFinite(x.taste?.[k]) ? `${x.taste[k]}/5` : ''))).join('')}
+${row(t('Note globale'), (x) => stars(x.rating))}
+${row(t('Arômes'), (x) => flavorLine(x.flavors))}
+${row(t('Notes'), (x) => x.notes || '')}
+${row(t('Par'), (x) => personName(x.user_id))}
+</div>
+${both ? `<div class="card radarc">${radar([{ values: a.taste, cls: 'avg' }, { values: b.taste, cls: 'cur' }], t('Comparer'))}<div class="legend"><span class="avg">A</span><span class="cur">B</span></div></div>` : ''}
+<span class="sm">${t('Les lignes en couleur sont celles qui diffèrent.')}</span>`;
+}
+
 /* ---------- confidentialité ---------- */
 function privacy() {
   return `${topBack(t('Confidentialité'))}<p class="sm">${t('Mise à jour le {d}', { d: E(PRIVACY_DATE()) })}</p>
@@ -769,7 +837,7 @@ function renderNow() {
     U.updPending = false;
     U.sheet = 'update';
   }
-  const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy };
+  const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen };
   let html;
   try {
     html = (screens[U.screen] || matin)();
@@ -1028,6 +1096,13 @@ const ACT = {
     P[key] = n;
   },
   tclear: (v) => delete U.run.taste[v],
+  flfam: (v) => (U.flavorFamily = U.flavorFamily === v ? '' : v),
+  flavor: (v) => {
+    const s = new Set(U.run.flavors || []);
+    if (s.has(v)) s.delete(v);
+    else s.add(v);
+    U.run.flavors = cleanFlavors([...s]);
+  },
   // Toucher la note déjà choisie l'efface.
   rate: (v) => (U.run.rating = U.run.rating === +v ? null : +v),
   savebrew: () =>
@@ -1037,7 +1112,7 @@ const ACT = {
       const recipe = await ensureRecipe(R);
       const params = cleanParams(m, R.params);
       if (num(R.params.tds) > 0 && num(R.params.tds) < 30) params.tds = num(R.params.tds);
-      const brew = await data.save('brews', { coffee_id: R.coffeeId, setup_id: currentSetup().id, recipe_id: recipe.id, method_id: m.id, params, taste: cleanTaste(R.taste), notes: R.notes.trim(), ...(R.rating ? { rating: R.rating } : {}) });
+      const brew = await data.save('brews', { coffee_id: R.coffeeId, setup_id: currentSetup().id, recipe_id: recipe.id, method_id: m.id, params, taste: cleanTaste(R.taste), notes: R.notes.trim(), ...(R.rating ? { rating: R.rating } : {}), ...(R.flavors?.length ? { flavors: cleanFlavors(R.flavors) } : {}) });
       if (D().profile.current_coffee_id !== R.coffeeId || D().profile.current_recipe_id !== recipe.id) await data.setProfile({ current_coffee_id: R.coffeeId, current_recipe_id: recipe.id });
       const setup = currentSetup();
       const byDate = (a, b) => String(b.brewed_at).localeCompare(String(a.brewed_at));
@@ -1072,6 +1147,16 @@ const ACT = {
   hwho: (v) => (U.hist.who = v),
   hmethod: (v) => (U.hist.method = v),
   hbest: () => (U.hist.best = !U.hist.best),
+  cmpmode: () => (U.hist.cmp = U.hist.cmp ? null : []),
+  cmppick: (v) => {
+    const c = U.hist.cmp;
+    U.hist.cmp = c.includes(v) ? c.filter((x) => x !== v) : [...c, v];
+    if (U.hist.cmp.length === 2) {
+      U.compare = [...U.hist.cmp];
+      U.hist.cmp = null;
+      go('compare');
+    }
+  },
   delbrew: (v) => {
     if (!window.confirm(t('Supprimer cette tasse ?'))) return;
     return busy(() => data.remove('brews', v));

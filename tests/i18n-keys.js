@@ -6,6 +6,7 @@ import { METHODS, FIELDS, TASTE, STATUS, PROCESSES, BASKETS, WATERS } from '../j
 import { MEASURE_MODES } from '../js/scale.js';
 import { LABEL_VALUES } from '../js/label.js';
 import { STEP_TEXTS } from '../js/steps.js';
+import { ALL_FLAVOR_TEXTS } from '../js/flavors.js';
 
 // Chaînes entre apostrophes à l'intérieur de chaque appel t( … ) ou tn( … ).
 export function keysIn(src) {
@@ -49,7 +50,7 @@ export function allKeys() {
   for (const l of Object.values(STATUS)) keys.add(l);
   for (const p of [...PROCESSES, ...BASKETS, ...WATERS]) keys.add(p);
   for (const m of Object.values(MEASURE_MODES)) keys.add(m.label), keys.add(m.hint);
-  for (const v of [...LABEL_VALUES, ...STEP_TEXTS]) keys.add(v);
+  for (const v of [...LABEL_VALUES, ...STEP_TEXTS, ...ALL_FLAVOR_TEXTS]) keys.add(v);
   // valeurs techniques lues dans les conditions des appels (« dir === 'coarser' ? … ») : pas du texte affiché
   const TECH = new Set(['coarser', 'done', 'owner', 'reset', 'time', 'up', 'in', 'ok', 'fast', 'slow', 'coffee', 'coffees', 'under']);
   return [...keys].filter((k) => k.trim() && /[A-Za-zÀ-ÿ]/.test(k) && !TECH.has(k)).sort();

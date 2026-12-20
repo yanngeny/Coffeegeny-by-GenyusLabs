@@ -44,7 +44,9 @@ Ensuite, Coffeegeny propose le réglage de demain, appris sur tes dernières tas
 - **Profil en toile d’araignée** : après chaque tasse notée, son profil comparé à la moyenne des précédentes ; dans l’historique, le profil moyen du café.
 - **Communauté** (facultatif) : un catalogue commun de moulins et de machines, et des réglages de départ tirés des recettes validées d’autres foyers avec le même moulin — seulement des médianes d’au moins 3 foyers, sans rien qui permette de les reconnaître.
 - **Fiche café complète** : producteur, lot, récolte, photo du paquet, composition des assemblages, prix et coût de la tasse.
-- **Note globale** en étoiles, les meilleures tasses, et l’**évolution** de chaque café (mouture, temps, note).
+- **Note globale** en étoiles, les meilleures tasses, et l’**évolution** de chaque café (mouture, temps, extraction, note).
+- **Roue des arômes** : pêche, jasmin, chocolat noir… à toucher après la tasse ; les arômes perçus de chaque café.
+- **Comparer deux tasses** côte à côte, différences en couleur et profils superposés.
 - **Exports** : ton carnet en PDF, tes tasses et tes cafés en tableau (CSV pour Excel, Numbers ou Google Sheets), et une image de ta tasse à partager.
 - **Widget Android « Refaire mon café »** : le café en cours et sa recette sur l’écran d’accueil, et un bouton qui ouvre l’appli directement sur le chrono.
 - **Hors ligne** : sans réseau, tout continue de marcher ; les modifications partent toutes seules au retour du réseau, dans l’ordre.

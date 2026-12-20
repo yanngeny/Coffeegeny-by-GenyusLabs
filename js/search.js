@@ -2,6 +2,7 @@
 // (nom, torréfacteur, pays, région, procédé, variété, arômes, notes, méthode). « kenya lavé » trouve un Kenya lavé.
 import { norm, methodOf } from './model.js';
 import { t } from './i18n.js';
+import { flavorLine } from './flavors.js';
 
 const words = (q) => norm(q).split(' ').filter(Boolean);
 
@@ -41,7 +42,7 @@ export function searchBrews(d, q, { methodId = '', minRating = 0 } = {}) {
     if (minRating && !((b.rating ?? 0) >= minRating)) return false;
     if (!ws.length) return true;
     const m = methodOf(b.method_id);
-    const text = `${ctext(b.coffee_id)} ${norm(`${m?.name || ''} ${m ? t(m.name) : ''} ${b.notes || ''}`)}`;
+    const text = `${ctext(b.coffee_id)} ${norm(`${m?.name || ''} ${m ? t(m.name) : ''} ${b.notes || ''} ${flavorLine(b.flavors)}`)}`;
     return ws.every((w) => text.includes(w));
   });
 }

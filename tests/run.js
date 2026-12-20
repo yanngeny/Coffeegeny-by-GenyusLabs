@@ -12,6 +12,7 @@ import { radar, ratedCount } from '../js/radar.js';
 import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart } from '../js/advice.js';
 import { searchCoffees, searchBrews } from '../js/search.js';
 import { evolution } from '../js/charts.js';
+import { cleanFlavors, flavorLine, flavorCounts } from '../js/flavors.js';
 import { defaultSteps, stepsOf, stepLabel, stepAt, scaleParams } from '../js/steps.js';
 import { brewsCsv, coffeesCsv, pdfText } from '../js/export.js';
 import { setLang, t as tr, tn, lang } from '../js/i18n.js';
@@ -416,7 +417,7 @@ t('exports : CSV au format de la langue, texte du PDF', () => {
   const csv = brewsCsv(d);
   assert.ok(csv.startsWith('\ufeffDate;Heure;Café;'));
   const row = csv.split('\r\n')[1];
-  assert.match(row, /^2026-12-20;\d\d:\d\d;"Kenya; ""AA""";Félix;Espresso;Cuisine;18;36,5;;2,03;18,5;29;;;;;3;;;;;4;"ligne 1\nligne 2";Yann$/);
+  assert.match(row, /^2026-12-20;\d\d:\d\d;"Kenya; ""AA""";Félix;Espresso;Cuisine;18;36,5;;2,03;18,5;29;;;;;3;;;;;;4;"ligne 1\nligne 2";Yann$/);
   assert.match(coffeesCsv(d).split('\r\n')[1], /^"Kenya; ""AA""";Félix;Kenya;;Lavé;/);
   setLang('en');
   try {
@@ -489,6 +490,22 @@ t('minuteur guidé : étapes proposées, perso, position, mise à l’échelle',
   setLang('en');
   try {
     assert.equal(stepLabel({ key: 'press' }), 'Press and serve');
+  } finally {
+    setLang('fr');
+  }
+});
+
+t('roue des arômes : notes, comptage, recherche', () => {
+  assert.deepEqual(cleanFlavors(['peach', 'nope', 'jasmine', 'peach']), ['peach', 'jasmine']);
+  assert.equal(flavorLine(['jasmine', 'peach']), 'Pêche, Jasmin');
+  const c = flavorCounts([{ flavors: ['peach', 'jasmine'] }, { flavors: ['peach'] }, {}]);
+  assert.deepEqual(c.map((x) => [x.id, x.n]), [['peach', 2], ['jasmine', 1]]);
+  assert.match(c[0].color, /^#/);
+  const d = { roasters: [], coffees: [{ id: 'c1', name: 'Guji' }], brews: [{ id: 'b1', coffee_id: 'c1', method_id: 'm-espresso', flavors: ['peach'] }, { id: 'b2', coffee_id: 'c1', method_id: 'm-espresso', flavors: [] }] };
+  assert.deepEqual(searchBrews(d, 'peche').map((b) => b.id), ['b1']);
+  setLang('en');
+  try {
+    assert.equal(flavorLine(['peach', 'darkchoc']), 'Peach, Dark chocolate');
   } finally {
     setLang('fr');
   }

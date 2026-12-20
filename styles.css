@@ -277,3 +277,25 @@ label.chk.left input{margin-top:2px;flex:none}
 .steprow{display:grid;grid-template-columns:96px 1fr 40px;gap:6px;align-items:end;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .steprow .grow2{grid-column:1/-1;order:-1}
 .chips.ctr{justify-content:center}
+
+/* roue des arômes */
+.wheel{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.fam{border:0;border-radius:14px;min-height:44px;background:color-mix(in srgb,var(--fc) 16%,var(--card));color:var(--text);font:inherit;font-size:14px;font-weight:650;border-left:5px solid var(--fc)}
+.fam.on{background:var(--fc);color:#fff}
+.chip[style*="--fc"].on,.chip.fl.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.chip.fl .ic{width:14px;height:14px}
+.sm.fl{font-style:italic}
+.flbar{display:grid;grid-template-columns:110px 1fr 24px;gap:8px;align-items:center;font-size:14px}
+.flbar i{height:10px;border-radius:5px;display:block}
+.flbar b{text-align:right;color:var(--muted);font-size:13px}
+
+/* comparaison */
+.hrow.pick{width:100%;text-align:left;font:inherit;color:inherit;border:1px solid var(--line);cursor:pointer}
+.hrow.pick.on{border-color:var(--brand);background:var(--brand-soft)}
+.hrow.pick .tag .ic{width:18px;height:18px}
+.cmprow{display:grid;grid-template-columns:30% 1fr 1fr;gap:8px;padding:7px 4px;border-bottom:1px solid var(--line);font-size:14px;align-items:baseline}
+.cmprow:last-child{border-bottom:0}
+.cmprow.diff span:not(.sm){color:var(--brand);font-weight:650}
+.cmprow.head{border:0;padding-bottom:0}
+.cmprow .ca{color:var(--other-ink)}
+.cmprow .cb{color:var(--brand)}
