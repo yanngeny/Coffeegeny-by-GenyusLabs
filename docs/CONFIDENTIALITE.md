@@ -4,7 +4,7 @@ Mise à jour le 20 décembre 2026. Ce texte est aussi affiché dans l’appli (R
 
 ## Qui est responsable de tes données
 
-Coffeegeny est édité par Yann GENY (GenyusLabs), responsable du traitement. Pour toute question ou pour exercer tes droits : yannou.35@hotmail.fr.
+Coffeegeny est édité par Yann GENY (GenyusLabs), responsable du traitement. Pour toute question ou pour exercer tes droits : yann.geny.perso@gmail.com.
 
 ## Ce que l’appli enregistre
 

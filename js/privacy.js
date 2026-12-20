@@ -1,6 +1,6 @@
 // Politique de confidentialité affichée dans l'appli (même texte que docs/CONFIDENTIALITE.md).
 // À relire et adapter avant une diffusion publique ; CONTACT est l'adresse à laquelle exercer ses droits.
-export const CONTACT = 'yannou.35@hotmail.fr';
+export const CONTACT = 'yann.geny.perso@gmail.com';
 export const UPDATED = '20 décembre 2026';
 
 export const SECTIONS = [
