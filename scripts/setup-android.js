@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync, cpSync } from 'no
 
 const pkgDir = 'android/app/src/main/java/com/genyuslabs/coffeegeny';
 mkdirSync(pkgDir, { recursive: true });
-for (const f of ['MainActivity.java', 'CoffeegenyOcrPlugin.java', 'CoffeeWidget.java', 'CoffeegenyWidgetPlugin.java', 'CoffeegenyHealthPlugin.java']) copyFileSync(`native/android/${f}`, `${pkgDir}/${f}`);
+for (const f of ['MainActivity.java', 'CoffeegenyOcrPlugin.java', 'CoffeeWidget.java', 'CoffeegenyWidgetPlugin.java', 'CoffeegenyHealthPlugin.java', 'HealthApi34.java']) copyFileSync(`native/android/${f}`, `${pkgDir}/${f}`);
 
 // Lecture de texte sur le téléphone (modèle embarqué, hors ligne).
 const gradlePath = 'android/app/build.gradle';
