@@ -6,7 +6,24 @@ Ne mets jamais la clé `service_role` / `secret` dans l'appli ni dans le dépôt
 
 ## 1. Base de données
 
-Le schéma est dans `supabase/migrations/` (deux fichiers, à appliquer dans l'ordre : `…_init.sql` puis `…_security.sql`). Avec l'intégration GitHub de Supabase et le déploiement sur `main` activé, ils sont appliqués à chaque push. Sinon : Supabase › SQL Editor › coller le fichier › Run (chaque fichier peut être relancé sans risque).
+Le schéma est dans `supabase/migrations/`, un fichier par évolution, appliqués dans l'ordre de leur nom. Ils sont appliqués automatiquement par GitHub Actions (section suivante). En secours : Supabase › SQL Editor › coller le fichier › Run (chaque fichier peut être relancé sans risque).
+
+### Migrations automatiques (GitHub Actions)
+
+Le workflow `.github/workflows/database.yml` se lance à chaque modification de `supabase/` :
+
+1. **Vérifier** : il rejoue toutes les migrations sur une base Postgres jetable, les relance une seconde fois (elles doivent rester sans effet), puis lance `supabase/tests/10_security_test.sql` (cloisonnement des foyers, droits du propriétaire, codes d'invitation, suppression de compte). Le moindre échec arrête tout.
+2. **Appliquer** (seulement sur `main`, après la vérification) : `supabase db push` applique à la vraie base uniquement les migrations qu'elle n'a pas encore. Supabase tient le registre dans `supabase_migrations.schema_migrations` : une migration n'est jamais jouée deux fois.
+
+Il faut un secret GitHub **`SUPABASE_DB_URL`** (Settings › Secrets and variables › Actions › New repository secret) :
+
+- Supabase › bouton **Connect** (en haut) › onglet « Connection string » › **Session pooler** (compatible IPv4 ; la connexion directe est en IPv6, que GitHub Actions ne gère pas).
+- Copier l'URI, de la forme `postgresql://postgres.eptsdtqyqyopkkratzay:[YOUR-PASSWORD]@aws-0-eu-west-1.pooler.supabase.com:5432/postgres`.
+- Remplacer `[YOUR-PASSWORD]` par le mot de passe de la base (Settings › Database › Reset database password si tu ne l'as plus). Si le mot de passe contient des caractères spéciaux (`@`, `:`, `/`, `#`…), les encoder (ex. `@` → `%40`).
+
+Pour qu'une seule chose applique les migrations, désactiver le déploiement automatique de l'intégration GitHub de Supabase s'il est activé (Project Settings › Integrations › GitHub).
+
+Ajouter une évolution de la base : créer `supabase/migrations/AAAAMMJJHHMMSS_description.sql` (écrit pour pouvoir être rejoué sans casse), compléter les tests si besoin, pousser sur `main`.
 
 Vérification : Table Editor doit montrer `households`, `household_members`, `profiles`, `setups`, `roasters`, `coffees`, `recipes`, `brews`, toutes marquées RLS.
 

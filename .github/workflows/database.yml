@@ -1,0 +1,68 @@
+# Migrations Supabase : à chaque modification de supabase/migrations/, on rejoue toutes les migrations
+# sur une base Postgres jetable et on lance les tests de sécurité ; si tout passe et que c'est sur main,
+# on applique à la vraie base uniquement les migrations qu'elle n'a pas encore (registre tenu par Supabase).
+name: Base Supabase
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', '.github/workflows/database.yml']
+  pull_request:
+    paths: ['supabase/**', '.github/workflows/database.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-database
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Vérifier sur une base jetable
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DB: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+      - name: Environnement Supabase minimal
+        run: psql "$TEST_DB" -v ON_ERROR_STOP=1 -q -f supabase/tests/00_supabase_stub.sql
+      - name: Migrations (premier passage)
+        run: supabase db push --db-url "$TEST_DB" --yes
+      - name: Migrations relancées à la main (doivent rester sans effet)
+        run: for f in supabase/migrations/*.sql; do psql "$TEST_DB" -v ON_ERROR_STOP=1 -q -f "$f" > /dev/null; done
+      - name: Tests de sécurité
+        run: psql "$TEST_DB" -v ON_ERROR_STOP=1 -q -f supabase/tests/10_security_test.sql > /dev/null && echo "Tests de sécurité : OK"
+
+  deploy:
+    name: Appliquer à la base Supabase
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secret présent ?
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Secret SUPABASE_DB_URL manquant (voir docs/CONFIGURATION.md, section « Migrations automatiques »)."
+            exit 1
+          fi
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+      - name: Migrations à appliquer
+        run: supabase migration list --db-url "$SUPABASE_DB_URL"
+      - name: Appliquer les nouvelles migrations
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --yes

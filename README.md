@@ -18,7 +18,7 @@ Tes réglages de café, toutes méthodes confondues (espresso, piston, pour-over
 HTML / CSS / JavaScript sans framework, empaqueté avec [Capacitor](https://capacitorjs.com) (Android).
 Données et comptes sur [Supabase](https://supabase.com) (Postgres + RLS). Le client `vendor/supabase.js` est embarqué (pas d'étape de build).
 
-- `supabase/migrations/` : schéma et règles d'accès (appliqués par l'intégration GitHub de Supabase).
+- `supabase/migrations/` : schéma et règles d'accès, appliqués par GitHub Actions après vérification sur une base jetable (`supabase/tests/`).
 - `docs/CONFIGURATION.md` : réglages à faire côté Supabase et Google.
 
 ## Développement
