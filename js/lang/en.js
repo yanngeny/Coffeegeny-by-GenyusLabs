@@ -403,7 +403,6 @@ export default {
   'Graduation maxi': 'Scale maximum',
   'Graduation mini': 'Scale minimum',
   'La mouture ne bouge pas.': 'The grind stays the same.',
-  'Les chiffres extrêmes du moulin. L’appli en déduit la précision d’un cran et apprend, tasse après tasse, combien de secondes il fait gagner.': 'The lowest and highest numbers on the grinder. The app works out the size of a step from them and learns, cup after cup, how many seconds a step changes.',
   'Mouture estimée d’après tes {n} autres cafés.': 'Grind estimated from your {n} other coffees.',
   'Mouture estimée d’après ton autre café.': 'Grind estimated from your other coffee.',
   'Passe au ratio {r} ({amount})': 'Switch to a {r} ratio ({amount})',
@@ -416,4 +415,10 @@ export default {
   'une tasse plus courte extrait moins et retire l’amertume': 'a shorter cup extracts less and takes the bitterness away',
   'une tasse plus longue extrait davantage et adoucit l’acidité': 'a longer cup extracts more and softens the acidity',
   '{g} g en tasse': '{g} g in the cup',
+  'À crans': 'Stepped',
+  'Sans cran (stepless)': 'Stepless',
+  'Réglage continu : précision au dixième.': 'Continuous adjustment: precise to a tenth.',
+  'Taille d’un cran': 'Size of one step',
+  'Indique la taille d’un cran du moulin.': 'Enter the size of one grinder step.',
+  'Les chiffres extrêmes du moulin : ils fixent l’ampleur des corrections. L’appli apprend ensuite, tasse après tasse, combien de secondes fait gagner un réglage.': 'The lowest and highest numbers on the grinder: they set how big a correction can be. The app then learns, cup after cup, how many seconds a change of setting makes.',
 };

@@ -508,8 +508,10 @@ function setupForm() {
 ${field(t('Nom du poste'), 's.name', F.name, { wide: true, ph: t('Cuisine') })}
 ${field(t('Machine'), 's.machine', F.machine, { wide: true, ph: 'Lelit PL41EM' })}
 ${field(t('Moulin'), 's.grinder', F.grinder, { wide: true, ph: 'DF54' })}
+<div class="chips"><button class="chip ${F.grind_stepless ? '' : 'on'}" data-act="stepless" data-v="">${t('À crans')}</button><button class="chip ${F.grind_stepless ? 'on' : ''}" data-act="stepless" data-v="1">${t('Sans cran (stepless)')}</button></div>
+${F.grind_stepless ? `<span class="sm">${t('Réglage continu : précision au dixième.')}</span>` : field(t('Taille d’un cran'), 's.grind_step', F.grind_step, { wide: true, mode: 'decimal', ph: '0,5' })}
 <div class="grid2">${field(t('Graduation mini'), 's.grind_min', F.grind_min, { mode: 'decimal', ph: '0' })}${field(t('Graduation maxi'), 's.grind_max', F.grind_max, { mode: 'decimal', ph: '90' })}</div>
-<span class="sm">${t('Les chiffres extrêmes du moulin. L’appli en déduit la précision d’un cran et apprend, tasse après tasse, combien de secondes il fait gagner.')}</span>
+<span class="sm">${t('Les chiffres extrêmes du moulin : ils fixent l’ampleur des corrections. L’appli apprend ensuite, tasse après tasse, combien de secondes fait gagner un réglage.')}</span>
 <label class="chk"><input type="checkbox" data-in="s.coarser_up" ${F.coarser_up ? 'checked' : ''}> ${t('Un chiffre plus haut donne une mouture plus grosse')}</label>
 <div class="sec">${t('Méthodes utilisées ici')}</div>
 <div class="chips">${METHODS.map((m) => `<button class="chip ${F.methods.includes(m.id) ? 'on' : ''}" data-act="smethod" data-v="${m.id}">${E(mName(m))}</button>`).join('')}</div>
@@ -924,14 +926,15 @@ const ACT = {
 
   // postes
   newsetup: () => {
-    U.form = { id: null, name: D().setups.length ? '' : t('Cuisine'), machine: '', grinder: '', grind_min: '', grind_max: '', coarser_up: true, methods: ['m-espresso'] };
+    U.form = { id: null, name: D().setups.length ? '' : t('Cuisine'), machine: '', grinder: '', grind_stepless: false, grind_step: fr(0.5, 2), grind_min: '', grind_max: '', coarser_up: true, methods: ['m-espresso'] };
     go('setup');
   },
   editsetup: (v) => {
     const s = find('setups', v);
-    U.form = { ...s, grind_min: s.grind_min ?? '', grind_max: s.grind_max ?? '', methods: [...(s.methods || [])] };
+    U.form = { ...s, grind_stepless: !!s.grind_stepless, grind_step: fr(num(s.grind_step) ?? 0.5, 2), grind_min: s.grind_min ?? '', grind_max: s.grind_max ?? '', methods: [...(s.methods || [])] };
     go('setup');
   },
+  stepless: (v) => (U.form.grind_stepless = !!v),
   smethod: (v) => {
     const l = U.form.methods;
     U.form.methods = l.includes(v) ? l.filter((x) => x !== v) : METHODS.map((m) => m.id).filter((id) => l.includes(id) || id === v);
@@ -943,8 +946,10 @@ const ACT = {
       if (!F.methods.length) throw new Error(t('Choisis au moins une méthode'));
       const lo = num(F.grind_min);
       const hi = num(F.grind_max);
+      const step = F.grind_stepless ? num(F.grind_step) || 0.5 : num(F.grind_step);
+      if (!(step > 0)) throw new Error(t('Indique la taille d’un cran du moulin.'));
       if ((lo === null) !== (hi === null) || (lo !== null && !(hi > lo))) throw new Error(t('Graduation du moulin : indique le mini et le maxi (le maxi plus grand).'));
-      const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(F.grinder || '').trim(), grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
+      const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(F.grinder || '').trim(), grind_stepless: !!F.grind_stepless, grind_step: step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
       if (!F.id && !find('setups', D().profile.current_setup_id)) await data.setProfile({ current_setup_id: saved.id });
       back();
       flash(t('Poste enregistré'));

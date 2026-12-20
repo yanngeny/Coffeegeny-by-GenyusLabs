@@ -109,8 +109,15 @@ t('mouture : graduation du moulin et apprentissage sur les tasses', () => {
   const df54 = { coarser_up: true, grind_min: 0, grind_max: 90 };
   const sc = grindScale(df54);
   assert.deepEqual([sc.range, sc.res], [90, 0.5]);
-  assert.equal(grindScale({ grind_min: 1, grind_max: 12 }).res, 0.1);
-  assert.equal(grindScale({ grind_min: 0, grind_max: 40 }).res, 0.25);
+  assert.equal(grindScale({ grind_stepless: true, grind_step: 1 }).res, 0.1);
+  assert.equal(grindScale({ grind_step: 1, grind_min: 1, grind_max: 30 }).res, 1);
+  // stepless : le réglage tombe au dixième (11 s de trop, ~3,9 s par unité sur un 0–90)
+  const stepless = { ...df54, grind_stepless: true };
+  assert.equal(nextAdvice(esp, { time: 40, grind: 18 }, {}, [25, 33], stepless).grind, 20.8);
+  // à crans de 1 : on reste sur un cran
+  assert.equal(nextAdvice(esp, { time: 40, grind: 18 }, {}, [25, 33], { ...df54, grind_step: 1 }).grind, 21);
+  // stepless, acide sans pouvoir allonger : au moins un demi-point plus fin
+  assert.equal(nextAdvice(esp, { time: 30, grind: 18 }, { acidity: 4 }, [25, 33], stepless).grind, 17.5);
   // tasses du café A : plus fin → plus lent, 6 s par unité ; café B : même pente
   const b = (id, coffee, grind, time) => ({ id, coffee_id: coffee, brewed_at: id, params: { dose: 18, out: 36, grind, time } });
   const pool = [b('6', 'A', 16, 34), b('5', 'A', 17, 28), b('4', 'A', 18, 22), b('3', 'B', 20, 30), b('2', 'B', 21, 24), b('1', 'B', 22, 18)];

@@ -12,26 +12,23 @@
 import { num, fr, fmtTime, fmtRatio, ratioOf, methodOf } from './model.js';
 import { t } from './i18n.js';
 
-const NICE = [0.05, 0.1, 0.25, 0.5, 1, 2, 5];
-
-// Graduation du moulin : plage (mini, maxi), précision d'un cran et sens.
+// Graduation du moulin : plage (mini, maxi) si connue, précision d'un réglage et sens.
+//   stepless : réglage continu, précision 0,1 ; à crans : la taille d'un cran (grind_step).
+//   unit : un « pas » de correction quand la plage est inconnue (0,5 en continu, un cran sinon).
 export function grindScale(setup) {
   const lo = num(setup?.grind_min);
   const hi = num(setup?.grind_max);
   const up = setup?.coarser_up !== false;
-  if (lo !== null && hi !== null && hi > lo) {
-    const range = hi - lo;
-    const res = NICE.find((n) => n >= range / 200) || 5;
-    return { min: lo, max: hi, range, res, up };
-  }
-  // Ancien poste sans plage : on garde le pas qu'il avait, sans bornes.
-  const res = num(setup?.grind_step) || 0.5;
-  return { min: null, max: null, range: null, res, up };
+  const stepless = !!setup?.grind_stepless;
+  const res = stepless ? 0.1 : num(setup?.grind_step) || 0.5;
+  const unit = stepless ? 0.5 : res;
+  if (lo !== null && hi !== null && hi > lo) return { min: lo, max: hi, range: hi - lo, res, unit, stepless, up };
+  return { min: null, max: null, range: null, res, unit, stepless, up };
 }
 
 // Pente standard (secondes par unité de graduation) tant qu'on n'a pas assez de tasses :
-// environ 3,5 s pour 1 % de la plage du moulin, ou 3 s par cran si la plage est inconnue.
-export const priorSlope = (sc) => (sc.range ? 3.5 / (sc.range / 100) : 3 / sc.res);
+// environ 3,5 s pour 1 % de la plage du moulin, ou 3 s par pas si la plage est inconnue.
+export const priorSlope = (sc) => (sc.range ? 3.5 / (sc.range / 100) : 3 / sc.unit);
 
 const coarse = (g, sc) => (sc.up ? g : -g);
 const fromCoarse = (c, sc) => (sc.up ? c : -c);
@@ -176,8 +173,8 @@ function grindMove(dir, why, method, params, target, sc, learn) {
   const g = num(params?.grind);
   const effect = t(dir === 'coarser' ? 'une mouture plus grosse adoucit la tasse' : 'une mouture plus fine donne plus de corps et de douceur');
   if (g === null) return { kind: 'grind', dir, grind: null, title: t(dir === 'coarser' ? 'Ouvre la mouture d’un cran' : 'Affine la mouture d’un cran'), text: t('{why} : {effect}.', { why, effect }) };
-  // Écart maximal d'une fois sur l'autre : 5 % de la plage du moulin (ou 4 crans), pour ne jamais sur-corriger.
-  const maxMove = sc.range ? sc.range * 0.05 : sc.res * 4;
+  // Écart maximal d'une fois sur l'autre : 5 % de la plage du moulin (ou 4 pas), pour ne jamais sur-corriger.
+  const maxMove = Math.max(sc.res, sc.range ? sc.range * 0.05 : sc.unit * 4);
   let c = coarse(g, sc);
   let basis = 0;
   const timed = target && method?.clock === 'time' && num(params?.time) !== null;
@@ -190,14 +187,14 @@ function grindMove(dir, why, method, params, target, sc, learn) {
       basis = ideal.used;
     }
     // L'apprentissage peut contredire la dégustation du jour : on garde au moins un cran dans le bon sens.
-    const minStep = sc.res;
+    const minStep = sc.unit;
     if (dir === 'coarser' && c < coarse(g, sc) + minStep) c = coarse(g, sc) + minStep;
     if (dir === 'finer' && c > coarse(g, sc) - minStep) c = coarse(g, sc) - minStep;
     learn.k = k;
     learn.n = n;
   } else {
     // Sans chrono : un pas mesuré, plus large pour les méthodes douces (piston, filtre) que pour l'espresso.
-    const step = sc.range ? Math.max(sc.res, sc.range * (method?.id === 'm-espresso' ? 0.01 : 0.03)) : sc.res;
+    const step = sc.range ? Math.max(sc.res, sc.range * (method?.id === 'm-espresso' ? 0.01 : 0.03)) : sc.unit;
     c += dir === 'coarser' ? step : -step;
   }
   let grind = roundTo(fromCoarse(c, sc), sc.res);
