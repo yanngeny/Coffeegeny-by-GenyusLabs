@@ -15,6 +15,7 @@ import { parseLabel, LABEL_KEYS } from './label.js';
 import { parseScale, MEASURE_MODES } from './scale.js';
 import { SECTIONS as PRIVACY, UPDATED as PRIVACY_DATE, CONTACT } from './privacy.js';
 import { VERSION } from './version.js';
+import { t, tn, lang, langPref, setLang, locale, LANGS } from './i18n.js';
 
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -22,8 +23,8 @@ const U = {
   screen: 'loading', // loading | auth | household | matin | chrono | result | done | history | settings | coffee | recipe | setup
   sheet: '', // coffees
   stack: [],
-  auth: { mode: 'in', email: '', password: '', name: '', info: '', accept: false },
-  hh: { name: 'Mon foyer', code: '' },
+  auth: { mode: 'in', email: '', password: '', name: '', info: t(''), accept: false },
+  hh: { name: '', code: '' }, // nom proposé : t('Mon foyer'), posé au premier affichage
   run: null, // tasse en cours : { recipeId, coffeeId, methodId, params, taste, notes, started, elapsed }
   done: null, // { brew, recipe, advice }
   form: null, // formulaire ouvert (café, recette, poste)
@@ -101,17 +102,18 @@ function packLine(coffee, methodId = usualOf(coffee).methodId, dose = usualOf(co
   const st = stockOf(coffee, dose);
   const parts = [];
   if (f) parts.push(`<span class="fr ${f.phase}">${E(freshLine(f))}</span>`);
-  if (st) parts.push(`<span class="${st.low ? 'low' : ''}">${st.empty ? 'paquet vide ?' : `reste ~${fr(st.left, 0)} g · ${st.cups} tasse${st.cups > 1 ? 's' : ''}`}</span>`);
+  if (st) parts.push(`<span class="${st.low ? 'low' : ''}">${st.empty ? t('paquet vide ?') : tn(st.cups, 'reste ~{g} g · {n} tasse', 'reste ~{g} g · {n} tasses', { g: fr(st.left, 0) })}</span>`);
   return parts.join(' · ');
 }
+const mName = (m) => (m ? t(m.name) : '');
 const setupMethods = (setup) => (setup?.methods?.length ? setup.methods : ['m-espresso']).map(methodOf).filter(Boolean);
-const grinderName = (setup) => setup?.grinder || 'Mouture';
-const recipeLabel = (r) => r.variant || `${methodOf(r.method_id)?.name || ''} ${fmtRatio(ratioOf(methodOf(r.method_id), r.params))}`.trim();
+const grinderName = (setup) => setup?.grinder || t('Mouture');
+const recipeLabel = (r) => r.variant || `${mName(methodOf(r.method_id))} ${fmtRatio(ratioOf(methodOf(r.method_id), r.params))}`.trim();
 
 // Paramètres de départ pour un café sur ce poste quand il n'a pas encore de recette.
 function firstParams(coffee, methodId, setup) {
   const sp = startingPoint(D(), coffee.id, methodId, setup);
-  return sp ? { params: sp.params, note: `Repris du poste « ${sp.from?.name || '?'} ».${sp.sameGrinder ? ' Même moulin : mouture à vérifier.' : ' Moulin différent : mouture à trouver.'}` } : { params: { ...(DEFAULTS[methodId] || {}) }, note: '' };
+  return sp ? { params: sp.params, note: `${t('Repris du poste « {name} ».', { name: sp.from?.name || '?' })} ${t(sp.sameGrinder ? 'Même moulin : mouture à vérifier.' : 'Moulin différent : mouture à trouver.')}` } : { params: { ...(DEFAULTS[methodId] || {}) }, note: '' };
 }
 
 /* ---------- navigation ---------- */
@@ -150,57 +152,58 @@ const home = () => {
 };
 
 /* ---------- petits composants ---------- */
-const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="Retour">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>`;
+const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>`;
 const field = (label, key, val, opts = {}) =>
   `<label class="fld${opts.wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}"><span>${E(label)}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
-const pill = (status) => `<span class="pill ${status}">${STATUS[status] || ''}</span>`;
+const pill = (status) => `<span class="pill ${status}">${STATUS[status] ? t(STATUS[status]) : ''}</span>`;
 const stepper = (label, key, value, unit) =>
-  `<div class="card step${U.run?.scanned?.includes(key) ? ' scanned' : ''}"><span class="lbl">${E(label)}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="Moins">−</button><b>${E(value)}</b><button class="sb" data-act="step" data-v="${key}:1" aria-label="Plus">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
+  `<div class="card step${U.run?.scanned?.includes(key) ? ' scanned' : ''}"><span class="lbl">${E(label)}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="${t('Moins')}">−</button><b>${E(value)}</b><button class="sb" data-act="step" data-v="${key}:1" aria-label="${t('Plus')}">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
 
 /* ---------- connexion ---------- */
 function authScreen() {
   const A = U.auth;
-  const title = { in: 'Connexion', up: 'Créer un compte', reset: 'Mot de passe oublié', newpw: 'Nouveau mot de passe' }[A.mode];
+  const title = t({ in: 'Connexion', up: 'Créer un compte', reset: 'Mot de passe oublié', newpw: 'Nouveau mot de passe' }[A.mode]);
   const form =
     A.mode === 'newpw'
-      ? `${field('Nouveau mot de passe', 'a.password', A.password, { type: 'password', ac: 'new-password', wide: true })}<button class="btn" data-act="setpw" ${U.busy ? 'disabled' : ''}>Enregistrer</button>`
-      : `${A.mode === 'up' ? field('Prénom', 'a.name', A.name, { wide: true, ac: 'given-name' }) : ''}
-${field('E-mail', 'a.email', A.email, { type: 'email', ac: 'email', wide: true })}
-${A.mode !== 'reset' ? field('Mot de passe', 'a.password', A.password, { type: 'password', ac: A.mode === 'up' ? 'new-password' : 'current-password', wide: true, ph: A.mode === 'up' ? '8 caractères minimum' : '' }) : ''}
-${A.mode === 'up' ? `<label class="chk left"><input type="checkbox" data-in="a.accept" ${A.accept ? 'checked' : ''}><span>J’accepte la <button class="lnk inl" data-act="go" data-v="privacy">politique de confidentialité</button></span></label>` : ''}
-<button class="btn" data-act="${A.mode === 'reset' ? 'reset' : A.mode === 'up' ? 'signup' : 'signin'}" ${U.busy ? 'disabled' : ''}>${A.mode === 'reset' ? 'Recevoir le lien' : A.mode === 'up' ? 'Créer mon compte' : 'Se connecter'}</button>
-${A.mode === 'in' ? '<button class="lnk" data-act="amode" data-v="reset">Mot de passe oublié ?</button>' : ''}
-${A.mode === 'reset' ? '<button class="lnk" data-act="amode" data-v="in">Retour à la connexion</button>' : ''}`;
-  return `<div class="auth">${logo(64)}<h1 class="brand-t">Coffeegeny</h1><p class="sm">Tes réglages de café, retrouvés en un geste.</p>
-${A.mode === 'in' || A.mode === 'up' ? `<button class="btn google" data-act="google" ${U.busy ? 'disabled' : ''}>${googleG()}Continuer avec Google</button><p class="tiny">En continuant, tu acceptes la <button class="lnk inl" data-act="go" data-v="privacy">politique de confidentialité</button>.</p><div class="or"><span>ou</span></div>` : `<h2>${title}</h2>`}
+      ? `${field(t('Nouveau mot de passe'), 'a.password', A.password, { type: 'password', ac: 'new-password', wide: true })}<button class="btn" data-act="setpw" ${U.busy ? 'disabled' : ''}>${t('Enregistrer')}</button>`
+      : `${A.mode === 'up' ? field(t('Prénom'), 'a.name', A.name, { wide: true, ac: 'given-name' }) : ''}
+${field(t('E-mail'), 'a.email', A.email, { type: 'email', ac: 'email', wide: true })}
+${A.mode !== 'reset' ? field(t('Mot de passe'), 'a.password', A.password, { type: 'password', ac: A.mode === 'up' ? 'new-password' : 'current-password', wide: true, ph: A.mode === 'up' ? t('8 caractères minimum') : '' }) : ''}
+${A.mode === 'up' ? `<label class="chk left"><input type="checkbox" data-in="a.accept" ${A.accept ? 'checked' : ''}><span>${t('J’accepte la')} <button class="lnk inl" data-act="go" data-v="privacy">${t('politique de confidentialité')}</button></span></label>` : ''}
+<button class="btn" data-act="${A.mode === 'reset' ? 'reset' : A.mode === 'up' ? 'signup' : 'signin'}" ${U.busy ? 'disabled' : ''}>${t(A.mode === 'reset' ? 'Recevoir le lien' : A.mode === 'up' ? 'Créer mon compte' : 'Se connecter')}</button>
+${A.mode === 'in' ? `<button class="lnk" data-act="amode" data-v="reset">${t('Mot de passe oublié ?')}</button>` : ''}
+${A.mode === 'reset' ? `<button class="lnk" data-act="amode" data-v="in">${t('Retour à la connexion')}</button>` : ''}`;
+  return `<div class="auth">${logo(64)}<h1 class="brand-t">Coffeegeny</h1><p class="sm">${t('Tes réglages de café, retrouvés en un geste.')}</p>
+${A.mode === 'in' || A.mode === 'up' ? `<button class="btn google" data-act="google" ${U.busy ? 'disabled' : ''}>${googleG()}${t('Continuer avec Google')}</button><p class="tiny">${t('En continuant, tu acceptes la')} <button class="lnk inl" data-act="go" data-v="privacy">${t('politique de confidentialité')}</button>.</p><div class="or"><span>${t('ou')}</span></div>` : `<h2>${title}</h2>`}
 ${A.info ? `<div class="note">${E(A.info)}</div>` : ''}
 ${form}
-${A.mode === 'in' ? '<p class="sm">Pas encore de compte ? <button class="lnk inl" data-act="amode" data-v="up">Créer un compte</button></p>' : ''}
-${A.mode === 'up' ? '<p class="sm">Déjà un compte ? <button class="lnk inl" data-act="amode" data-v="in">Se connecter</button></p>' : ''}</div>`;
+${A.mode === 'in' ? `<p class="sm">${t('Pas encore de compte ?')} <button class="lnk inl" data-act="amode" data-v="up">${t('Créer un compte')}</button></p>` : ''}
+${A.mode === 'up' ? `<p class="sm">${t('Déjà un compte ?')} <button class="lnk inl" data-act="amode" data-v="in">${t('Se connecter')}</button></p>` : ''}</div>`;
 }
 const googleG = () =>
   '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 
 function householdScreen() {
-  return `<div class="auth">${logo(56)}<h1 class="brand-t">Bienvenue${myName() ? ' ' + E(myName()) : ''}</h1>
-<p class="sm">Tes cafés et tes recettes vivent dans un foyer, que tu peux partager avec les personnes qui utilisent la même machine.</p>
-<div class="card col">${field('Nom du foyer', 'h.name', U.hh.name, { wide: true })}<button class="btn" data-act="mkhouse" ${U.busy ? 'disabled' : ''}>Créer mon foyer</button></div>
-<div class="or"><span>ou</span></div>
-<div class="card col">${field('Code d’invitation reçu', 'h.code', U.hh.code, { wide: true, ph: 'AB12CD34' })}<button class="btn sec" data-act="joinhouse" ${U.busy ? 'disabled' : ''}>Rejoindre ce foyer</button></div>
-<button class="lnk" data-act="signout">Se déconnecter</button></div>`;
+  if (!U.hh.name) U.hh.name = t('Mon foyer');
+  return `<div class="auth">${logo(56)}<h1 class="brand-t">${myName() ? t('Bienvenue {name}', { name: E(myName()) }) : t('Bienvenue')}</h1>
+<p class="sm">${t('Tes cafés et tes recettes vivent dans un foyer, que tu peux partager avec les personnes qui utilisent la même machine.')}</p>
+<div class="card col">${field(t('Nom du foyer'), 'h.name', U.hh.name, { wide: true })}<button class="btn" data-act="mkhouse" ${U.busy ? 'disabled' : ''}>${t('Créer mon foyer')}</button></div>
+<div class="or"><span>${t('ou')}</span></div>
+<div class="card col">${field(t('Code d’invitation reçu'), 'h.code', U.hh.code, { wide: true, ph: 'AB12CD34' })}<button class="btn sec" data-act="joinhouse" ${U.busy ? 'disabled' : ''}>${t('Rejoindre ce foyer')}</button></div>
+<button class="lnk" data-act="signout">${t('Se déconnecter')}</button></div>`;
 }
 
 /* ---------- le matin ---------- */
 function matin() {
   const d = D();
   const setup = currentSetup();
-  const head = `<div class="top"><button class="ib" data-act="go" data-v="history" aria-label="Historique">${ic('list')}</button><span class="sm ctr">${E([setup?.name, myName()].filter(Boolean).join(' · '))}</span><button class="ib" data-act="go" data-v="settings" aria-label="Réglages">${ic('settings')}</button></div>`;
+  const head = `<div class="top"><button class="ib" data-act="go" data-v="history" aria-label="${t('Historique')}">${ic('list')}</button><span class="sm ctr">${E([setup?.name, myName()].filter(Boolean).join(' · '))}</span><button class="ib" data-act="go" data-v="settings" aria-label="${t('Réglages')}">${ic('settings')}</button></div>`;
   if (!setup) {
-    return `${head}<div class="empty-wrap"><div class="card empty"><b>Décris ton coin café</b><span class="sm">Machine, moulin et méthodes : c’est ce qui permet de proposer les bons réglages.</span><button class="btn" data-act="newsetup">${ic('plus')}Créer mon poste</button></div></div>`;
+    return `${head}<div class="empty-wrap"><div class="card empty"><b>${t('Décris ton coin café')}</b><span class="sm">${t('Machine, moulin et méthodes : c’est ce qui permet de proposer les bons réglages.')}</span><button class="btn" data-act="newsetup">${ic('plus')}${t('Créer mon poste')}</button></div></div>`;
   }
   const coffee = currentCoffee();
   if (!coffee) {
-    return `${head}<div class="empty-wrap"><div class="card empty"><b>Ajoute ton premier paquet</b><span class="sm">Son nom et son torréfacteur suffisent pour commencer.</span><button class="btn" data-act="newcoffee">${ic('plus')}Ajouter un café</button></div></div>`;
+    return `${head}<div class="empty-wrap"><div class="card empty"><b>${t('Ajoute ton premier paquet')}</b><span class="sm">${t('Son nom et son torréfacteur suffisent pour commencer.')}</span><button class="btn" data-act="newcoffee">${ic('plus')}${t('Ajouter un café')}</button></div></div>`;
   }
   const recs = recipesHere(coffee, setup);
   const r = currentRecipe();
@@ -209,65 +212,65 @@ function matin() {
   if (r) {
     const m = methodOf(r.method_id);
     const tgt = targetOf(r, m);
-    const sub = [num(r.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(r.params.grind), 2)}</b>` : '', m.clock === 'time' && tgt ? `cible <b>${tgt[0]}–${tgt[1]} s</b>` : '', m.clock === 'steep' && r.params.steep ? `infusion <b>${fmtTime(r.params.steep)}</b>` : ''].filter(Boolean).join(' · ');
-    body = `${recs.length > 1 || true ? `<div class="seg" role="tablist" aria-label="Recette">${recs.map((x) => `<button role="tab" class="${x.id === r.id ? 'on' : ''}" data-act="pickrecipe" data-v="${x.id}">${E(recipeLabel(x))}</button>`).join('')}<button class="segadd" data-act="newrecipe" aria-label="Nouvelle recette">${ic('plus')}</button></div>` : ''}
-<button class="recipe-big" data-act="editrecipe" data-v="${r.id}" aria-label="Modifier la recette"><span class="big">${E(headline(m, r.params) || m.name)}</span><span class="sub">${sub || E(m.name)}</span>${r.status !== 'ok' ? `<span class="hint">${pill(r.status)}</span>` : ''}</button>`;
+    const sub = [num(r.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(r.params.grind), 2)}</b>` : '', m.clock === 'time' && tgt ? `${t('cible')} <b>${tgt[0]}–${tgt[1]} s</b>` : '', m.clock === 'steep' && r.params.steep ? `${t('infusion')} <b>${fmtTime(r.params.steep)}</b>` : ''].filter(Boolean).join(' · ');
+    body = `${recs.length > 1 || true ? `<div class="seg" role="tablist" aria-label="${t('Recette')}">${recs.map((x) => `<button role="tab" class="${x.id === r.id ? 'on' : ''}" data-act="pickrecipe" data-v="${x.id}">${E(recipeLabel(x))}</button>`).join('')}<button class="segadd" data-act="newrecipe" aria-label="${t('Nouvelle recette')}">${ic('plus')}</button></div>` : ''}
+<button class="recipe-big" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(m, r.params) || mName(m))}</span><span class="sub">${sub || E(mName(m))}</span>${r.status !== 'ok' ? `<span class="hint">${pill(r.status)}</span>` : ''}</button>`;
   } else {
     const methods = setupMethods(setup);
     const mid = U.firstMethod && methods.some((x) => x.id === U.firstMethod) ? U.firstMethod : methods[0].id;
     const fp = firstParams(coffee, mid, setup);
-    body = `${methods.length > 1 ? `<div class="seg" role="tablist" aria-label="Méthode">${methods.map((x) => `<button role="tab" class="${x.id === mid ? 'on' : ''}" data-act="firstmethod" data-v="${x.id}">${E(x.name)}</button>`).join('')}</div>` : ''}
-<div class="recipe-big static"><span class="big">${E(headline(methodOf(mid), fp.params) || methodOf(mid).name)}</span><span class="sub">Première tasse de ce café ici${fp.note ? ' · ' + E(fp.note) : ''}</span></div>`;
+    body = `${methods.length > 1 ? `<div class="seg" role="tablist" aria-label="${t('Méthode')}">${methods.map((x) => `<button role="tab" class="${x.id === mid ? 'on' : ''}" data-act="firstmethod" data-v="${x.id}">${E(mName(x))}</button>`).join('')}</div>` : ''}
+<div class="recipe-big static"><span class="big">${E(headline(methodOf(mid), fp.params) || mName(methodOf(mid)))}</span><span class="sub">${t('Première tasse de ce café ici')}${fp.note ? ' · ' + E(fp.note) : ''}</span></div>`;
   }
   const mid0 = r?.method_id || U.firstMethod || setupMethods(setup)[0].id;
   const pack = packLine(coffee, mid0, r?.params?.dose ?? DEFAULTS[mid0]?.dose);
   const st = stockOf(coffee, r?.params?.dose ?? DEFAULTS[mid0]?.dose);
-  const alert = st?.empty ? `<button class="note warn tap" data-act="editcoffee" data-v="${coffee.id}">Le paquet devrait être vide : ouvre la fiche pour noter un nouveau paquet ou le terminer.</button>` : st?.low ? `<button class="note warn tap" data-act="editcoffee" data-v="${coffee.id}">Paquet bientôt fini : plus que ${st.cups} tasse${st.cups > 1 ? 's' : ''}. Pense à en racheter.</button>` : '';
+  const alert = st?.empty ? `<button class="note warn tap" data-act="editcoffee" data-v="${coffee.id}">${t('Le paquet devrait être vide : ouvre la fiche pour noter un nouveau paquet ou le terminer.')}</button>` : st?.low ? `<button class="note warn tap" data-act="editcoffee" data-v="${coffee.id}">${tn(st.cups, 'Paquet bientôt fini : plus que {n} tasse. Pense à en racheter.', 'Paquet bientôt fini : plus que {n} tasses. Pense à en racheter.')}</button>` : '';
   const last = d.brews.find((b) => b.coffee_id === coffee.id && b.setup_id === setup.id);
-  const lastLine = last ? `${dayWord(last.brewed_at)} : ${E(summary(methodOf(last.method_id), last.params, grinderName(setup)))}${Object.keys(last.taste || {}).length ? ' · ' + E(tasteLine(last.taste)) : ''}` : '';
+  const lastLine = last ? `${t('{day} :', { day: dayWord(last.brewed_at) })} ${E(summary(methodOf(last.method_id), last.params, grinderName(setup)))}${Object.keys(last.taste || {}).length ? ' · ' + E(tasteLine(last.taste)) : ''}` : '';
   return `${head}
-<button class="coffee-pick" data-act="sheet" data-v="coffees"><span class="over">Café en cours</span><span class="cname"><b>${E(coffee.name)}</b>${ic('down')}</span>${roaster || pack ? `<span class="sm">${[E(roaster), pack].filter(Boolean).join(' · ')}</span>` : ''}</button>
+<button class="coffee-pick" data-act="sheet" data-v="coffees"><span class="over">${t('Café en cours')}</span><span class="cname"><b>${E(coffee.name)}</b>${ic('down')}</span>${roaster || pack ? `<span class="sm">${[E(roaster), pack].filter(Boolean).join(' · ')}</span>` : ''}</button>
 ${alert}
 ${body}
 <div class="grow"></div>
 ${launchButton()}
-<button class="lnk mode" data-act="sheet" data-v="measure">${E(MEASURE_MODES[measureMode()].label)} · changer</button>
+<button class="lnk mode" data-act="sheet" data-v="measure">${E(t(MEASURE_MODES[measureMode()].label))} · ${t('changer')}</button>
 <div class="grow"></div>
 <p class="last">${lastLine || '&nbsp;'}</p>`;
 }
 function launchButton() {
   const mode = measureMode();
-  if (mode === 'photo') return `<button class="launch" data-act="launch">${ic('camera')}<span>Photo de<br>la balance</span></button>`;
-  if (mode === 'manual') return `<button class="launch" data-act="launch">${ic('edit')}<span>Noter<br>ma tasse</span></button>`;
-  return `<button class="launch" data-act="launch">${ic('play')}<span>Lancer</span></button>`;
+  if (mode === 'photo') return `<button class="launch" data-act="launch">${ic('camera')}<span>${t('Photo de<br>la balance')}</span></button>`;
+  if (mode === 'manual') return `<button class="launch" data-act="launch">${ic('edit')}<span>${t('Noter<br>ma tasse')}</span></button>`;
+  return `<button class="launch" data-act="launch">${ic('play')}<span>${t('Lancer')}</span></button>`;
 }
 function measureSheet() {
   const cur = D().profile?.measure_mode || 'chrono';
   const modes = Object.entries(MEASURE_MODES).filter(([k]) => k !== 'photo' || ocr.available());
-  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="Façon de mesurer"><span class="grab"></span><h2>Comment mesures-tu ?</h2>
-<p class="sm">Ton choix est retenu pour les fois suivantes.</p>
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Façon de mesurer')}"><span class="grab"></span><h2>${t('Comment mesures-tu ?')}</h2>
+<p class="sm">${t('Ton choix est retenu pour les fois suivantes.')}</p>
 <div class="sheet-list">${modes
-    .map(([k, m]) => `<button class="crow ${k === cur ? 'on' : ''}" data-act="setmode" data-v="${k}"><span class="grow2"><b>${E(m.label)}</b><span class="sm">${E(m.hint)}</span></span>${k === cur ? ic('check') : ''}</button>`)
+    .map(([k, m]) => `<button class="crow ${k === cur ? 'on' : ''}" data-act="setmode" data-v="${k}"><span class="grow2"><b>${E(t(m.label))}</b><span class="sm">${E(t(m.hint))}</span></span>${k === cur ? ic('check') : ''}</button>`)
     .join('')}</div></div>`;
 }
 function updateSheet() {
   const u = U.upd;
   const notes = releaseNotes(u.notes);
-  return `<div class="scrim" data-act="laterupd"></div><div class="sheet" role="dialog" aria-label="Nouvelle version disponible"><span class="grab"></span>
-<div class="upd-head">${logo(44)}<div><h2>Nouvelle version ${E(u.version)}</h2><span class="sm">Tu as la version ${E(VERSION)}</span></div></div>
+  return `<div class="scrim" data-act="laterupd"></div><div class="sheet" role="dialog" aria-label="${t('Nouvelle version disponible')}"><span class="grab"></span>
+<div class="upd-head">${logo(44)}<div><h2>${t('Nouvelle version {v}', { v: E(u.version) })}</h2><span class="sm">${t('Tu as la version {v}', { v: E(VERSION) })}</span></div></div>
 ${notes.length ? `<ul class="upd-notes">${notes.map((n) => `<li>${E(n)}</li>`).join('')}</ul>` : ''}
-<button class="btn big" data-act="getupd">${ic('download')}Télécharger la mise à jour</button>
-<button class="lnk" data-act="laterupd">Plus tard</button></div>`;
+<button class="btn big" data-act="getupd">${ic('download')}${t('Télécharger la mise à jour')}</button>
+<button class="lnk" data-act="laterupd">${t('Plus tard')}</button></div>`;
 }
 function dayWord(iso) {
-  const t = new Date(iso);
+  const when = new Date(iso);
   const day = (x) => x.toDateString();
   const n = new Date();
   const y = new Date();
   y.setDate(n.getDate() - 1);
-  if (day(t) === day(n)) return 'Aujourd’hui';
-  if (day(t) === day(y)) return 'Hier';
-  return t.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  if (day(when) === day(n)) return t('Aujourd’hui');
+  if (day(when) === day(y)) return t('Hier');
+  return when.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /* ---------- chrono ---------- */
@@ -280,11 +283,11 @@ function chrono() {
   const pct = Math.min(100, (s / max) * 100);
   const band = tgt ? `<i class="band" style="left:${(tgt[0] / max) * 100}%;width:${((tgt[1] - tgt[0]) / max) * 100}%"></i>` : '';
   const big = s < 100 || m.clock === 'time' ? String(s) : fmtTime(s);
-  return `<div class="chrono"><span class="sm2">${E(find('coffees', R.coffeeId)?.name || '')} · ${E(m.name)} · ${E(headline(m, R.params))}</span>
-<div class="grow"></div><b id="secs" class="secs">${big}</b><span class="sm2">${s < 100 || m.clock === 'time' ? 'secondes' : 'minutes'}</span>
+  return `<div class="chrono"><span class="sm2">${E(find('coffees', R.coffeeId)?.name || '')} · ${E(mName(m))} · ${E(headline(m, R.params))}</span>
+<div class="grow"></div><b id="secs" class="secs">${big}</b><span class="sm2">${t(s < 100 || m.clock === 'time' ? 'secondes' : 'minutes')}</span>
 <div class="bar"><i id="barfill" class="fill" style="width:${pct}%"></i>${band}</div>
-<div class="barl"><span>0</span><span>${tgt ? `cible ${tgt[0]}–${tgt[1]} s` : R.params.steep ? `infusion ${fmtTime(R.params.steep)}` : ''}</span><span>${fmtTime(Math.round(max))}</span></div>
-<div class="grow"></div><button class="stop" data-act="stop">${ic('stop')}<span>Stop</span></button><button class="lnk light" data-act="cancelrun">Annuler</button></div>`;
+<div class="barl"><span>0</span><span>${tgt ? `${t('cible')} ${tgt[0]}–${tgt[1]} s` : R.params.steep ? `${t('infusion')} ${fmtTime(R.params.steep)}` : ''}</span><span>${fmtTime(Math.round(max))}</span></div>
+<div class="grow"></div><button class="stop" data-act="stop">${ic('stop')}<span>${t('Stop')}</span></button><button class="lnk light" data-act="cancelrun">${t('Annuler')}</button></div>`;
 }
 const elapsed = () => (U.run?.started ? Math.floor((Date.now() - U.run.started) / 1000) : U.run?.elapsed || 0);
 function startClock() {
@@ -323,32 +326,33 @@ function result() {
   const m = methodOf(R.methodId);
   const setup = currentSetup();
   const tiles = [];
-  if (m.clock) tiles.push(stepper(m.clock === 'time' ? 'Temps' : 'Infusion', m.clock, fmtTime(R.params[m.clock] ?? 0)));
-  if (m.ratio === 'out') tiles.push(stepper('En tasse', 'out', fr(num(R.params.out) ?? 0), 'grammes'));
+  if (m.clock) tiles.push(stepper(t(m.clock === 'time' ? 'Temps' : 'Infusion'), m.clock, fmtTime(R.params[m.clock] ?? 0)));
+  if (m.ratio === 'out') tiles.push(stepper(t('En tasse'), 'out', fr(num(R.params.out) ?? 0), t('grammes')));
   if (m.fields.includes('grind')) {
     // Mouture déjà connue : + / − d'un cran ; première tasse : on la saisit.
-    tiles.push(num(R.params.grind) !== null ? stepper(grinderName(setup), 'grind', fr(num(R.params.grind), 2), 'mouture') : `<label class="card step"><span class="lbl">${E(grinderName(setup))}</span><input class="gin" type="text" inputmode="decimal" data-in="rp.grind" placeholder="réglage" aria-label="Mouture utilisée"><span class="lbl">mouture utilisée</span></label>`);
+    tiles.push(num(R.params.grind) !== null ? stepper(grinderName(setup), 'grind', fr(num(R.params.grind), 2), t('mouture')) : `<label class="card step"><span class="lbl">${E(grinderName(setup))}</span><input class="gin" type="text" inputmode="decimal" data-in="rp.grind" placeholder="${t('réglage')}" aria-label="${t('Mouture utilisée')}"><span class="lbl">${t('mouture utilisée')}</span></label>`);
   }
   const tgt = R.target;
-  const t = num(R.params[m.clock]);
-  const tnote = m.clock === 'time' && tgt && t !== null ? (t < tgt[0] ? 'trop rapide' : t > tgt[1] ? 'trop lent' : 'dans la cible') : '';
+  const secs = num(R.params[m.clock]);
+  const tnote = m.clock === 'time' && tgt && secs !== null ? (secs < tgt[0] ? 'fast' : secs > tgt[1] ? 'slow' : 'ok') : '';
   const readNote = R.scanned
     ? R.scanned.length
-      ? `<div class="note ok">${ic('check')}<span>Lu sur la balance : vérifie les valeurs en vert.</span></div>`
-      : `<div class="note">Rien de lisible sur la photo : corrige à la main, ou <button class="lnk inl" data-act="rescan">reprends la photo</button>.</div>`
+      ? `<div class="note ok">${ic('check')}<span>${t('Lu sur la balance : vérifie les valeurs en vert.')}</span></div>`
+      : `<div class="note">${t('Rien de lisible sur la photo : corrige à la main, ou')} <button class="lnk inl" data-act="rescan">${t('reprends la photo')}</button>.</div>`
     : '';
-  return `${topBack('C’était comment ?', R.scanned ? `<button class="ib" data-act="rescan" aria-label="Reprendre la photo de la balance">${ic('camera')}</button>` : '')}
+  return `${topBack(t('C’était comment ?'), R.scanned ? `<button class="ib" data-act="rescan" aria-label="${t('Reprendre la photo de la balance')}">${ic('camera')}</button>` : '')}
 ${readNote}
 <div class="tiles t${tiles.length}">${tiles.join('')}</div>
-${tnote ? `<div class="tnote ${tnote === 'dans la cible' ? 'ok' : 'warn'}">${fmtTime(t)} · ${tnote} (${tgt[0]}–${tgt[1]} s)</div>` : ''}
-<div class="sec">Dégustation<span class="sm">facultatif</span></div>
-${TASTE.map(([k, l]) => {
+${tnote ? `<div class="tnote ${tnote === 'ok' ? 'ok' : 'warn'}">${fmtTime(secs)} · ${t({ fast: 'trop rapide', slow: 'trop lent', ok: 'dans la cible' }[tnote])} (${tgt[0]}–${tgt[1]} s)</div>` : ''}
+<div class="sec">${t('Dégustation')}<span class="sm">${t('facultatif')}</span></div>
+${TASTE.map(([k, lf]) => {
+  const l = t(lf);
   const v = R.taste[k];
   const set = v !== undefined && v !== null;
-  return `<div class="taste ${set ? '' : 'unset'}" data-k="${k}"><div class="line"><b>${l}</b><span class="tv">${set ? `<span class="val">${v} / 5</span><button class="ib x" data-act="tclear" data-v="${k}" aria-label="Effacer ${l}">${ic('x')}</button>` : '<span class="sm">non noté</span>'}</span></div><input type="range" min="0" max="5" step="1" value="${set ? v : 0}" data-in="t.${k}" aria-label="${l}"></div>`;
+  return `<div class="taste ${set ? '' : 'unset'}" data-k="${k}"><div class="line"><b>${l}</b><span class="tv">${set ? `<span class="val">${v} / 5</span><button class="ib x" data-act="tclear" data-v="${k}" aria-label="${t('Effacer {x}', { x: l })}">${ic('x')}</button>` : `<span class="sm">${t('non noté')}</span>`}</span></div><input type="range" min="0" max="5" step="1" value="${set ? v : 0}" data-in="t.${k}" aria-label="${l}"></div>`;
 }).join('')}
-${U.more ? `<label class="fld wide"><span>Note</span><textarea rows="2" data-in="r.notes" placeholder="Fruits à noyau bien présents…">${E(R.notes)}</textarea></label>` : '<button class="lnk" data-act="more">Ajouter une note</button>'}
-<button class="btn big" data-act="savebrew" ${U.busy ? 'disabled' : ''}>${ic('check')}Enregistrer</button>`;
+${U.more ? `<label class="fld wide"><span>${t('Note')}</span><textarea rows="2" data-in="r.notes" placeholder="${t('Fruits à noyau bien présents…')}">${E(R.notes)}</textarea></label>` : `<button class="lnk" data-act="more">${t('Ajouter une note')}</button>`}
+<button class="btn big" data-act="savebrew" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>`;
 }
 
 function done() {
@@ -358,23 +362,23 @@ function done() {
   const line = [summary(m, brew.params, grinderName(setup)), tasteLine(brew.taste)].filter(Boolean).join(' · ');
   const g = num(recipe.params.grind);
   const before = tasteAverage(D().brews.filter((b) => b.coffee_id === brew.coffee_id && b.id !== brew.id));
-  const web = ratedCount(brew.taste) >= 3 ? `<div class="card radarc">${radar([...(before.n ? [{ values: before.values, cls: 'avg' }] : []), { values: brew.taste, cls: 'cur' }])}<div class="legend"><span class="cur">Cette tasse</span>${before.n ? `<span class="avg">Moyenne des ${before.n} précédente${before.n > 1 ? 's' : ''}</span>` : ''}</div></div>` : '';
-  return `<div class="donep"><div class="okc">${ic('check')}</div><h1>Bonne dégustation</h1><p class="sm">${E(line)}</p>
+  const web = ratedCount(brew.taste) >= 3 ? `<div class="card radarc">${radar([...(before.n ? [{ values: before.values, cls: 'avg' }] : []), { values: brew.taste, cls: 'cur' }])}<div class="legend"><span class="cur">${t('Cette tasse')}</span>${before.n ? `<span class="avg">${tn(before.n, 'Moyenne de la précédente', 'Moyenne des {n} précédentes')}</span>` : ''}</div></div>` : '';
+  return `<div class="donep"><div class="okc">${ic('check')}</div><h1>${t('Bonne dégustation')}</h1><p class="sm">${E(line)}</p>
 ${web}
-${advice.dir ? `<div class="card adv"><span class="over">Demain</span><b>${E(advice.title)}</b><span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">Demain</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? '<span class="sm">Si la tasse te plaît, valide la recette : elle sera proposée en premier.</span>' : ''}</div>`}
+${advice.dir ? `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.title)}</b><span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
 <div class="grow"></div>
-${advice.dir && advice.grind !== null ? `<button class="btn big" data-act="applyadv">Retenir ${fr(advice.grind, 2)} pour demain</button><button class="lnk" data-act="finish">Garder ${fr(g, 2)}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}Valider la recette</button><button class="lnk" data-act="finish">Plus tard</button>` : `<button class="btn big" data-act="finish">Terminer</button>`}</div>`;
+${advice.dir && advice.grind !== null ? `<button class="btn big" data-act="applyadv">${t('Retenir {g} pour demain', { g: fr(advice.grind, 2) })}</button><button class="lnk" data-act="finish">${t('Garder {g}', { g: fr(g, 2) })}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}${t('Valider la recette')}</button><button class="lnk" data-act="finish">${t('Plus tard')}</button>` : `<button class="btn big" data-act="finish">${t('Terminer')}</button>`}</div>`;
 }
 
 /* ---------- choix du café (panneau du bas) ---------- */
 function coffeesSheet() {
   const cur = currentCoffee();
-  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="Choisir le café"><span class="grab"></span><h2>Quel café ce matin ?</h2>
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Choisir le café')}"><span class="grab"></span><h2>${t('Quel café ce matin ?')}</h2>
 <div class="sheet-list">${activeCoffees()
     .map((c) => `<button class="crow ${c.id === cur?.id ? 'on' : ''}" data-act="pickcoffee" data-v="${c.id}"><span class="grow2"><b>${E(c.name)}</b><span class="sm">${[E(find('roasters', c.roaster_id)?.name || ''), packLine(c)].filter(Boolean).join(' · ')}</span></span>${c.id === cur?.id ? ic('check') : ''}</button>`)
     .join('')}</div>
-${ocr.available() ? `<button class="crow dash" data-act="scanphoto">${ic('camera')}Photographier un nouveau paquet</button>` : ''}<button class="crow dash" data-act="newcoffee">${ic('plus')}Nouveau paquet</button>
-${cur ? `<button class="lnk" data-act="editcoffee" data-v="${cur.id}">Fiche de ${E(cur.name)}</button>` : ''}</div>`;
+${ocr.available() ? `<button class="crow dash" data-act="scanphoto">${ic('camera')}${t('Photographier un nouveau paquet')}</button>` : ''}<button class="crow dash" data-act="newcoffee">${ic('plus')}${t('Nouveau paquet')}</button>
+${cur ? `<button class="lnk" data-act="editcoffee" data-v="${cur.id}">${t('Fiche de {name}', { name: E(cur.name) })}</button>` : ''}</div>`;
 }
 
 /* ---------- historique ---------- */
@@ -392,15 +396,15 @@ function history() {
       const h = dl !== day ? `<div class="day">${E(dl)}</div>` : '';
       day = dl;
       const mine = b.user_id === me();
-      return `${h}<div class="hrow"><span class="tag">${E(methodTag(m?.name))}</span><span class="grow2">${U.hist.scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}${mine ? `<button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="Supprimer cette tasse">${ic('trash')}</button>` : ''}</span></div>`;
+      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${U.hist.scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}${mine ? `<button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
     })
     .join('');
   const avg = U.hist.scope === 'coffee' ? tasteAverage(list) : { n: 0 };
-  const prof = avg.n && ratedCount(avg.values) >= 3 ? `<div class="card radarc">${radar([{ values: avg.values, cls: 'avg' }], 'Profil moyen')}<div class="legend"><span class="avg">Profil moyen · ${avg.n} tasse${avg.n > 1 ? 's' : ''} notée${avg.n > 1 ? 's' : ''}</span></div></div>` : '';
-  return `${topBack(U.hist.scope === 'coffee' && coffee ? coffee.name : 'Historique')}
-<div class="chips"><button class="chip ${U.hist.scope === 'coffee' ? 'on' : ''}" data-act="hscope" data-v="coffee">Ce café</button><button class="chip ${U.hist.scope === 'all' ? 'on' : ''}" data-act="hscope" data-v="all">Tous les cafés</button>${many ? `<span class="vsep"></span><button class="chip ${U.hist.who === 'me' ? 'on' : ''}" data-act="hwho" data-v="me">Moi</button><button class="chip ${U.hist.who === 'all' ? 'on' : ''}" data-act="hwho" data-v="all">Foyer</button>` : ''}</div>
+  const prof = avg.n && ratedCount(avg.values) >= 3 ? `<div class="card radarc">${radar([{ values: avg.values, cls: 'avg' }], t('Profil moyen'))}<div class="legend"><span class="avg">${tn(avg.n, 'Profil moyen · {n} tasse notée', 'Profil moyen · {n} tasses notées')}</span></div></div>` : '';
+  return `${topBack(U.hist.scope === 'coffee' && coffee ? coffee.name : t('Historique'))}
+<div class="chips"><button class="chip ${U.hist.scope === 'coffee' ? 'on' : ''}" data-act="hscope" data-v="coffee">${t('Ce café')}</button><button class="chip ${U.hist.scope === 'all' ? 'on' : ''}" data-act="hscope" data-v="all">${t('Tous les cafés')}</button>${many ? `<span class="vsep"></span><button class="chip ${U.hist.who === 'me' ? 'on' : ''}" data-act="hwho" data-v="me">${t('Moi')}</button><button class="chip ${U.hist.who === 'all' ? 'on' : ''}" data-act="hwho" data-v="all">${t('Foyer')}</button>` : ''}</div>
 ${prof}
-${rows || '<div class="card empty"><b>Pas encore de tasse</b><span class="sm">Chaque tasse enregistrée apparaît ici.</span></div>'}`;
+${rows || `<div class="card empty"><b>${t('Pas encore de tasse')}</b><span class="sm">${t('Chaque tasse enregistrée apparaît ici.')}</span></div>`}`;
 }
 
 /* ---------- réglages ---------- */
@@ -410,26 +414,27 @@ function settings() {
   const upd = U.upd;
   const card = (icon, title, body) => `<div class="card col"><div class="stitle">${ic(icon)}${title}</div>${body}</div>`;
   const coffees = [...d.coffees].sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'done' ? 1 : -1));
-  return `${topBack('Réglages')}
-${card('user', 'Mon compte', `${field('Prénom', 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">Se déconnecter</button>`)}
-${card('clock', 'Mesure de l’extraction', `<span class="sm">${E(MEASURE_MODES[measureMode()].hint)}</span><div class="chips">${Object.entries(MEASURE_MODES)
+  return `${topBack(t('Réglages'))}
+${card('user', t('Mon compte'), `${field(t('Prénom'), 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">${t('Se déconnecter')}</button>`)}
+${card('globe', t('Langue'), `<div class="chips">${[['', t('Automatique')], ...Object.entries(LANGS)].map(([k, l]) => `<button class="chip ${langPref() === k ? 'on' : ''}" data-act="setlang" data-v="${k}">${E(l)}</button>`).join('')}</div>${langPref() ? '' : `<span class="sm">${t('Celle du téléphone : {l}', { l: LANGS[lang()] })}</span>`}`)}
+${card('clock', t('Mesure de l’extraction'), `<span class="sm">${E(t(MEASURE_MODES[measureMode()].hint))}</span><div class="chips">${Object.entries(MEASURE_MODES)
     .filter(([k]) => k !== 'photo' || ocr.available())
-    .map(([k, m]) => `<button class="chip ${measureMode() === k ? 'on' : ''}" data-act="setmode" data-v="${k}">${E(m.label)}</button>`)
+    .map(([k, m]) => `<button class="chip ${measureMode() === k ? 'on' : ''}" data-act="setmode" data-v="${k}">${E(t(m.label))}</button>`)
     .join('')}</div>`)}
-${card('home', 'Postes café', `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="Poste actif : ${E(s.name)}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.machine, s.grinder, setupMethods(s).map((m) => m.name).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="Modifier ${E(s.name)}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}Nouveau poste</button>`)}
-${card('bean', 'Cafés', `${coffees.map((c) => `<button class="row tap" data-act="editcoffee" data-v="${c.id}"><span class="grow2"><span class="t1">${E(c.name)}</span><span class="sm">${E([find('roasters', c.roaster_id)?.name, c.status === 'done' ? 'terminé' : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>`).join('') || '<span class="sm">Aucun café.</span>'}<button class="chip" data-act="newcoffee">${ic('plus')}Nouveau café</button>`)}
-${card('users', 'Foyer', `${data.isOwner() ? field('Nom du foyer', 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
-<span class="sm">Pour partager tes cafés et tes recettes, donne ce code à l’autre personne : elle le saisit à la création de son compte. Ne le publie pas.</span>
-<div class="code"><b>${E(fmtCode(d.household?.invite_code))}</b><button class="chip" data-act="copycode">Copier</button></div>
-${data.isOwner() ? '<button class="chip" data-act="newcode">Changer le code (l’ancien ne marchera plus)</button>' : ''}
+${card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.machine, s.grinder, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`)}
+${card('bean', t('Cafés'), `${coffees.map((c) => `<button class="row tap" data-act="editcoffee" data-v="${c.id}"><span class="grow2"><span class="t1">${E(c.name)}</span><span class="sm">${E([find('roasters', c.roaster_id)?.name, c.status === 'done' ? t('terminé') : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>`).join('') || `<span class="sm">${t('Aucun café.')}</span>`}<button class="chip" data-act="newcoffee">${ic('plus')}${t('Nouveau café')}</button>`)}
+${card('users', t('Foyer'), `${data.isOwner() ? field(t('Nom du foyer'), 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
+<span class="sm">${t('Pour partager tes cafés et tes recettes, donne ce code à l’autre personne : elle le saisit à la création de son compte. Ne le publie pas.')}</span>
+<div class="code"><b>${E(fmtCode(d.household?.invite_code))}</b><button class="chip" data-act="copycode">${t('Copier')}</button></div>
+${data.isOwner() ? `<button class="chip" data-act="newcode">${t('Changer le code (l’ancien ne marchera plus)')}</button>` : ''}
 <div class="members">${d.people
-    .map((p) => `<div class="row"><span class="who ${p.user_id === me() ? 'me' : ''}">${E((p.display_name || '?')[0].toUpperCase())}</span><span class="grow2"><span class="t1">${E(p.display_name || 'sans prénom')}${p.user_id === me() ? ' (toi)' : ''}</span><span class="sm">${p.role === 'owner' ? 'propriétaire' : 'membre'}</span></span>${data.isOwner() && p.user_id !== me() ? `<button class="chip" data-act="removemember" data-v="${p.user_id}">Retirer</button>` : ''}</div>`)
+    .map((p) => `<div class="row"><span class="who ${p.user_id === me() ? 'me' : ''}">${E((p.display_name || '?')[0].toUpperCase())}</span><span class="grow2"><span class="t1">${E(p.display_name || t('sans prénom'))}${p.user_id === me() ? ` ${t('(toi)')}` : ''}</span><span class="sm">${t(p.role === 'owner' ? 'propriétaire' : 'membre')}</span></span>${data.isOwner() && p.user_id !== me() ? `<button class="chip" data-act="removemember" data-v="${p.user_id}">${t('Retirer')}</button>` : ''}</div>`)
     .join('')}</div>
-<button class="chip" data-act="leavehouse">Quitter ce foyer</button>`)}
-${card('shield', 'Mes données', `<span class="sm">Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.</span>
-<div class="chips"><button class="chip" data-act="exportdata">Exporter mes données</button><button class="chip" data-act="go" data-v="privacy">Confidentialité</button></div>
-<button class="btn dng" data-act="deleteaccount">${ic('trash')}Supprimer mon compte</button>`)}
-${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? 'Vérifie s’il existe une nouvelle version.' : upd.state === 'checking' ? 'Vérification…' : upd.state === 'error' ? E(upd.msg) : upd.newer ? `Version ${E(upd.version)} disponible.` : 'Tu as la dernière version.'}</span><div class="chips"><button class="chip" data-act="checkupd">Vérifier</button>${upd?.newer ? '<button class="chip on" data-act="getupd">Télécharger</button>' : ''}</div>`)}
+<button class="chip" data-act="leavehouse">${t('Quitter ce foyer')}</button>`)}
+${card('shield', t('Mes données'), `<span class="sm">${t('Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.')}</span>
+<div class="chips"><button class="chip" data-act="exportdata">${t('Exporter mes données')}</button><button class="chip" data-act="go" data-v="privacy">${t('Confidentialité')}</button></div>
+<button class="btn dng" data-act="deleteaccount">${ic('trash')}${t('Supprimer mon compte')}</button>`)}
+${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? t('Vérifie s’il existe une nouvelle version.') : upd.state === 'checking' ? t('Vérification…') : upd.state === 'error' ? E(upd.msg) : upd.newer ? t('Version {v} disponible.', { v: E(upd.version) }) : t('Tu as la dernière version.')}</span><div class="chips"><button class="chip" data-act="checkupd">${t('Vérifier')}</button>${upd?.newer ? `<button class="chip on" data-act="getupd">${t('Télécharger')}</button>` : ''}</div>`)}
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
 }
 
@@ -439,73 +444,73 @@ const fmtCode = (c) => String(c || '').replace(/(.{4})(?=.)/g, '$1 ');
 function coffeeForm() {
   const F = U.form;
   const d = D();
-  const scanBtn = ocr.available() ? `<button class="btn ${F.id ? 'sec' : ''} scan" data-act="scanlabel" ${U.busy ? 'disabled' : ''}>${ic('camera')}${F.id ? 'Relire l’étiquette' : 'Photographier l’étiquette'}</button>` : '';
-  return `${topBack(F.id ? 'Fiche café' : 'Nouveau café')}
+  const scanBtn = ocr.available() ? `<button class="btn ${F.id ? 'sec' : ''} scan" data-act="scanlabel" ${U.busy ? 'disabled' : ''}>${ic('camera')}${t(F.id ? 'Relire l’étiquette' : 'Photographier l’étiquette')}</button>` : '';
+  return `${topBack(t(F.id ? 'Fiche café' : 'Nouveau café'))}
 ${F.id ? '' : scanBtn}
-${F.scanned?.length ? `<div class="note ok">${ic('check')}<span>Lu sur l’étiquette : vérifie les champs en vert avant d’enregistrer.</span></div>` : ''}
-${field('Nom du café', 'c.name', F.name, { wide: true, ph: 'Burundi Kayanza Shikankoni' })}
-${field('Torréfacteur', 'c.roaster', F.roaster, { wide: true, list: 'roasters', ph: 'Les Cafés Félix' })}<datalist id="roasters">${d.roasters.map((r) => `<option value="${E(r.name)}">`).join('')}</datalist>
-<div class="sec">Paquet<span class="sm">facultatif</span></div>
-<div class="grid2">${field('Torréfié le', 'c.roast_date', F.roast_date, { type: 'date' })}${field('Poids du paquet', 'c.bag_weight', F.bag_weight, { mode: 'numeric', unit: 'g', ph: '250' })}</div>
-${(() => { const f = freshOf(F, usualOf(F).methodId); return f ? `<span class="sm fr ${f.phase}">Torréfié il y a ${E(freshLine(f).replace(/^J\+(\d+) · /, '$1 j · '))}</span>` : ''; })()}
-${F.id ? `<div class="grid2">${field('Il reste', 'c.left', F.left, { mode: 'numeric', unit: 'g', ph: 'non suivi' })}<button class="btn sec" data-act="newbag">${ic('plus')}Nouveau paquet</button></div><span class="sm">Le reste baisse tout seul de la dose de chaque tasse ; corrige-le si besoin.</span>` : ''}
+${F.scanned?.length ? `<div class="note ok">${ic('check')}<span>${t('Lu sur l’étiquette : vérifie les champs en vert avant d’enregistrer.')}</span></div>` : ''}
+${field(t('Nom du café'), 'c.name', F.name, { wide: true, ph: 'Burundi Kayanza Shikankoni' })}
+${field(t('Torréfacteur'), 'c.roaster', F.roaster, { wide: true, list: 'roasters', ph: 'Les Cafés Félix' })}<datalist id="roasters">${d.roasters.map((r) => `<option value="${E(r.name)}">`).join('')}</datalist>
+<div class="sec">${t('Paquet')}<span class="sm">${t('facultatif')}</span></div>
+<div class="grid2">${field(t('Torréfié le'), 'c.roast_date', F.roast_date, { type: 'date' })}${field(t('Poids du paquet'), 'c.bag_weight', F.bag_weight, { mode: 'numeric', unit: 'g', ph: '250' })}</div>
+${(() => { const f = freshOf(F, usualOf(F).methodId); return f ? `<span class="sm fr ${f.phase}">${tn(f.days, 'Torréfié il y a {n} jour', 'Torréfié il y a {n} jours')} · ${E(freshLine(f).split(' · ').slice(1).join(' · '))}</span>` : ''; })()}
+${F.id ? `<div class="grid2">${field(t('Il reste'), 'c.left', F.left, { mode: 'numeric', unit: 'g', ph: t('non suivi') })}<button class="btn sec" data-act="newbag">${ic('plus')}${t('Nouveau paquet')}</button></div><span class="sm">${t('Le reste baisse tout seul de la dose de chaque tasse ; corrige-le si besoin.')}</span>` : ''}
 ${
   F.more || F.id
-    ? `<div class="grid2">${field('Pays', 'c.country', F.country)}${field('Région', 'c.region', F.region)}</div>
-${field('Procédé', 'c.process', F.process, { wide: true, list: 'procs' })}<datalist id="procs">${PROCESSES.map((p) => `<option value="${E(p)}">`).join('')}</datalist>
-<div class="grid2">${field('Altitude', 'c.altitude', F.altitude, { ph: '1 800 m' })}${field('Score SCA', 'c.sca', F.sca, { mode: 'decimal' })}</div>
-<div class="grid2">${field('Variété', 'c.variety', F.variety)}${field('Torréfaction', 'c.roast', F.roast, { ph: 'moyenne' })}</div>
-${field('Espèce', 'c.species', F.species, { wide: true, ph: '100 % Arabica' })}
-<label class="fld wide"><span>Profil aromatique</span><textarea rows="2" data-in="c.profile">${E(F.profile)}</textarea></label>
-<label class="fld wide"><span>Notes</span><textarea rows="2" data-in="c.notes">${E(F.notes)}</textarea></label>
-<label class="chk${F.scanned?.includes('decaf') ? ' scanned' : ''}"><input type="checkbox" data-in="c.decaf" ${F.decaf ? 'checked' : ''}> Décaféiné</label>`
-    : '<button class="lnk" data-act="cmore">Ajouter origine, procédé, profil…</button>'
+    ? `<div class="grid2">${field(t('Pays'), 'c.country', F.country)}${field(t('Région'), 'c.region', F.region)}</div>
+${field(t('Procédé'), 'c.process', F.process, { wide: true, list: 'procs' })}<datalist id="procs">${PROCESSES.map((p) => `<option value="${E(t(p))}">`).join('')}</datalist>
+<div class="grid2">${field(t('Altitude'), 'c.altitude', F.altitude, { ph: '1 800 m' })}${field(t('Score SCA'), 'c.sca', F.sca, { mode: 'decimal' })}</div>
+<div class="grid2">${field(t('Variété'), 'c.variety', F.variety)}${field(t('Torréfaction'), 'c.roast', F.roast, { ph: t('moyenne') })}</div>
+${field(t('Espèce'), 'c.species', F.species, { wide: true, ph: t('100 % Arabica') })}
+<label class="fld wide"><span>${t('Profil aromatique')}</span><textarea rows="2" data-in="c.profile">${E(F.profile)}</textarea></label>
+<label class="fld wide"><span>${t('Notes')}</span><textarea rows="2" data-in="c.notes">${E(F.notes)}</textarea></label>
+<label class="chk${F.scanned?.includes('decaf') ? ' scanned' : ''}"><input type="checkbox" data-in="c.decaf" ${F.decaf ? 'checked' : ''}> ${t('Décaféiné')}</label>`
+    : `<button class="lnk" data-act="cmore">${t('Ajouter origine, procédé, profil…')}</button>`
 }
-<button class="btn big" data-act="savecoffee" ${U.busy ? 'disabled' : ''}>${ic('check')}Enregistrer</button>
-${F.id ? `${scanBtn}<button class="btn sec" data-act="coffeedone">${F.status === 'done' ? 'Remettre en cours' : 'Paquet terminé'}</button>${data.canDelete(F) ? `<button class="btn dng" data-act="delcoffee">${ic('trash')}Supprimer ce café</button>` : ''}` : ''}`;
+<button class="btn big" data-act="savecoffee" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>
+${F.id ? `${scanBtn}<button class="btn sec" data-act="coffeedone">${t(F.status === 'done' ? 'Remettre en cours' : 'Paquet terminé')}</button>${data.canDelete(F) ? `<button class="btn dng" data-act="delcoffee">${ic('trash')}${t('Supprimer ce café')}</button>` : ''}` : ''}`;
 }
 
 function recipeForm() {
   const F = U.form;
   const setup = find('setups', F.setup_id) || currentSetup();
   const m = methodOf(F.method_id);
-  return `${topBack(F.id ? 'Recette' : 'Nouvelle recette')}
+  return `${topBack(t(F.id ? 'Recette' : 'Nouvelle recette'))}
 <span class="sm">${E(find('coffees', F.coffee_id)?.name || '')} · ${E(setup?.name || '')}</span>
-${F.id ? '' : `<div class="chips">${setupMethods(setup).map((x) => `<button class="chip ${x.id === m.id ? 'on' : ''}" data-act="rmethod" data-v="${x.id}">${E(x.name)}</button>`).join('')}</div>`}
-${field('Nom', 'f.variant', F.variant, { wide: true, ph: `${m.name} ${fmtRatio(ratioOf(m, cleanParams(m, F.params)))}` })}
-<div class="chips">${Object.entries(STATUS).map(([k, l]) => `<button class="chip ${F.status === k ? 'on' : ''}" data-act="rstatus" data-v="${k}">${l}</button>`).join('')}</div>
+${F.id ? '' : `<div class="chips">${setupMethods(setup).map((x) => `<button class="chip ${x.id === m.id ? 'on' : ''}" data-act="rmethod" data-v="${x.id}">${E(mName(x))}</button>`).join('')}</div>`}
+${field(t('Nom'), 'f.variant', F.variant, { wide: true, ph: `${mName(m)} ${fmtRatio(ratioOf(m, cleanParams(m, F.params)))}` })}
+<div class="chips">${Object.entries(STATUS).map(([k, l]) => `<button class="chip ${F.status === k ? 'on' : ''}" data-act="rstatus" data-v="${k}">${t(l)}</button>`).join('')}</div>
 <div class="grid2">${m.fields
     .map((k) => {
       const f = FIELDS[k];
-      const label = k === 'grind' ? grinderName(setup) : f.label;
+      const label = k === 'grind' ? grinderName(setup) : t(f.label);
       if (f.type === 'bool') return `<label class="fld chkf"><span>${E(label)}</span><input type="checkbox" data-in="fp.${k}" ${F.params[k] ? 'checked' : ''}></label>`;
       return field(label, 'fp.' + k, F.params[k], { mode: f.type === 'text' ? 'text' : 'decimal', unit: f.type === 'time' ? (k === 'steep' ? 'min:s' : 's') : f.unit });
     })
     .join('')}</div>
-${m.clock === 'time' ? `<div class="grid2">${field('Temps cible mini', 'f.target_lo', F.target_lo, { mode: 'numeric', unit: 's', ph: String(m.target?.[0] ?? '') })}${field('Temps cible maxi', 'f.target_hi', F.target_hi, { mode: 'numeric', unit: 's', ph: String(m.target?.[1] ?? '') })}</div>` : ''}
-<label class="fld wide"><span>Notes</span><textarea rows="3" data-in="f.notes">${E(F.notes)}</textarea></label>
-<button class="btn big" data-act="saverecipe" ${U.busy ? 'disabled' : ''}>${ic('check')}Enregistrer</button>
-${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic('trash')}Supprimer la recette</button>` : ''}`;
+${m.clock === 'time' ? `<div class="grid2">${field(t('Temps cible mini'), 'f.target_lo', F.target_lo, { mode: 'numeric', unit: 's', ph: String(m.target?.[0] ?? '') })}${field(t('Temps cible maxi'), 'f.target_hi', F.target_hi, { mode: 'numeric', unit: 's', ph: String(m.target?.[1] ?? '') })}</div>` : ''}
+<label class="fld wide"><span>${t('Notes')}</span><textarea rows="3" data-in="f.notes">${E(F.notes)}</textarea></label>
+<button class="btn big" data-act="saverecipe" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>
+${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic('trash')}${t('Supprimer la recette')}</button>` : ''}`;
 }
 
 function setupForm() {
   const F = U.form;
-  return `${topBack(F.id ? 'Poste café' : 'Nouveau poste')}
-${field('Nom du poste', 's.name', F.name, { wide: true, ph: 'Cuisine' })}
-${field('Machine', 's.machine', F.machine, { wide: true, ph: 'Lelit PL41EM' })}
-${field('Moulin', 's.grinder', F.grinder, { wide: true, ph: 'DF54' })}
-${field('Pas d’un cran du moulin', 's.grind_step', F.grind_step, { wide: true, mode: 'decimal' })}
-<label class="chk"><input type="checkbox" data-in="s.coarser_up" ${F.coarser_up ? 'checked' : ''}> Un chiffre plus haut donne une mouture plus grosse</label>
-<div class="sec">Méthodes utilisées ici</div>
-<div class="chips">${METHODS.map((m) => `<button class="chip ${F.methods.includes(m.id) ? 'on' : ''}" data-act="smethod" data-v="${m.id}">${E(m.name)}</button>`).join('')}</div>
-<button class="btn big" data-act="savesetup" ${U.busy ? 'disabled' : ''}>${ic('check')}Enregistrer</button>
-${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delsetup">${ic('trash')}Supprimer ce poste</button>` : ''}`;
+  return `${topBack(t(F.id ? 'Poste café' : 'Nouveau poste'))}
+${field(t('Nom du poste'), 's.name', F.name, { wide: true, ph: t('Cuisine') })}
+${field(t('Machine'), 's.machine', F.machine, { wide: true, ph: 'Lelit PL41EM' })}
+${field(t('Moulin'), 's.grinder', F.grinder, { wide: true, ph: 'DF54' })}
+${field(t('Pas d’un cran du moulin'), 's.grind_step', F.grind_step, { wide: true, mode: 'decimal' })}
+<label class="chk"><input type="checkbox" data-in="s.coarser_up" ${F.coarser_up ? 'checked' : ''}> ${t('Un chiffre plus haut donne une mouture plus grosse')}</label>
+<div class="sec">${t('Méthodes utilisées ici')}</div>
+<div class="chips">${METHODS.map((m) => `<button class="chip ${F.methods.includes(m.id) ? 'on' : ''}" data-act="smethod" data-v="${m.id}">${E(mName(m))}</button>`).join('')}</div>
+<button class="btn big" data-act="savesetup" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>
+${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delsetup">${ic('trash')}${t('Supprimer ce poste')}</button>` : ''}`;
 }
 
 /* ---------- confidentialité ---------- */
 function privacy() {
-  return `${topBack('Confidentialité')}<p class="sm">Mise à jour le ${E(PRIVACY_DATE)}</p>
-${PRIVACY.map(([t, body]) => `<section class="priv"><h2>${E(t)}</h2><p>${E(body)}</p></section>`).join('')}
+  return `${topBack(t('Confidentialité'))}<p class="sm">${t('Mise à jour le {d}', { d: E(PRIVACY_DATE()) })}</p>
+${PRIVACY().map(([title, body]) => `<section class="priv"><h2>${E(title)}</h2><p>${E(body)}</p></section>`).join('')}
 <a class="lnk" href="mailto:${E(CONTACT)}">${E(CONTACT)}</a>`;
 }
 
@@ -516,7 +521,7 @@ function render() {
     U.updPending = false;
     U.sheet = 'update';
   }
-  const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">Chargement…</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy };
+  const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy };
   let html;
   try {
     html = (screens[U.screen] || matin)();
@@ -562,7 +567,7 @@ async function ensureRecipe(R) {
   // Première tasse : la recette reprend le point de départ, plus la mouture saisie aujourd'hui.
   const today = cleanParams(m, R.params);
   const params = { ...R.base, ...(today.grind !== undefined ? { grind: today.grind } : {}) };
-  return data.save('recipes', { coffee_id: R.coffeeId, setup_id: currentSetup().id, method_id: m.id, variant: `${m.name} ${fmtRatio(ratioOf(m, params))}`.trim(), status: 'test', params, notes: R.note || '' });
+  return data.save('recipes', { coffee_id: R.coffeeId, setup_id: currentSetup().id, method_id: m.id, variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim(), status: 'test', params, notes: R.note || '' });
 }
 // Photo de l'écran de la balance → poids en tasse et temps ; ce qui est lu est surligné dans le résultat.
 async function readScale(first) {
@@ -596,6 +601,19 @@ async function readScale(first) {
   R.scanned = scanned;
   if (first) go('result');
 }
+// Étiquette lue : pays, procédé, torréfaction et espèce dans la langue de l'appli (« Éthiopie » → « Ethiopia »).
+function localizeLabel(found) {
+  if (lang() === 'fr') return found;
+  const out = { ...found };
+  if (out.country) {
+    for (const c of out.country.split(', ')) if (out.name) out.name = out.name.replace(c, t(c));
+    out.country = out.country.split(', ').map((c) => t(c)).join(', ');
+  }
+  for (const k of ['process', 'roast']) if (out[k]) out[k] = t(out[k]);
+  if (out.species) out.species = out.species.replace('100 % ', '100% ');
+  if (out.name) out.name = out.name.replace(/^Décaféiné /, `${t('Décaféiné')} `).replace(/^Assemblage$/, t('Assemblage'));
+  return out;
+}
 const stepOf = (key, setup) => (key === 'grind' ? num(setup?.grind_step) || 0.5 : 1);
 
 const ACT = {
@@ -606,47 +624,47 @@ const ACT = {
   more: () => (U.more = true),
 
   // connexion
-  amode: (v) => Object.assign(U.auth, { mode: v, info: '' }),
+  amode: (v) => Object.assign(U.auth, { mode: v, info: t('') }),
   google: () => busy(() => supa.signInGoogle()),
   signin: () =>
     busy(async () => {
-      if (!U.auth.email || !U.auth.password) throw new Error('E-mail et mot de passe requis');
+      if (!U.auth.email || !U.auth.password) throw new Error(t('E-mail et mot de passe requis'));
       await supa.signIn(U.auth.email, U.auth.password);
     }),
   signup: () =>
     busy(async () => {
       const A = U.auth;
-      if (!A.name.trim()) throw new Error('Indique ton prénom');
-      if (!A.email || !A.password) throw new Error('E-mail et mot de passe requis');
-      if (A.password.length < 8) throw new Error('Le mot de passe doit faire au moins 8 caractères.');
-      if (!A.accept) throw new Error('Accepte la politique de confidentialité pour créer ton compte.');
+      if (!A.name.trim()) throw new Error(t('Indique ton prénom'));
+      if (!A.email || !A.password) throw new Error(t('E-mail et mot de passe requis'));
+      if (A.password.length < 8) throw new Error(t('Le mot de passe doit faire au moins 8 caractères.'));
+      if (!A.accept) throw new Error(t('Accepte la politique de confidentialité pour créer ton compte.'));
       const r = await supa.signUp(A.email, A.password, A.name);
-      if (!r.session) Object.assign(A, { mode: 'in', info: 'Compte créé. Ouvre le lien reçu par e-mail pour l’activer, puis connecte-toi.', password: '' });
+      if (!r.session) Object.assign(A, { mode: 'in', info: t('Compte créé. Ouvre le lien reçu par e-mail pour l’activer, puis connecte-toi.'), password: '' });
     }),
   reset: () =>
     busy(async () => {
-      if (!U.auth.email) throw new Error('Indique ton e-mail');
+      if (!U.auth.email) throw new Error(t('Indique ton e-mail'));
       await supa.resetPassword(U.auth.email);
-      Object.assign(U.auth, { mode: 'in', info: 'Lien envoyé. Ouvre-le depuis ce téléphone pour choisir un nouveau mot de passe.' });
+      Object.assign(U.auth, { mode: 'in', info: t('Lien envoyé. Ouvre-le depuis ce téléphone pour choisir un nouveau mot de passe.') });
     }),
   setpw: () =>
     busy(async () => {
       await supa.setPassword(U.auth.password);
       U.auth.password = '';
-      flash('Mot de passe changé');
+      flash(t('Mot de passe changé'));
       await enter();
     }),
   signout: async () => {
-    if (!window.confirm('Se déconnecter ?')) return;
+    if (!window.confirm(t('Se déconnecter ?'))) return;
     await supa.signOut();
   },
   mkhouse: () => busy(async () => (await data.createHousehold(U.hh.name), home())),
   joinhouse: () =>
     busy(async () => {
-      if (!U.hh.code.trim()) throw new Error('Saisis le code');
+      if (!U.hh.code.trim()) throw new Error(t('Saisis le code'));
       await data.joinHousehold(U.hh.code);
       home();
-      flash('Foyer rejoint');
+      flash(t('Foyer rejoint'));
     }),
 
   // le matin
@@ -686,10 +704,16 @@ const ACT = {
     } else go('result');
   },
   rescan: () => readScale(false),
+  // Langue : retenue sur le téléphone tout de suite, et sur le compte pour les autres téléphones.
+  setlang: async (v) => {
+    setLang(v);
+    flash(t('Langue : {l}', { l: v ? LANGS[v] : t('Automatique') }));
+    await data.setProfile({ lang: v || null });
+  },
   setmode: async (v) => {
     U.sheet = '';
     await data.setProfile({ measure_mode: v });
-    flash(`Mesure : ${MEASURE_MODES[v].label}`);
+    flash(t('Mesure : {m}', { m: t(MEASURE_MODES[v].label) }));
   },
   stop: () => {
     stopClock();
@@ -728,13 +752,13 @@ const ACT = {
     busy(async () => {
       const { recipe, advice } = U.done;
       await data.save('recipes', { id: recipe.id, params: { ...recipe.params, grind: advice.grind }, status: recipe.status === 'ok' ? 'tune' : recipe.status === 'test' ? 'tune' : recipe.status });
-      flash(`Mouture ${fr(advice.grind, 2)} retenue`);
+      flash(t('Mouture {g} retenue', { g: fr(advice.grind, 2) }));
       home();
     }),
   validate: () =>
     busy(async () => {
       await data.save('recipes', { id: U.done.recipe.id, status: 'ok' });
-      flash('Recette validée');
+      flash(t('Recette validée'));
       home();
     }),
   finish: () => home(),
@@ -743,7 +767,7 @@ const ACT = {
   hscope: (v) => (U.hist.scope = v),
   hwho: (v) => (U.hist.who = v),
   delbrew: (v) => {
-    if (!window.confirm('Supprimer cette tasse ?')) return;
+    if (!window.confirm(t('Supprimer cette tasse ?'))) return;
     return busy(() => data.remove('brews', v));
   },
 
@@ -762,7 +786,7 @@ const ACT = {
     busy(async () => {
       const text = await ocr.scan();
       if (!text) return;
-      const found = parseLabel(text, D().roasters);
+      const found = localizeLabel(parseLabel(text, D().roasters));
       const F = U.form;
       const filled = [];
       for (const k of LABEL_KEYS) {
@@ -771,10 +795,10 @@ const ACT = {
         F[k] = found[k];
         filled.push(k);
       }
-      if (!filled.length) throw new Error('Rien de reconnu : reprends la photo de plus près, bien éclairée, étiquette à plat.');
+      if (!filled.length) throw new Error(t('Rien de reconnu : reprends la photo de plus près, bien éclairée, étiquette à plat.'));
       F.scanned = filled;
       F.more = true;
-      flash(`${filled.length} champ${filled.length > 1 ? 's' : ''} rempli${filled.length > 1 ? 's' : ''} depuis l’étiquette`);
+      flash(tn(filled.length, '{n} champ rempli depuis l’étiquette', '{n} champs remplis depuis l’étiquette'));
     }),
   editcoffee: (v) => {
     const c = find('coffees', v);
@@ -787,22 +811,22 @@ const ACT = {
   newbag: () => {
     const F = U.form;
     const w = num(F.bag_weight);
-    if (!w) throw new Error('Indique d’abord le poids du paquet');
+    if (!w) throw new Error(t('Indique d’abord le poids du paquet'));
     F.left = fr((num(F.left) || 0) + w, 0);
     F.roast_date = '';
-    flash('Paquet ajouté : indique sa date de torréfaction, puis enregistre');
+    flash(t('Paquet ajouté : indique sa date de torréfaction, puis enregistre'));
   },
   savecoffee: () =>
     busy(async () => {
       const F = U.form;
-      if (!String(F.name || '').trim()) throw new Error('Donne un nom au café');
+      if (!String(F.name || '').trim()) throw new Error(t('Donne un nom au café'));
       const d = D();
       let roaster_id = null;
       const rn = String(F.roaster || '').trim();
       if (rn) roaster_id = similarRoaster(d.roasters, rn)?.id || (await data.save('roasters', { name: rn })).id;
       if (!F.id) {
         const twin = d.coffees.find((c) => norm(c.name) === norm(F.name) && c.roaster_id === roaster_id && c.status !== 'done');
-        if (twin && !window.confirm(`Tu as déjà « ${twin.name} » en cours. En créer un autre quand même ?`)) {
+        if (twin && !window.confirm(t('Tu as déjà « {name} » en cours. En créer un autre quand même ?', { name: twin.name }))) {
           await data.setProfile({ current_coffee_id: twin.id, current_recipe_id: null });
           return home();
         }
@@ -812,7 +836,7 @@ const ACT = {
       for (const k of keys) row[k] = String(F[k] || '').trim();
       row.roast_date = /^\d{4}-\d{2}-\d{2}$/.test(F.roast_date || '') ? F.roast_date : null;
       const bw = num(F.bag_weight);
-      if (bw !== null && !(bw > 0 && bw <= 10000)) throw new Error('Poids du paquet : entre 1 g et 10 kg');
+      if (bw !== null && !(bw > 0 && bw <= 10000)) throw new Error(t('Poids du paquet : entre 1 g et 10 kg'));
       row.bag_weight = bw;
       // Stock : un nouveau café part d'un paquet plein ; ensuite seule une correction du reste le remet à jour.
       if (!F.id) {
@@ -826,7 +850,7 @@ const ACT = {
         await data.setProfile({ current_coffee_id: saved.id, current_recipe_id: null });
         home();
       } else back();
-      flash('Café enregistré');
+      flash(t('Café enregistré'));
     }),
   coffeedone: () =>
     busy(async () => {
@@ -834,15 +858,15 @@ const ACT = {
       await data.save('coffees', { id: U.form.id, status: done ? 'done' : 'active' });
       if (done && D().profile.current_coffee_id === U.form.id) await data.setProfile({ current_coffee_id: null, current_recipe_id: null });
       back();
-      flash(done ? 'Paquet terminé' : 'Café remis en cours');
+      flash(t(done ? 'Paquet terminé' : 'Café remis en cours'));
     }),
   delcoffee: () => {
     const n = D().brews.filter((b) => b.coffee_id === U.form.id).length;
-    if (!window.confirm(n ? `Supprimer ce café, ses recettes et ses ${n} tasse(s) ? Pour tout le foyer.` : 'Supprimer ce café et ses recettes ?')) return;
+    if (!window.confirm(n ? tn(n, 'Supprimer ce café, ses recettes et sa tasse ? Pour tout le foyer.', 'Supprimer ce café, ses recettes et ses {n} tasses ? Pour tout le foyer.') : t('Supprimer ce café et ses recettes ?'))) return;
     return busy(async () => {
       await data.remove('coffees', U.form.id);
       home();
-      flash('Café supprimé');
+      flash(t('Café supprimé'));
     });
   },
 
@@ -860,7 +884,7 @@ const ACT = {
       const hi = parseInt(F.target_hi, 10);
       const row = {
         ...(F.id ? { id: F.id } : { coffee_id: F.coffee_id, setup_id: F.setup_id, method_id: F.method_id }),
-        variant: String(F.variant || '').trim() || `${m.name} ${fmtRatio(ratioOf(m, params))}`.trim(),
+        variant: String(F.variant || '').trim() || `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim(),
         status: F.status,
         params,
         notes: String(F.notes || '').trim(),
@@ -870,10 +894,10 @@ const ACT = {
       const saved = await data.save('recipes', row);
       if (!F.id) await data.setProfile({ current_recipe_id: saved.id });
       back();
-      flash('Recette enregistrée');
+      flash(t('Recette enregistrée'));
     }),
   delrecipe: () => {
-    if (!window.confirm('Supprimer cette recette ? Les tasses restent dans l’historique.')) return;
+    if (!window.confirm(t('Supprimer cette recette ? Les tasses restent dans l’historique.'))) return;
     return busy(async () => {
       await data.remove('recipes', U.form.id);
       back();
@@ -882,7 +906,7 @@ const ACT = {
 
   // postes
   newsetup: () => {
-    U.form = { id: null, name: D().setups.length ? '' : 'Cuisine', machine: '', grinder: '', grind_step: '0,5', coarser_up: true, methods: ['m-espresso'] };
+    U.form = { id: null, name: D().setups.length ? '' : t('Cuisine'), machine: '', grinder: '', grind_step: fr(0.5, 2), coarser_up: true, methods: ['m-espresso'] };
     go('setup');
   },
   editsetup: (v) => {
@@ -897,15 +921,15 @@ const ACT = {
   savesetup: () =>
     busy(async () => {
       const F = U.form;
-      if (!String(F.name || '').trim()) throw new Error('Donne un nom au poste');
-      if (!F.methods.length) throw new Error('Choisis au moins une méthode');
+      if (!String(F.name || '').trim()) throw new Error(t('Donne un nom au poste'));
+      if (!F.methods.length) throw new Error(t('Choisis au moins une méthode'));
       const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(F.grinder || '').trim(), grind_step: num(F.grind_step) || 0.5, coarser_up: !!F.coarser_up, methods: F.methods });
       if (!F.id && !find('setups', D().profile.current_setup_id)) await data.setProfile({ current_setup_id: saved.id });
       back();
-      flash('Poste enregistré');
+      flash(t('Poste enregistré'));
     }),
   delsetup: () => {
-    if (!window.confirm('Supprimer ce poste et ses recettes ? Pour tout le foyer.')) return;
+    if (!window.confirm(t('Supprimer ce poste et ses recettes ? Pour tout le foyer.'))) return;
     return busy(async () => {
       await data.remove('setups', U.form.id);
       back();
@@ -917,14 +941,14 @@ const ACT = {
   copycode: async () => {
     try {
       await navigator.clipboard.writeText(D().household.invite_code);
-      flash('Code copié');
+      flash(t('Code copié'));
     } catch {
       flash(D().household.invite_code);
     }
   },
   leavehouse: () => {
     const alone = D().people.length <= 1;
-    if (!window.confirm(alone ? 'Tu es seul dans ce foyer : le quitter supprime tous ses cafés, recettes et tasses. Continuer ?' : 'Quitter ce foyer ? Ses données restent aux autres membres.')) return;
+    if (!window.confirm(t(alone ? 'Tu es seul dans ce foyer : le quitter supprime tous ses cafés, recettes et tasses. Continuer ?' : 'Quitter ce foyer ? Ses données restent aux autres membres.'))) return;
     return busy(async () => {
       await data.leaveHousehold();
       U.stack = [];
@@ -932,18 +956,18 @@ const ACT = {
     });
   },
   newcode: () => {
-    if (!window.confirm('Créer un nouveau code ? L’ancien ne permettra plus de rejoindre le foyer.')) return;
+    if (!window.confirm(t('Créer un nouveau code ? L’ancien ne permettra plus de rejoindre le foyer.'))) return;
     return busy(async () => {
       await data.regenerateCode();
-      flash('Nouveau code créé');
+      flash(t('Nouveau code créé'));
     });
   },
   removemember: (v) => {
     const name = personName(v);
-    if (!window.confirm(`Retirer ${name} du foyer ? Ses tasses restent dans l’historique.`)) return;
+    if (!window.confirm(t('Retirer {name} du foyer ? Ses tasses restent dans l’historique.', { name }))) return;
     return busy(async () => {
       await data.removeMember(v);
-      flash(`${name} ne fait plus partie du foyer`);
+      flash(t('{name} ne fait plus partie du foyer', { name }));
     });
   },
   exportdata: () =>
@@ -952,14 +976,13 @@ const ACT = {
     }),
   deleteaccount: () => {
     const alone = D().people.length <= 1;
-    const what = alone ? 'ton compte, tes tasses, et ton foyer avec tous ses cafés et recettes' : 'ton compte et tes tasses (les cafés et recettes restent aux autres membres du foyer)';
-    if (!window.confirm(`Supprimer définitivement ${what} ? C’est irréversible.`)) return;
-    if (!window.confirm('Dernière confirmation : supprimer mon compte maintenant ?')) return;
+    if (!window.confirm(t(alone ? 'Supprimer définitivement ton compte, tes tasses, et ton foyer avec tous ses cafés et recettes ? C’est irréversible.' : 'Supprimer définitivement ton compte et tes tasses (les cafés et recettes restent aux autres membres du foyer) ? C’est irréversible.'))) return;
+    if (!window.confirm(t('Dernière confirmation : supprimer mon compte maintenant ?'))) return;
     return busy(async () => {
       await data.deleteAccount();
       U.stack = [];
       U.screen = 'auth';
-      Object.assign(U.auth, { mode: 'in', info: 'Ton compte et tes données ont été supprimés.', password: '' });
+      Object.assign(U.auth, { mode: 'in', info: t('Ton compte et tes données ont été supprimés.'), password: '' });
     });
   },
   checkupd: async () => {
@@ -968,7 +991,7 @@ const ACT = {
     try {
       U.upd = { state: 'done', ...(await checkUpdate()) };
     } catch (e) {
-      U.upd = { state: 'error', msg: e?.message || 'Erreur' };
+      U.upd = { state: 'error', msg: e?.message || t('Erreur') };
     }
   },
   getupd: () => {
@@ -1013,27 +1036,34 @@ async function onChange(el) {
     const v = el.value.trim();
     if (!v) {
       el.value = myName();
-      return flash('Le prénom ne peut pas être vide');
+      return flash(t('Le prénom ne peut pas être vide'));
     }
     if (v === myName()) return;
     await data.setProfile({ display_name: v });
-    return flash('Prénom mis à jour');
+    return flash(t('Prénom mis à jour'));
   }
   if (k === 'hh.rename') {
     const v = el.value.trim();
     if (!v) {
       el.value = D().household?.name || '';
-      return flash('Le nom du foyer ne peut pas être vide');
+      return flash(t('Le nom du foyer ne peut pas être vide'));
     }
     if (v === D().household?.name) return;
     await data.renameHousehold(v);
-    return flash('Nom du foyer mis à jour');
+    return flash(t('Nom du foyer mis à jour'));
   }
   onInput(el);
   if (el.type === 'checkbox' || el.type === 'date') render();
 }
 
 /* ---------- démarrage ---------- */
+// Langue choisie sur le compte (une autre fois, ou sur un autre téléphone) : elle s'applique ici aussi.
+// Colonne absente (base pas encore migrée) : on garde le choix du téléphone.
+function syncLang() {
+  const p = D().profile;
+  if (p && 'lang' in p && (p.lang || '') !== langPref()) setLang(p.lang || '');
+}
+data.onChange(syncLang);
 async function enter(session) {
   const user = session?.user || (await supa.getSession())?.user;
   if (!user) {
@@ -1043,6 +1073,7 @@ async function enter(session) {
     return render();
   }
   if (data.loadCache(user) && D().profile?.household_id) {
+    syncLang();
     if (['loading', 'auth'].includes(U.screen)) U.screen = 'matin';
     render();
   } else if (U.screen === 'auth') {
@@ -1051,8 +1082,9 @@ async function enter(session) {
   }
   try {
     await data.refresh(user);
+    syncLang();
   } catch (e) {
-    if (D().profile?.household_id) flash('Hors ligne : données du dernier chargement');
+    if (D().profile?.household_id) flash(t('Hors ligne : données du dernier chargement'));
     else {
       U.screen = 'auth';
       U.auth.info = e.message;
@@ -1100,7 +1132,7 @@ export function init(el) {
     try {
       await ACT[a.dataset.act]?.(a.dataset.v, a);
     } catch (err) {
-      flash(err?.message || 'Une erreur est survenue');
+      flash(err?.message || t('Une erreur est survenue'));
     }
     render();
   });
@@ -1112,7 +1144,7 @@ export function init(el) {
     try {
       await onChange(e.target);
     } catch (err) {
-      flash(err?.message || 'Erreur');
+      flash(err?.message || t('Erreur'));
       render();
     }
   });
@@ -1125,7 +1157,7 @@ export function init(el) {
   });
   supa.onAuth((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
-      Object.assign(U.auth, { mode: 'newpw', info: 'Choisis ton nouveau mot de passe.' });
+      Object.assign(U.auth, { mode: 'newpw', info: t('Choisis ton nouveau mot de passe.') });
       U.screen = 'auth';
       return render();
     }

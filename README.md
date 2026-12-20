@@ -34,6 +34,7 @@ Ensuite, Coffeegeny propose le réglage de demain, d’après la dégustation, l
 - **Profil en toile d’araignée** : après chaque tasse notée, son profil comparé à la moyenne des précédentes ; dans l’historique, le profil moyen du café.
 - **Historique** de toutes les tasses, par café ou pour tout le foyer.
 - **Foyer partagé** : on partage cafés et recettes avec les personnes qui utilisent la même machine ; chacun signe ses tasses. On rejoint un foyer avec un code d’invitation.
+- **Français ou anglais**, selon la langue du téléphone ou au choix dans les réglages (retenu sur le compte) ; dates et nombres au format du pays.
 - **Clair ou sombre**, selon le réglage du téléphone.
 
 ## Tes données
@@ -78,7 +79,7 @@ La configuration (secrets, connexion Google, base) est décrite dans [`docs/CONF
 
 ## Feuille de route
 
-- Application traduite (français, anglais, puis d’autres langues), avec les unités et les dates du pays.
+- D’autres langues (le français et l’anglais sont en place ; ajouter une langue = un fichier dans `js/lang/`).
 - Recherche et filtres : retrouver un café ou une tasse par torréfacteur, pays, procédé, méthode ou arôme.
 - Matériel détaillé du poste (panier, eau, balance) et méthodes personnalisées.
 - Partie communautaire : catalogue de machines et de moulins, réglages recommandés à partir de ceux des personnes qui ont le même équipement.

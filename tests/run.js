@@ -8,6 +8,12 @@ import {
   similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
+import { setLang, t as tr, tn, lang } from '../js/i18n.js';
+import EN from '../js/lang/en.js';
+import { allKeys } from './i18n-keys.js';
+import { SECTIONS as PRIVACY } from '../js/privacy.js';
+
+setLang('fr'); // les tests de logique sont écrits en français
 import { isNewer, releaseNotes } from '../js/update.js';
 import { parseLabel } from '../js/label.js';
 import { parseScale } from '../js/scale.js';
@@ -275,6 +281,58 @@ t('étiquette : date de torréfaction et poids', () => {
   assert.equal(parseLabel('Roasted on 3 déc. 2026', [], now).roast_date, '2026-12-03');
   assert.equal(parseLabel('DDM 12/06/2027\nAltitude 1800 m', [], now).roast_date, undefined);
   assert.equal(parseLabel('Altitude 1800 m\nDose 18 g', [], now).bag_weight, undefined);
+});
+
+t('traduction : chaque texte de l’appli existe en anglais', () => {
+  const keys = allKeys();
+  assert.ok(keys.length > 300);
+  const missing = keys.filter((k) => !(k in EN));
+  assert.deepEqual(missing, [], 'textes sans traduction anglaise');
+  const stale = Object.keys(EN).filter((k) => !keys.includes(k));
+  assert.deepEqual(stale, [], 'traductions qui ne servent plus');
+  for (const k of keys) {
+    const ph = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
+    assert.equal(ph(EN[k]), ph(k), `paramètres différents : ${k}`);
+    assert.equal(EN[k].includes('<br>'), k.includes('<br>'), `retour à la ligne : ${k}`);
+  }
+});
+
+t('traduction : aucun texte en dur oublié dans les écrans', () => {
+  // Morceaux de texte français entre balises, hors appels t() : il ne doit en rester aucun.
+  const src = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
+  const left = [];
+  src.split('\n').forEach((line, i) => {
+    if (/^\s*\/\//.test(line)) return;
+    for (const m of line.matchAll(/>([^<>${}`]*[À-ÿ’][^<>${}`]*)</g)) if (m[1].trim()) left.push(`${i + 1}: ${m[1].trim()}`);
+    for (const m of line.matchAll(/(?:flash|confirm|Error)\('([^']*)'/g)) left.push(`${i + 1}: ${m[1]}`);
+  });
+  assert.deepEqual(left, []);
+});
+
+t('traduction : anglais, pluriels, nombres et conseils', () => {
+  setLang('en');
+  try {
+    assert.equal(lang(), 'en');
+    assert.equal(tr('Bonne dégustation'), 'Enjoy your coffee');
+    assert.equal(tr('Bienvenue {name}', { name: 'Yann' }), 'Welcome Yann');
+    assert.equal(tn(1, 'reste ~{g} g · {n} tasse', 'reste ~{g} g · {n} tasses', { g: 50 }), '~50 g left · 1 cup');
+    assert.equal(tn(0, 'reste ~{g} g · {n} tasse', 'reste ~{g} g · {n} tasses', { g: 5 }), '~5 g left · 0 cups');
+    assert.equal(fr(18.5), '18.5');
+    assert.equal(headline(methodOf('m-piston'), { dose: 30, water: 480 }), '30 g · 480 g water');
+    const a = nextAdvice(methodOf('m-espresso'), { grind: 18, time: 40 }, {}, [25, 33], { coarser_up: true, grind_step: 0.5 });
+    assert.equal(a.title, 'Grind coarser, at 18.5');
+    assert.equal(a.text, '40 s, too slow: one step coarser will soften the cup.');
+    assert.equal(freshLine(freshness('2026-12-17', 'm-espresso', new Date('2026-12-20T10:00:00'))), 'Day 3 · resting (ready in 4 d)');
+    assert.equal(tasteLine({ acidity: 2, body: 4 }), 'Acidity 2 · Body 4');
+    assert.match(radar([{ values: { acidity: 3, body: 2, sweetness: 4 }, cls: 'cur' }]), />Sweetness</);
+    assert.equal(PRIVACY()[0][0], 'Who is responsible for your data');
+  } finally {
+    setLang('fr');
+  }
+  assert.equal(tr('Bonne dégustation'), 'Bonne dégustation');
+  assert.equal(fr(18.5), '18,5');
+  assert.equal(tn(1, '{n} tasse', '{n} tasses'), '1 tasse');
+  assert.equal(tn(0, '{n} tasse', '{n} tasses'), '0 tasse');
 });
 
 console.log(`\n${n} tests OK`);

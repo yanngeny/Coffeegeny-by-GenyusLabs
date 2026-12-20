@@ -2,6 +2,8 @@
 // de la fiche (pays, région, procédé, altitude, variété, score SCA, torréfaction, notes aromatiques,
 // torréfacteur, nom). Tout est proposé, rien n'est enregistré sans que l'utilisateur valide le formulaire.
 
+import { locale } from './i18n.js';
+
 const strip = (s) =>
   String(s || '')
     .toLowerCase()
@@ -132,7 +134,7 @@ const findWord = (t, w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]
 // Altitude : « 1900-2100 m », « 1 800 m », « 1.500 masl », « altitude : 1200 »
 function altitude(flat) {
   const n = (s) => parseInt(String(s).replace(/[\s.,]/g, ''), 10);
-  const fmt = (v) => v.toLocaleString('fr-FR').replace(/\u202f/g, ' ');
+  const fmt = (v) => v.toLocaleString(locale()).replace(/\u202f/g, ' ');
   const N = '(\\d{1,2}[\\s.,]?\\d{3}|\\d{3,4})';
   let m = flat.match(new RegExp(`(?<![\\d.,])${N}\\s*(?:-|–|à|a|to|\\/)\\s*${N}\\s*(?:m\\b|m[eè]tres|msnm|masl|m\\.?a\\.?s\\.?l)`, 'i'));
   if (m && n(m[1]) >= 300 && n(m[2]) <= 3000 && n(m[1]) < n(m[2])) return `${fmt(n(m[1]))} – ${fmt(n(m[2]))} m`;
@@ -253,6 +255,9 @@ export function parseLabel(text, roasters = [], now = new Date()) {
   for (const k of Object.keys(out)) if (out[k] === '' || out[k] === undefined) delete out[k];
   return out;
 }
+
+// Valeurs que la lecture d'étiquette peut produire (traduites à l'affichage, voir i18n).
+export const LABEL_VALUES = [...COUNTRIES.map(([c]) => c), ...PROCESSES.map(([p]) => p), ...ROASTS.map(([r]) => r), 'Assemblage', 'Décaféiné'];
 
 export const LABEL_KEYS = ['name', 'roaster', 'country', 'region', 'process', 'altitude', 'sca', 'variety', 'roast', 'species', 'profile', 'decaf', 'roast_date', 'bag_weight'];
 

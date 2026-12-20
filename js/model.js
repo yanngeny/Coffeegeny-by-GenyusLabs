@@ -1,5 +1,7 @@
 // Logique pure de Coffeegeny (aucun accès réseau) : méthodes, champs, temps, ratio, conseils de réglage.
 // Les lignes manipulées sont celles de la base Supabase (noms de colonnes en snake_case).
+// Les libellés sont en français ; ils passent par t() à l'affichage (voir i18n.js).
+import { t, tn, locale } from './i18n.js';
 
 /* ---------- champs et méthodes ---------- */
 
@@ -64,7 +66,7 @@ export const num = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 // Nombre à la française : 18,5 ; pas de décimales inutiles.
-export const fr = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(+n) ? '' : Number((+n).toFixed(d)).toLocaleString('fr-FR', { maximumFractionDigits: d }));
+export const fr = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(+n) ? '' : Number((+n).toFixed(d)).toLocaleString(locale(), { maximumFractionDigits: d }));
 
 // « 32 », « 32s », « 4:00 », « 4min », « 1m30 » → secondes
 export function parseTime(v) {
@@ -101,7 +103,7 @@ export function headline(method, p = {}) {
   const dose = num(p.dose);
   if (!method || !dose) return '';
   if (method.ratio === 'out') return num(p.out) ? `${fr(dose)} g → ${fr(num(p.out))} g` : `${fr(dose)} g`;
-  return num(p.water) ? `${fr(dose)} g · ${fr(num(p.water), 0)} g d’eau` : `${fr(dose)} g`;
+  return num(p.water) ? `${fr(dose)} g · ${t('{g} g d’eau', { g: fr(num(p.water), 0) })}` : `${fr(dose)} g`;
 }
 
 // Résumé d'une tasse : « 18 → 36 g · DF54 18 · 32 s »
@@ -112,7 +114,7 @@ export function summary(method, p = {}, grinderName = '') {
   if (method.ratio === 'out' && dose && num(p.out)) parts.push(`${fr(dose)} → ${fr(num(p.out))} g`);
   else if (dose && num(p.water)) parts.push(`${fr(dose)} g / ${fr(num(p.water), 0)} g`);
   else if (dose) parts.push(`${fr(dose)} g`);
-  if (num(p.grind) !== null) parts.push(`${grinderName || 'Mouture'} ${fr(num(p.grind), 2)}`);
+  if (num(p.grind) !== null) parts.push(`${grinderName || t('Mouture')} ${fr(num(p.grind), 2)}`);
   if (method.clock && p[method.clock] !== undefined && p[method.clock] !== null) parts.push(fmtTime(p[method.clock]));
   if (num(p.steepH)) parts.push(`${fr(num(p.steepH))} h`);
   return parts.join(' · ');
@@ -133,12 +135,12 @@ export function nextAdvice(method, params, taste, target, setup, fresh = null) {
 // Ce que l'âge du café change au réglage : trop frais il dégaze (tasses irrégulières), en vieillissant il coule plus vite.
 function freshHint(fresh, method, dir) {
   if (!fresh) return '';
-  if (fresh.phase === 'rest') return `Café torréfié il y a ${fresh.days} j : il dégaze encore et les tasses varient d’un jour à l’autre, corrige par petites touches.`;
-  if (fresh.phase === 'old' && (dir === 'finer' || (method?.clock === 'time' && dir === null))) return `À ${fresh.days} j, le café coule plus vite en vieillissant : affiner peu à peu est normal.`;
+  if (fresh.phase === 'rest') return t('Café torréfié il y a {n} j : il dégaze encore et les tasses varient d’un jour à l’autre, corrige par petites touches.', { n: fresh.days });
+  if (fresh.phase === 'old' && (dir === 'finer' || (method?.clock === 'time' && dir === null))) return t('À {n} j, le café coule plus vite en vieillissant : affiner peu à peu est normal.', { n: fresh.days });
   return '';
 }
 function baseAdvice(method, params, taste, target, setup) {
-  const t = num(params?.[method?.clock]);
+  const secs = num(params?.[method?.clock]);
   const g = num(params?.grind);
   const up = setup?.coarser_up !== false;
   const step = num(setup?.grind_step) || 0.5;
@@ -148,27 +150,27 @@ function baseAdvice(method, params, taste, target, setup) {
   let why = '';
   if (tooBitter && !tooSour) {
     dir = 'coarser';
-    why = (taste.bitterness ?? 0) >= 4 ? 'Amer' : 'Astringent';
+    why = t((taste.bitterness ?? 0) >= 4 ? 'Amer' : 'Astringent');
   } else if (tooSour && !tooBitter) {
     dir = 'finer';
-    why = 'Acide';
-  } else if (target && t !== null && method?.clock === 'time') {
-    if (t > target[1]) {
+    why = t('Acide');
+  } else if (target && secs !== null && method?.clock === 'time') {
+    if (secs > target[1]) {
       dir = 'coarser';
-      why = `${fmtTime(t)}, trop lent`;
-    } else if (t < target[0]) {
+      why = t('{time}, trop lent', { time: fmtTime(secs) });
+    } else if (secs < target[0]) {
       dir = 'finer';
-      why = `${fmtTime(t)}, trop rapide`;
+      why = t('{time}, trop rapide', { time: fmtTime(secs) });
     }
   }
   if (!dir) {
-    const inTarget = target && t !== null && method?.clock === 'time' ? ` ${fmtTime(t)}, dans la cible ${target[0]}–${target[1]} s.` : '';
-    return { dir: null, grind: g, text: `Rien à changer.${inTarget}` };
+    const inTarget = target && secs !== null && method?.clock === 'time' ? ` ${t('{time}, dans la cible {lo}–{hi} s.', { time: fmtTime(secs), lo: target[0], hi: target[1] })}` : '';
+    return { dir: null, grind: g, text: `${t('Rien à changer.')}${inTarget}` };
   }
   const grind = g === null ? null : Math.round((dir === 'coarser' ? (up ? g + step : g - step) : up ? g - step : g + step) * 100) / 100;
-  const verb = dir === 'coarser' ? 'Ouvre la mouture' : 'Affine la mouture';
-  const effect = dir === 'coarser' ? 'un cran plus gros adoucit la tasse' : 'un cran plus fin donne plus de corps et de douceur';
-  return { dir, grind, text: `${why} : ${effect}.`, title: grind === null ? `${verb} d’un cran` : `${verb} à ${fr(grind, 2)}` };
+  const effect = t(dir === 'coarser' ? 'un cran plus gros adoucit la tasse' : 'un cran plus fin donne plus de corps et de douceur');
+  const title = dir === 'coarser' ? (grind === null ? t('Ouvre la mouture d’un cran') : t('Ouvre la mouture à {g}', { g: fr(grind, 2) })) : grind === null ? t('Affine la mouture d’un cran') : t('Affine la mouture à {g}', { g: fr(grind, 2) });
+  return { dir, grind, text: t('{why} : {effect}.', { why, effect }), title };
 }
 
 /* ---------- recettes ---------- */
@@ -225,9 +227,9 @@ export function cleanTaste(t) {
   }
   return out;
 }
-export const tasteLine = (t) =>
-  TASTE.filter(([k]) => t?.[k] !== undefined)
-    .map(([k, l]) => `${l} ${t[k]}`)
+export const tasteLine = (taste) =>
+  TASTE.filter(([k]) => taste?.[k] !== undefined)
+    .map(([k, l]) => `${t(l)} ${taste[k]}`)
     .join(' · ');
 
 // Paramètres saisis (texte) → valeurs propres pour la base.
@@ -262,10 +264,10 @@ export function freshness(roastDate, methodId, now = new Date()) {
   const days = Math.max(0, Math.round((today - d) / 86400000)); // en jours calendaires
   const [rest, peak, ok] = FRESH[methodId === 'm-espresso' || methodId === 'm-moka' ? 'espresso' : 'filter'];
   const phase = days < rest ? 'rest' : days <= peak ? 'peak' : days <= ok ? 'ok' : 'old';
-  const label = { rest: 'au repos', peak: 'au top', ok: 'encore bon', old: 'vieillit' }[phase];
+  const label = t({ rest: 'au repos', peak: 'au top', ok: 'encore bon', old: 'vieillit' }[phase]);
   return { days, phase, label, readyIn: phase === 'rest' ? rest - days : 0 };
 }
-export const freshLine = (f) => (f ? `J+${f.days} · ${f.label}${f.readyIn ? ` (prêt dans ${f.readyIn} j)` : ''}` : '');
+export const freshLine = (f) => (f ? `${t('J+{n}', { n: f.days })} · ${f.label}${f.readyIn ? ` ${t('(prêt dans {n} j)', { n: f.readyIn })}` : ''}` : '');
 
 // Grammes restants : le stock noté à stock_at, moins les doses des tasses de ce café depuis.
 export function stockLeft(coffee, brews) {

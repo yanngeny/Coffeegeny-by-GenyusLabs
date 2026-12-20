@@ -1,6 +1,7 @@
 // Données du foyer : chargées depuis Supabase, gardées en mémoire (et en cache local pour un démarrage
 // instantané), modifiées par des appels directs à la base. Chaque écriture met à jour la copie locale.
 import { sb, frError } from './supa.js';
+import { t } from './i18n.js';
 
 const COLLS = ['setups', 'roasters', 'coffees', 'recipes', 'brews'];
 const empty = () => ({ user: null, profile: null, household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [] });
@@ -87,7 +88,7 @@ export async function refresh(user = D.user) {
 /* ---------- écritures ---------- */
 
 const hid = () => {
-  if (!D.profile?.household_id) throw new Error('Aucun foyer');
+  if (!D.profile?.household_id) throw new Error(t('Aucun foyer'));
   return D.profile.household_id;
 };
 function put(coll, row) {
@@ -113,7 +114,7 @@ export async function save(coll, row) {
 export async function remove(coll, id) {
   const gone = ok(await sb.from(coll).delete().eq('id', id).select('id'));
   // Les règles de la base filtrent sans erreur : aucune ligne supprimée = pas le droit.
-  if (!gone?.length) throw new Error('Seul le propriétaire du foyer ou la personne qui l’a ajouté peut le supprimer.');
+  if (!gone?.length) throw new Error(t('Seul le propriétaire du foyer ou la personne qui l’a ajouté peut le supprimer.'));
   D[coll] = D[coll].filter((r) => r.id !== id);
   // Suppressions en cascade côté base : on les reflète localement.
   if (coll === 'coffees') {
@@ -145,7 +146,7 @@ export async function createHousehold(name) {
 }
 export async function joinHousehold(code) {
   const h = ok(await sb.rpc('join_household', { p_code: code }));
-  if (!h?.id) throw new Error('Code inconnu. Vérifie-le auprès de la personne qui t’invite.');
+  if (!h?.id) throw new Error(t('Code inconnu. Vérifie-le auprès de la personne qui t’invite.'));
   return refresh();
 }
 export const isOwner = () => D.people.some((p) => p.user_id === D.user?.id && p.role === 'owner');

@@ -16,23 +16,25 @@ export const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: !isNative() },
 });
 
+import { t } from './i18n.js';
+
 const redirect = () => (isNative() ? APP_REDIRECT : window.location.origin + window.location.pathname);
 
 const FR = [
-  [/invalid login credentials/i, 'E-mail ou mot de passe incorrect.'],
-  [/email not confirmed/i, 'Confirme d’abord ton adresse : clique sur le lien reçu par e-mail.'],
-  [/user already registered/i, 'Un compte existe déjà avec cet e-mail. Connecte-toi.'],
-  [/password should be at least (\d+)/i, (m) => `Le mot de passe doit faire au moins ${m[1]} caractères.`],
-  [/unable to validate email address|invalid email/i, 'Adresse e-mail invalide.'],
-  [/rate limit|too many requests|security purposes/i, 'Trop de tentatives : réessaie dans une minute.'],
-  [/provider is not enabled/i, 'La connexion Google n’est pas encore activée dans Supabase.'],
-  [/failed to fetch|network/i, 'Pas de connexion Internet.'],
+  [/invalid login credentials/i, () => t('E-mail ou mot de passe incorrect.')],
+  [/email not confirmed/i, () => t('Confirme d’abord ton adresse : clique sur le lien reçu par e-mail.')],
+  [/user already registered/i, () => t('Un compte existe déjà avec cet e-mail. Connecte-toi.')],
+  [/password should be at least (\d+)/i, (m) => t('Le mot de passe doit faire au moins {n} caractères.', { n: m[1] })],
+  [/unable to validate email address|invalid email/i, () => t('Adresse e-mail invalide.')],
+  [/rate limit|too many requests|security purposes/i, () => t('Trop de tentatives : réessaie dans une minute.')],
+  [/provider is not enabled/i, () => t('La connexion Google n’est pas encore activée dans Supabase.')],
+  [/failed to fetch|network/i, () => t('Pas de connexion Internet.')],
 ];
 export function frError(e) {
-  const msg = String(e?.message || e || 'Erreur');
+  const msg = String(e?.message || e || t('Erreur'));
   for (const [re, out] of FR) {
     const m = msg.match(re);
-    if (m) return typeof out === 'function' ? out(m) : out;
+    if (m) return out(m);
   }
   return msg;
 }
@@ -60,7 +62,7 @@ export async function shareFile(name, text) {
   if (isNative() && P?.Filesystem && P?.Share) {
     await P.Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
     const { uri } = await P.Filesystem.getUri({ path: name, directory: 'CACHE' });
-    await P.Share.share({ title: 'Mes données Coffeegeny', url: uri, dialogTitle: 'Enregistrer ou envoyer mes données' });
+    await P.Share.share({ title: t('Mes données Coffeegeny'), url: uri, dialogTitle: t('Enregistrer ou envoyer mes données') });
     return;
   }
   const a = document.createElement('a');
