@@ -127,6 +127,8 @@ export async function remove(coll, id) {
 
 export async function setProfile(patch) {
   D.profile = ok(await sb.from('profiles').update(patch).eq('id', D.user.id).select().single());
+  // Le prénom apparaît aussi dans la liste des membres du foyer (et sur les tasses) : on la met à jour.
+  if ('display_name' in patch) D.people = D.people.map((p) => (p.user_id === D.user.id ? { ...p, display_name: D.profile.display_name } : p));
   saveCache();
   emit();
   return D.profile;

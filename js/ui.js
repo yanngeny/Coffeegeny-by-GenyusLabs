@@ -38,6 +38,7 @@ let wake;
 
 const flash = (m) => {
   U.flash = m;
+  queueMicrotask(() => render());
   clearTimeout(flashT);
   flashT = setTimeout(() => {
     U.flash = '';
@@ -953,12 +954,24 @@ function onInput(el) {
 async function onChange(el) {
   const k = el.dataset.in;
   if (k === 'p.name') {
-    if (el.value.trim()) await data.setProfile({ display_name: el.value.trim() });
-    return;
+    const v = el.value.trim();
+    if (!v) {
+      el.value = myName();
+      return flash('Le prénom ne peut pas être vide');
+    }
+    if (v === myName()) return;
+    await data.setProfile({ display_name: v });
+    return flash('Prénom mis à jour');
   }
   if (k === 'hh.rename') {
-    if (el.value.trim()) await data.renameHousehold(el.value.trim());
-    return;
+    const v = el.value.trim();
+    if (!v) {
+      el.value = D().household?.name || '';
+      return flash('Le nom du foyer ne peut pas être vide');
+    }
+    if (v === D().household?.name) return;
+    await data.renameHousehold(v);
+    return flash('Nom du foyer mis à jour');
   }
   onInput(el);
   if (el.type === 'checkbox') render();
