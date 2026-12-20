@@ -740,7 +740,7 @@ ${card('clock', t('Mesure de l’extraction'), `<label class="chk"><input type="
     .filter(([k]) => k !== 'photo' || scalePhotoOk())
     .map(([k, m]) => `<button class="chip ${measureMode() === k ? 'on' : ''}" data-act="setmode" data-v="${k}">${E(t(m.label))}</button>`)
     .join('')}</div>`)}
-${card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.machine, s.grinder, s.basket, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`)}
+${card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.grinder_builtin ? `${s.machine} (${t('moulin intégré')})` : s.machine, s.grinder_builtin ? '' : s.grinder, s.basket, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`)}
 ${card('bean', t('Cafés'), `${d.coffees.length > 6 ? coffeeSearch() : ''}${coffees.map((c) => `<button class="row tap" data-act="editcoffee" data-v="${c.id}"><span class="grow2"><span class="t1">${E(c.name)}</span><span class="sm">${E([find('roasters', c.roaster_id)?.name, avgStars(c), c.status === 'done' ? t('terminé') : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>`).join('') || `<span class="sm">${t('Aucun café.')}</span>`}<button class="chip" data-act="newcoffee">${ic('plus')}${t('Nouveau café')}</button>`)}
 ${card('users', t('Foyer'), `${data.isOwner() ? field(t('Nom du foyer'), 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
 <span class="sm">${t('Pour partager tes cafés et tes recettes, donne ce code à l’autre personne : elle le saisit à la création de son compte. Ne le publie pas.')}</span>
@@ -874,9 +874,11 @@ ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic
 
 // Modèles du catalogue commun proposés à la saisie ; un modèle inconnu peut y être ajouté à l'enregistrement.
 const gearList = (kind, id) => `<datalist id="${id}">${D().catalog.filter((g) => g.kind === kind).map((g) => `<option value="${E(gearLabel(g))}">`).join('')}</datalist>`;
+// Nom du moulin saisi dans le formulaire de poste : celui de la machine quand le moulin y est intégré.
+const formGrinder = (F) => (F.grinder_builtin ? F.machine : F.grinder);
 function gearNote(F) {
-  const unknown = [['grinder', F.grinder], ['machine', F.machine]].filter(([k, v]) => String(v || '').trim() && !findGear(D().catalog, k, v));
-  if (!unknown.length) return F.grinder && findGear(D().catalog, 'grinder', F.grinder) ? `<span class="sm">${ic('check')} ${t('Moulin du catalogue commun : ses réglages pourront être comparés à ceux de la communauté.')}</span>` : '';
+  const unknown = [['grinder', formGrinder(F)], ['machine', F.machine]].filter(([k, v], i, all) => String(v || '').trim() && !findGear(D().catalog, k, v) && !(i === 1 && F.grinder_builtin && all[0][1] === v));
+  if (!unknown.length) return formGrinder(F) && findGear(D().catalog, 'grinder', formGrinder(F)) ? `<span class="sm">${ic('check')} ${t('Moulin du catalogue commun : ses réglages pourront être comparés à ceux de la communauté.')}</span>` : '';
   return `<label class="chk"><input type="checkbox" data-in="s.addcat" ${F.addcat !== false ? 'checked' : ''}> ${t('Ajouter {x} au catalogue commun', { x: unknown.map(([, v]) => `« ${E(String(v).trim())} »`).join(t(' et ')) })}</label>`;
 }
 function setupForm() {
@@ -884,7 +886,8 @@ function setupForm() {
   return `${topBack(t(F.id ? 'Poste café' : 'Nouveau poste'))}
 ${field(t('Nom du poste'), 's.name', F.name, { wide: true, ph: t('Cuisine') })}
 ${field(t('Machine'), 's.machine', F.machine, { wide: true, ph: 'Lelit Anna PL41EM', list: 'machines' })}${gearList('machine', 'machines')}
-${field(t('Moulin'), 's.grinder', F.grinder, { wide: true, ph: 'DF DF54', list: 'grinders' })}${gearList('grinder', 'grinders')}
+<label class="chk"><input type="checkbox" data-in="s.grinder_builtin" ${F.grinder_builtin ? 'checked' : ''}> ${t('Moulin intégré à la machine')}</label>
+${F.grinder_builtin ? `<span class="sm">${t('Le moulin de la machine se règle comme un moulin à part : indique ses crans et sa graduation ci-dessous.')}</span>` : `${field(t('Moulin'), 's.grinder', F.grinder, { wide: true, ph: 'DF DF54', list: 'grinders' })}${gearList('grinder', 'grinders')}`}
 ${gearNote(F)}
 <div class="chips"><button class="chip ${F.grind_stepless ? '' : 'on'}" data-act="stepless" data-v="">${t('À crans')}</button><button class="chip ${F.grind_stepless ? 'on' : ''}" data-act="stepless" data-v="1">${t('Sans cran (stepless)')}</button></div>
 ${F.grind_stepless ? `<span class="sm">${t('Réglage continu : précision au dixième.')}</span>` : field(t('Taille d’un cran'), 's.grind_step', F.grind_step, { wide: true, mode: 'decimal', ph: '0,5' })}
@@ -1723,9 +1726,10 @@ const ACT = {
           return null; // catalogue indisponible : le poste s'enregistre quand même
         }
       };
-      const grinder_id = await link('grinder', F.grinder, { stepless: !!F.grind_stepless, grind_step: F.grind_stepless ? null : step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up });
+      if (F.grinder_builtin && !String(F.machine || '').trim()) throw new Error(t('Indique la machine : son moulin intégré porte son nom.'));
+      const grinder_id = await link('grinder', formGrinder(F), { stepless: !!F.grind_stepless, grind_step: F.grind_stepless ? null : step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up });
       const machine_id = await link('machine', F.machine, {});
-      const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), grinder_id, machine_id, name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(F.grinder || '').trim(), basket: String(F.basket || '').trim(), water: String(F.water || '').trim(), scale: String(F.scale || '').trim(), refractometer: !!F.refractometer, grind_stepless: !!F.grind_stepless, grind_step: step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
+      const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), grinder_id, machine_id, name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(formGrinder(F) || '').trim(), grinder_builtin: !!F.grinder_builtin, basket: String(F.basket || '').trim(), water: String(F.water || '').trim(), scale: String(F.scale || '').trim(), refractometer: !!F.refractometer, grind_stepless: !!F.grind_stepless, grind_step: step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
       if (!F.id && !find('setups', D().profile.current_setup_id)) await data.setProfile({ current_setup_id: saved.id });
       back();
       flash(t('Poste enregistré'));
@@ -1993,9 +1997,9 @@ async function onChange(el) {
   }
   onInput(el);
   // Moulin choisi dans le catalogue : ses caractéristiques connues remplissent la graduation laissée vide.
-  if (k === 's.grinder' || k === 's.machine') {
+  if (k === 's.grinder' || k === 's.machine' || k === 's.grinder_builtin') {
     const F = U.form;
-    const g = k === 's.grinder' && findGear(D().catalog, 'grinder', el.value);
+    const g = (k === 's.grinder' || (F.grinder_builtin && k !== 's.grinder')) && findGear(D().catalog, 'grinder', formGrinder(F));
     if (g) {
       if (g.stepless !== null && g.stepless !== undefined) F.grind_stepless = g.stepless;
       if (!g.stepless && g.grind_step) F.grind_step = fr(Number(g.grind_step), 2);

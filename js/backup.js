@@ -6,7 +6,7 @@ import { norm } from './model.js';
 const uuid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => ((Math.random() * 16) | (c === 'x' ? 0 : 8)).toString(16)));
 const pick = (row, keys) => Object.fromEntries(keys.filter((k) => row[k] !== undefined).map((k) => [k, row[k]]));
 
-const SETUP = ['name', 'machine', 'grinder', 'grind_step', 'grind_stepless', 'grind_min', 'grind_max', 'coarser_up', 'methods', 'basket', 'water', 'scale', 'refractometer'];
+const SETUP = ['name', 'machine', 'grinder', 'grind_step', 'grind_stepless', 'grind_min', 'grind_max', 'coarser_up', 'grinder_builtin', 'methods', 'basket', 'water', 'scale', 'refractometer'];
 const COFFEE = ['name', 'country', 'region', 'process', 'altitude', 'sca', 'variety', 'roast', 'species', 'profile', 'notes', 'decaf', 'status', 'roast_date', 'bag_weight', 'stock_g', 'stock_at', 'producer', 'lot', 'harvest', 'price', 'blend'];
 const RECIPE = ['method_id', 'variant', 'status', 'params', 'target_lo', 'target_hi', 'notes'];
 const BREW = ['method_id', 'params', 'taste', 'notes', 'brewed_at', 'rating', 'flavors'];

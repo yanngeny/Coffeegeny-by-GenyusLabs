@@ -394,6 +394,31 @@ await scenario(
   { native: false, init: `localStorage.setItem('coffeegeny.web.install', JSON.stringify({ never: true }));` },
 );
 
+await scenario('poste avec moulin intégré à la machine', async (p) => {
+  await p.click('[data-act="go"][data-v="settings"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="newsetup"]');
+  await p.clock.runFor(300);
+  await p.fill('[data-in="s.name"]', 'Bureau');
+  await p.fill('[data-in="s.machine"]', 'Sage Barista Express');
+  await p.locator('[data-in="s.machine"]').blur();
+  await p.clock.runFor(200);
+  check((await p.locator('[data-in="s.grinder"]').count()) === 1, 'champ Moulin présent avant de cocher');
+  await p.check('[data-in="s.grinder_builtin"]');
+  await p.clock.runFor(300);
+  check((await p.locator('[data-in="s.grinder"]').count()) === 0, 'champ Moulin masqué une fois la case cochée');
+  await p.fill('[data-in="s.grind_min"]', '1');
+  await p.fill('[data-in="s.grind_max"]', '16');
+  await p.locator('[data-in="s.grind_max"]').blur();
+  await p.click('[data-act="savesetup"]');
+  await p.clock.runFor(800);
+  const s = await db(p, () => window.__DB.setups.find((x) => x.name === 'Bureau'));
+  check(s && s.grinder === 'Sage Barista Express' && s.grinder_builtin === true && s.grinder_id, `poste enregistré : ${JSON.stringify(s)}`);
+  const g = await db(p, (id) => window.__DB.catalog_gear.find((x) => x.id === id), s.grinder_id);
+  check(g?.kind === 'grinder', `moulin relié au catalogue sous le nom de la machine : ${JSON.stringify(g)}`);
+  check(/Sage Barista Express \(moulin intégré\)/.test(await text(p, 'main')), 'liste des postes : moulin intégré');
+});
+
 await scenario(
   'anglais',
   async (p) => {

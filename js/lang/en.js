@@ -787,4 +787,8 @@ export default {
   "Quelle photo ?": "Which photo?",
   "Prendre une photo": "Take a photo",
   "Choisir dans la photothèque": "Choose from the photo library",
+  "Moulin intégré à la machine": "Grinder built into the machine",
+  "Le moulin de la machine se règle comme un moulin à part : indique ses crans et sa graduation ci-dessous.": "The machine's grinder is set like a separate one: enter its steps and range below.",
+  "Indique la machine : son moulin intégré porte son nom.": "Enter the machine: its built-in grinder takes its name.",
+  "moulin intégré": "built-in grinder",
 };
