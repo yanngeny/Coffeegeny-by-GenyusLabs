@@ -38,3 +38,7 @@ Secrets GitHub pour un APK signé : `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY
 - Partie communautaire : catalogue de machines et de moulins, réglages recommandés à partir de ceux des personnes qui ont le même équipement.
 - Stock : date de torréfaction, paquet bientôt fini.
 - Photo de l'étiquette d'un paquet, photo de l'écran de la balance.
+
+## Droits
+
+© 2026 Yann GENY — tous droits réservés. Le code est publié pour consultation : aucune réutilisation, modification ou redistribution sans autorisation écrite.
