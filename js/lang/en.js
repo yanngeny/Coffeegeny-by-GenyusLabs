@@ -530,4 +530,18 @@ export default {
   carnet: 'journal',
   tasses: 'cups',
   '… et {n} autres tasses (export CSV pour tout voir)': '… and {n} more cups (CSV export to see them all)',
+  // hors ligne
+  'Hors ligne': 'Offline',
+  '{n} modification en attente': '{n} change waiting',
+  '{n} modifications en attente': '{n} changes waiting',
+  'tout est enregistré sur le téléphone': 'everything is saved on the phone',
+  'Envoi de {n} modification…': 'Sending {n} change…',
+  'Envoi de {n} modifications…': 'Sending {n} changes…',
+  'Une modification n’a pas encore été envoyée : elle sera perdue. Se déconnecter quand même ?': 'One change has not been sent yet: it will be lost. Sign out anyway?',
+  '{n} modifications n’ont pas encore été envoyées : elles seront perdues. Se déconnecter quand même ?': '{n} changes have not been sent yet: they will be lost. Sign out anyway?',
+  'Une modification a été refusée par la base et n’a pas été gardée.': 'One change was refused by the database and was not kept.',
+  '{n} modifications ont été refusées par la base et n’ont pas été gardées.': '{n} changes were refused by the database and were not kept.',
+  '{n} modification envoyée': '{n} change sent',
+  '{n} modifications envoyées': '{n} changes sent',
+  'Hors ligne : tes modifications partiront au retour du réseau': 'Offline: your changes will be sent when you are back online',
 };

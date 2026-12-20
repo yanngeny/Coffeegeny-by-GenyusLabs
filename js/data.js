@@ -24,6 +24,7 @@ function saveCache() {
   }
 }
 export function loadCache(user) {
+  loadOutbox(user.id);
   try {
     const c = JSON.parse(localStorage.getItem(cacheKey(user.id)));
     if (c?.profile) {
@@ -40,11 +41,116 @@ export function loadCache(user) {
 export function clear() {
   D = empty();
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith('coffeegeny.cache.')) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (k.startsWith('coffeegeny.cache.') || k.startsWith('coffeegeny.outbox.')) localStorage.removeItem(k);
+    OUT = [];
   } catch {
     /* ignore */
   }
   emit();
+}
+
+/* ---------- hors ligne : file d'attente des modifications ----------
+ * Sans réseau, une modification s'applique tout de suite sur le téléphone et rejoint une file gardée sur le
+ * téléphone ; la file part dans l'ordre dès que le réseau revient. Tant qu'elle n'est pas vide, les nouvelles
+ * modifications la rejoignent aussi, pour que l'ordre soit respecté. Les nouvelles lignes reçoivent leur
+ * identifiant sur le téléphone : une tasse peut ainsi pointer vers une recette créée hors ligne.
+ */
+const outKey = (uid) => `coffeegeny.outbox.v1.${uid}`;
+let OUT = [];
+let lastDropped = 0;
+const saveOutbox = () => {
+  try {
+    if (D.user) localStorage.setItem(outKey(D.user.id), JSON.stringify(OUT));
+  } catch {
+    /* quota : sans gravité */
+  }
+};
+function loadOutbox(uid) {
+  try {
+    OUT = JSON.parse(localStorage.getItem(outKey(uid))) || [];
+  } catch {
+    OUT = [];
+  }
+}
+export const pending = () => OUT.length;
+export const takeDropped = () => {
+  const n = lastDropped;
+  lastDropped = 0;
+  return n;
+};
+// Erreur de réseau (et non refus de la base) : la modification attendra.
+export const isNetErr = (e) => (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|network|load failed|fetch ?error|timed? ?out|abort/i.test(String(e?.message || e || ''));
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => ((Math.random() * 16) | (c === 'x' ? 0 : 8)).toString(16)));
+class NetError extends Error {}
+// Appel à la base : renvoie data, lève NetError si le réseau manque, Error (message traduit) si la base refuse.
+async function call(fn) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new NetError('offline');
+  let r;
+  try {
+    r = await fn();
+  } catch (e) {
+    if (isNetErr(e)) throw new NetError(String(e?.message || e));
+    throw e;
+  }
+  if (r.error) {
+    if (isNetErr(r.error)) throw new NetError(r.error.message);
+    const err = new Error(frError(r.error));
+    err.code = r.error.code;
+    throw err;
+  }
+  return r.data;
+}
+// Reporte une opération de la file sur les données locales (après un rechargement depuis la base).
+function applyLocal(op) {
+  if (op.op === 'insert') put(op.coll, op.local);
+  else if (op.op === 'update') {
+    const cur = D[op.coll].find((r) => r.id === op.id);
+    if (cur) put(op.coll, { ...cur, ...op.payload });
+  } else if (op.op === 'delete') dropLocal(op.coll, op.id);
+  else if (op.op === 'profile') D.profile = { ...D.profile, ...op.payload };
+}
+function enqueue(op) {
+  OUT.push(op);
+  saveOutbox();
+  applyLocal(op);
+  saveCache();
+  emit();
+}
+async function send(op) {
+  if (op.op === 'insert') {
+    try {
+      await call(() => sb.from(op.coll).insert(op.payload));
+    } catch (e) {
+      if (e.code !== '23505') throw e; // déjà envoyée (réponse perdue la première fois) : rien à refaire
+    }
+  } else if (op.op === 'update') await call(() => sb.from(op.coll).update(op.payload).eq('id', op.id));
+  else if (op.op === 'delete') await call(() => sb.from(op.coll).delete().eq('id', op.id));
+  else if (op.op === 'profile') await call(() => sb.from('profiles').update(op.payload).eq('id', D.user.id));
+}
+// Envoie la file dans l'ordre. S'arrête au premier souci de réseau ; une modification refusée par la base
+// (droits, données) est abandonnée et comptée. Renvoie { sent, dropped, left }.
+let flushing = null;
+export function flush() {
+  if (flushing) return flushing;
+  flushing = (async () => {
+    let sent = 0;
+    let dropped = 0;
+    while (OUT.length) {
+      try {
+        await send(OUT[0]);
+        sent++;
+      } catch (e) {
+        if (e instanceof NetError) break;
+        dropped++;
+      }
+      OUT.shift();
+      saveOutbox();
+    }
+    lastDropped += dropped;
+    if (sent || dropped) emit();
+    return { sent, dropped, left: OUT.length };
+  })().finally(() => (flushing = null));
+  return flushing;
 }
 
 const ok = ({ data, error }) => {
@@ -54,7 +160,10 @@ const ok = ({ data, error }) => {
 
 // Recharge tout le foyer (quelques centaines de lignes au plus : une requête par table).
 export async function refresh(user = D.user) {
+  if (D.user?.id !== user.id) loadOutbox(user.id);
   D.user = user;
+  // Ce qui attend part d'abord : le rechargement montrera ainsi l'état à jour.
+  if (OUT.length) await flush();
   let profile = ok(await sb.from('profiles').select('*').eq('id', user.id).maybeSingle());
   if (!profile) profile = ok(await sb.from('profiles').insert({ id: user.id, display_name: user.user_metadata?.display_name || user.user_metadata?.given_name || '' }).select().single());
   // Profil sans foyer mais membre d'un foyer (ex. foyer rejoint depuis un autre téléphone) : on le rattache.
@@ -85,6 +194,8 @@ export async function refresh(user = D.user) {
     sb.from('catalog_gear').select('*').order('brand').limit(3000).then((r) => (r.error ? [] : r.data)),
   ]);
   Object.assign(D, { household, people, setups, roasters, coffees, recipes, brews, custom_methods: customMethods, catalog });
+  // Ce qui n'a pas encore pu partir reste visible.
+  for (const op of OUT) applyLocal(op);
   saveCache();
   emit();
   return D;
@@ -104,35 +215,103 @@ function put(coll, row) {
   else list.push(row);
 }
 
+// Valeurs que la base mettrait d'elle-même, pour afficher tout de suite une ligne créée hors ligne.
+function localDefaults(coll) {
+  const now = new Date().toISOString();
+  const me = D.user?.id;
+  const base = { created_at: now, updated_at: now, created_by: me };
+  if (coll === 'brews') return { user_id: me, params: {}, taste: {}, notes: '' };
+  if (coll === 'coffees') return { ...base, status: 'active' };
+  if (coll === 'recipes') return { ...base, status: 'test', params: {}, notes: '' };
+  return base;
+}
+
 export async function save(coll, row) {
   if (!COLLS.includes(coll)) throw new Error('Table inconnue : ' + coll);
   const { id, ...fields } = row;
-  const out = id
-    ? ok(await sb.from(coll).update(fields).eq('id', id).select().single())
-    : ok(await sb.from(coll).insert({ ...fields, household_id: hid() }).select().single());
-  put(coll, out);
-  saveCache();
-  emit();
-  return out;
+  if (!id) {
+    // Nouvelle ligne : identifiant choisi ici ; une tasse garde l'heure où elle a été faite, même envoyée plus tard.
+    const payload = { ...fields, id: uuid(), household_id: hid(), ...(coll === 'brews' && !fields.brewed_at ? { brewed_at: new Date().toISOString() } : {}) };
+    const local = { ...localDefaults(coll), ...payload };
+    if (!OUT.length) {
+      try {
+        const out = await call(() => sb.from(coll).insert(payload).select().single());
+        put(coll, out);
+        saveCache();
+        emit();
+        return out;
+      } catch (e) {
+        if (!(e instanceof NetError)) throw e;
+      }
+    }
+    enqueue({ op: 'insert', coll, id: payload.id, payload, local });
+    return local;
+  }
+  if (!OUT.length) {
+    try {
+      const out = await call(() => sb.from(coll).update(fields).eq('id', id).select().single());
+      put(coll, out);
+      saveCache();
+      emit();
+      return out;
+    } catch (e) {
+      if (!(e instanceof NetError)) throw e;
+    }
+  }
+  enqueue({ op: 'update', coll, id, payload: { ...fields, ...(coll === 'brews' ? {} : { updated_at: new Date().toISOString() }) } });
+  return D[coll].find((r) => r.id === id);
 }
 
-export async function remove(coll, id) {
-  const gone = ok(await sb.from(coll).delete().eq('id', id).select('id'));
-  // Les règles de la base filtrent sans erreur : aucune ligne supprimée = pas le droit.
-  if (!gone?.length) throw new Error(t('Seul le propriétaire du foyer ou la personne qui l’a ajouté peut le supprimer.'));
+// Retire une ligne des données locales, avec les suppressions en cascade que fait la base.
+function dropLocal(coll, id) {
   D[coll] = D[coll].filter((r) => r.id !== id);
-  // Suppressions en cascade côté base : on les reflète localement.
   if (coll === 'coffees') {
     D.recipes = D.recipes.filter((r) => r.coffee_id !== id);
     D.brews = D.brews.filter((b) => b.coffee_id !== id);
   }
   if (coll === 'setups') D.recipes = D.recipes.filter((r) => r.setup_id !== id);
-  saveCache();
-  emit();
+}
+
+export async function remove(coll, id) {
+  if (!OUT.length) {
+    try {
+      const gone = await call(() => sb.from(coll).delete().eq('id', id).select('id'));
+      // Les règles de la base filtrent sans erreur : aucune ligne supprimée = pas le droit.
+      if (!gone?.length) throw new Error(t('Seul le propriétaire du foyer ou la personne qui l’a ajouté peut le supprimer.'));
+      dropLocal(coll, id);
+      saveCache();
+      emit();
+      return;
+    } catch (e) {
+      if (!(e instanceof NetError)) throw e;
+    }
+  }
+  // Une ligne créée hors ligne et jamais envoyée : on la retire simplement de la file.
+  const i = OUT.findIndex((op) => op.op === 'insert' && op.id === id);
+  if (i >= 0) {
+    OUT = OUT.filter((op) => op.id !== id);
+    saveOutbox();
+    dropLocal(coll, id);
+    saveCache();
+    emit();
+    return;
+  }
+  enqueue({ op: 'delete', coll, id });
 }
 
 export async function setProfile(patch) {
-  D.profile = ok(await sb.from('profiles').update(patch).eq('id', D.user.id).select().single());
+  const later = () => {
+    if ('display_name' in patch) D.people = D.people.map((p) => (p.user_id === D.user.id ? { ...p, display_name: patch.display_name } : p));
+    enqueue({ op: 'profile', payload: patch });
+    return D.profile;
+  };
+  if (OUT.length) return later();
+  try {
+    D.profile = await call(() => sb.from('profiles').update(patch).eq('id', D.user.id).select().single());
+  } catch (e) {
+    if (!(e instanceof NetError)) throw e;
+    return later();
+  }
   // Le prénom apparaît aussi dans la liste des membres du foyer (et sur les tasses) : on la met à jour.
   if ('display_name' in patch) D.people = D.people.map((p) => (p.user_id === D.user.id ? { ...p, display_name: D.profile.display_name } : p));
   saveCache();

@@ -189,7 +189,17 @@ const home = () => {
 };
 
 /* ---------- petits composants ---------- */
-const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>`;
+// Bandeau « hors ligne » : rien ne se perd, les modifications partiront au retour du réseau.
+function offlineBar() {
+  const n = data.pending();
+  const off = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (!off && !n) return '';
+  const what = n ? tn(n, '{n} modification en attente', '{n} modifications en attente') : t('tout est enregistré sur le téléphone');
+  return off
+    ? `<div class="offbar" role="status">${ic('cloud')}<span><b>${t('Hors ligne')}</b> · ${what}</span></div>`
+    : `<button class="offbar sync" data-act="syncnow" role="status">${ic('cloud')}<span>${tn(n, 'Envoi de {n} modification…', 'Envoi de {n} modifications…')}</span></button>`;
+}
+const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>${['history', 'settings'].includes(U.screen) ? offlineBar() : ''}`;
 const field = (label, key, val, opts = {}) =>
   `<label class="fld${opts.wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}"><span>${E(label)}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
 const pill = (status) => `<span class="pill ${status}">${STATUS[status] ? t(STATUS[status]) : ''}</span>`;
@@ -234,7 +244,7 @@ function householdScreen() {
 function matin() {
   const d = D();
   const setup = currentSetup();
-  const head = `<div class="top"><button class="ib" data-act="go" data-v="history" aria-label="${t('Historique')}">${ic('list')}</button><span class="sm ctr">${E([setup?.name, myName()].filter(Boolean).join(' · '))}</span><button class="ib" data-act="go" data-v="settings" aria-label="${t('Réglages')}">${ic('settings')}</button></div>`;
+  const head = `<div class="top"><button class="ib" data-act="go" data-v="history" aria-label="${t('Historique')}">${ic('list')}</button><span class="sm ctr">${E([setup?.name, myName()].filter(Boolean).join(' · '))}</span><button class="ib" data-act="go" data-v="settings" aria-label="${t('Réglages')}">${ic('settings')}</button></div>${offlineBar()}`;
   if (!setup) {
     return `${head}<div class="empty-wrap"><div class="card empty"><b>${t('Décris ton coin café')}</b><span class="sm">${t('Machine, moulin et méthodes : c’est ce qui permet de proposer les bons réglages.')}</span><button class="btn" data-act="newsetup">${ic('plus')}${t('Créer mon poste')}</button></div></div>`;
   }
@@ -793,6 +803,7 @@ const ACT = {
   back: () => back(),
   go: (v) => go(v),
   sheet: (v) => (U.sheet = v),
+  syncnow: () => syncNow(),
   closesheet: () => ((U.sheet = ''), (U.cq = '')),
   more: () => (U.more = true),
 
@@ -828,7 +839,8 @@ const ACT = {
       await enter();
     }),
   signout: async () => {
-    if (!window.confirm(t('Se déconnecter ?'))) return;
+    const n = data.pending();
+    if (!window.confirm(n ? tn(n, 'Une modification n’a pas encore été envoyée : elle sera perdue. Se déconnecter quand même ?', '{n} modifications n’ont pas encore été envoyées : elles seront perdues. Se déconnecter quand même ?') : t('Se déconnecter ?'))) return;
     await supa.signOut();
   },
   mkhouse: () => busy(async () => (await data.createHousehold(U.hh.name), home())),
@@ -1387,11 +1399,13 @@ async function enter(session) {
     U.screen = 'loading';
     render();
   }
+  const waiting = data.pending();
   try {
     await data.refresh(user);
     syncLang();
+    if (waiting) reportSync(waiting);
   } catch (e) {
-    if (D().profile?.household_id) flash(t('Hors ligne : données du dernier chargement'));
+    if (D().profile?.household_id) flash(t(data.pending() ? 'Hors ligne : tes modifications partiront au retour du réseau' : 'Hors ligne : données du dernier chargement'));
     else {
       U.screen = 'auth';
       U.auth.info = e.message;
@@ -1429,7 +1443,26 @@ async function autoUpdateCheck() {
 
 export function refresh() {
   autoUpdateCheck();
-  if (D().user && !['chrono', 'result'].includes(U.screen)) data.refresh().catch(() => {});
+  if (D().user && !['chrono', 'result'].includes(U.screen)) data.refresh().then(reportSync, () => render());
+}
+// Retour du réseau : on envoie ce qui attend, puis on recharge (un autre membre a pu écrire entre-temps).
+async function syncNow() {
+  render();
+  if (!D().user) return;
+  const before = data.pending();
+  try {
+    await data.refresh();
+  } catch {
+    /* toujours hors ligne */
+  }
+  reportSync(before);
+}
+function reportSync(before = 0) {
+  const dropped = data.takeDropped();
+  const left = data.pending();
+  if (dropped) flash(tn(dropped, 'Une modification a été refusée par la base et n’a pas été gardée.', '{n} modifications ont été refusées par la base et n’ont pas été gardées.'));
+  else if (typeof before === 'number' && before > left) flash(tn(before - left, '{n} modification envoyée', '{n} modifications envoyées'));
+  render();
 }
 
 export function init(el) {
@@ -1460,6 +1493,13 @@ export function init(el) {
     if (!['chrono', 'result', 'coffee', 'recipe', 'setup', 'auth'].includes(U.screen)) render();
   });
   listenWidgetLaunch(widgetLaunch);
+  // Le réseau annoncé n'est pas toujours prêt à la seconde : on attend un peu, et on réessaie tant que des
+  // modifications attendent.
+  window.addEventListener('online', () => setTimeout(syncNow, 1500));
+  setInterval(() => {
+    if (data.pending() && navigator.onLine !== false && !['chrono', 'result'].includes(U.screen)) syncNow();
+  }, 30000);
+  window.addEventListener('offline', () => render());
   supa.listenDeepLinks((msg) => {
     U.auth.info = msg;
     render();
