@@ -29,6 +29,15 @@ export async function checkUpdate() {
     newer: isNewer(version, VERSION),
     version,
     url: apk?.browser_download_url || j.html_url || `https://github.com/${REPO}/releases`,
-    notes: String(j.body || '').slice(0, 600),
+    notes: String(j.body || '').slice(0, 1200),
   };
+}
+
+// Nouveautés lisibles : les lignes « - … » du texte de la release, sinon son premier paragraphe.
+export function releaseNotes(body) {
+  const lines = String(body || '').split(/\r?\n/).map((l) => l.trim());
+  const items = lines.filter((l) => /^[-*•]\s+/.test(l)).map((l) => l.replace(/^[-*•]\s+/, '').replace(/\*\*/g, '')).filter((l) => !/^https?:/.test(l));
+  if (items.length) return items.slice(0, 6);
+  const first = lines.find((l) => l && !/^#|^\*\*full changelog|^https?:/i.test(l));
+  return first ? [first.replace(/^Coffeegeny [\d.]+ : /, '')] : [];
 }

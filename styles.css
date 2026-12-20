@@ -194,3 +194,6 @@ label.chk.left input{margin-top:2px;flex:none}
 .card.step.scanned{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok);background:var(--ok-soft)}
 .tiles.t3 .step:not(:first-child) .stepr b{font-size:23px}
 .tiles.t3 .step:not(:first-child) .sb{width:42px;height:42px}
+.upd-head{display:flex;gap:14px;align-items:center}
+.upd-head svg{border-radius:12px;flex:none}
+.upd-notes{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.4}

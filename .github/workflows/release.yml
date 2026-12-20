@@ -77,9 +77,14 @@ jobs:
           name: Coffeegeny-apk
           path: dist/*.apk
 
+      # Les nouveautés affichées dans l'appli : le message du commit de la version (titre + liste « - … »).
+      - name: Notes de version
+        if: github.ref_type == 'tag'
+        run: git log -1 --format=%B "${GITHUB_REF_NAME}" > dist/NOTES.md && cat dist/NOTES.md
+
       - name: Publier la release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.apk
-          generate_release_notes: true
+          body_path: dist/NOTES.md

@@ -7,7 +7,7 @@ import {
   headline, summary, targetOf, nextAdvice, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
 } from './model.js';
 import { ic, logo, methodTag } from './icons.js';
-import { checkUpdate } from './update.js';
+import { checkUpdate, releaseNotes } from './update.js';
 import * as ocr from './ocr.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
 import { parseScale, MEASURE_MODES } from './scale.js';
@@ -223,6 +223,15 @@ function measureSheet() {
 <div class="sheet-list">${modes
     .map(([k, m]) => `<button class="crow ${k === cur ? 'on' : ''}" data-act="setmode" data-v="${k}"><span class="grow2"><b>${E(m.label)}</b><span class="sm">${E(m.hint)}</span></span>${k === cur ? ic('check') : ''}</button>`)
     .join('')}</div></div>`;
+}
+function updateSheet() {
+  const u = U.upd;
+  const notes = releaseNotes(u.notes);
+  return `<div class="scrim" data-act="laterupd"></div><div class="sheet" role="dialog" aria-label="Nouvelle version disponible"><span class="grab"></span>
+<div class="upd-head">${logo(44)}<div><h2>Nouvelle version ${E(u.version)}</h2><span class="sm">Tu as la version ${E(VERSION)}</span></div></div>
+${notes.length ? `<ul class="upd-notes">${notes.map((n) => `<li>${E(n)}</li>`).join('')}</ul>` : ''}
+<button class="btn big" data-act="getupd">${ic('download')}Télécharger la mise à jour</button>
+<button class="lnk" data-act="laterupd">Plus tard</button></div>`;
 }
 function dayWord(iso) {
   const t = new Date(iso);
@@ -466,6 +475,11 @@ ${PRIVACY.map(([t, body]) => `<section class="priv"><h2>${E(t)}</h2><p>${E(body)
 
 /* ---------- rendu ---------- */
 function render() {
+  // Popup de nouvelle version : jamais pendant une tasse, un formulaire ou un autre panneau.
+  if (U.updPending && ['matin', 'history', 'settings'].includes(U.screen) && !U.sheet) {
+    U.updPending = false;
+    U.sheet = 'update';
+  }
   const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">Chargement…</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy };
   let html;
   try {
@@ -476,7 +490,7 @@ function render() {
     html = matin();
   }
   const keep = root.querySelector('.screen')?.dataset.s === U.screen ? root.querySelector('.screen').scrollTop : 0;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'update' ? updateSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
 }
@@ -900,7 +914,19 @@ const ACT = {
       U.upd = { state: 'error', msg: e?.message || 'Erreur' };
     }
   },
-  getupd: () => supa.openUrl(U.upd.url),
+  getupd: () => {
+    U.sheet = '';
+    return supa.openUrl(U.upd.url);
+  },
+  // « Plus tard » : on ne reparle de cette version qu'au bout de 3 jours.
+  laterupd: () => {
+    U.sheet = '';
+    try {
+      localStorage.setItem('coffeegeny.upd.later', JSON.stringify({ version: U.upd?.version, until: Date.now() + 3 * 86400000 }));
+    } catch {
+      /* ignore */
+    }
+  },
 };
 
 /* ---------- saisie ---------- */
@@ -966,8 +992,34 @@ async function enter(session) {
   if (!D().profile?.household_id) U.screen = 'household';
   else if (['loading', 'auth', 'household'].includes(U.screen)) U.screen = 'matin';
   render();
+  autoUpdateCheck();
 }
+// À l'ouverture et au retour dans l'appli (au plus toutes les 6 h) : nouvelle version publiée ?
+let lastUpdCheck = 0;
+async function autoUpdateCheck() {
+  if (!supa.isNative() && !window.__forceUpdateCheck) return; // l'APK seulement
+  if (Date.now() - lastUpdCheck < 6 * 3600000) return;
+  lastUpdCheck = Date.now();
+  try {
+    const u = await checkUpdate();
+    if (!u.newer) return;
+    let later = null;
+    try {
+      later = JSON.parse(localStorage.getItem('coffeegeny.upd.later'));
+    } catch {
+      /* ignore */
+    }
+    if (later && later.version === u.version && later.until > Date.now()) return;
+    U.upd = { state: 'done', ...u };
+    U.updPending = true; // affiché dès qu'on est sur un écran calme (voir render)
+    render();
+  } catch {
+    /* hors ligne : on réessaiera plus tard */
+  }
+}
+
 export function refresh() {
+  autoUpdateCheck();
   if (D().user && !['chrono', 'result'].includes(U.screen)) data.refresh().catch(() => {});
 }
 

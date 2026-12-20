@@ -7,7 +7,7 @@ import {
   num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, nextAdvice, startingPoint,
   similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE,
 } from '../js/model.js';
-import { isNewer } from '../js/update.js';
+import { isNewer, releaseNotes } from '../js/update.js';
 import { parseLabel } from '../js/label.js';
 import { parseScale } from '../js/scale.js';
 
@@ -204,6 +204,12 @@ t('balance : chiffres à segments mal lus et virgule perdue', () => {
   assert.deepEqual(parseScale('3B.O g\n0:2B', E), { time: 28, weight: 38 });
   assert.deepEqual(parseScale('28.3\n36.1', E), { weight: 36.1, time: 28 });
   assert.deepEqual(parseScale('TARE\nMODE', E), {});
+});
+
+t('notes de version lisibles', () => {
+  assert.deepEqual(releaseNotes("Coffeegeny 2.3.0 : choix de la mesure\n\n- Trois façons de mesurer\n- Photo de la balance\n"), ['Trois façons de mesurer', 'Photo de la balance']);
+  assert.deepEqual(releaseNotes('Coffeegeny 2.2.1 : adresse de contact'), ['adresse de contact']);
+  assert.deepEqual(releaseNotes('**Full Changelog**: https://github.com/x/y/compare/a...b'), []);
 });
 
 t('isNewer (mises à jour)', () => {
