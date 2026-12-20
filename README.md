@@ -8,6 +8,7 @@ Tes réglages de café, toutes méthodes confondues (espresso, piston, pour-over
 - **Chrono plein écran** avec la plage de temps cible.
 - **C'était comment ?** : temps et poids pré-remplis (+ / −), mouture du jour, cinq curseurs facultatifs (acidité, amertume, corps, douceur, astringence ; un curseur non touché n'est pas noté).
 - **Conseil pour demain** : d'après la dégustation puis le temps, et le sens de ton moulin (« Amer : ouvre à 18,5 »). Un geste pour le retenir ou valider la recette.
+- **Photo de l'étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes). Lecture sur le téléphone, hors ligne ; la photo est effacée aussitôt lue.
 - **Comptes** : e-mail + mot de passe, ou Google.
 - **Foyer partagé** : postes, cafés et recettes communs, tasses signées ; on rejoint un foyer avec son code d'invitation.
 
@@ -37,7 +38,7 @@ Secrets GitHub pour un APK signé : `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY
 
 - Partie communautaire : catalogue de machines et de moulins, réglages recommandés à partir de ceux des personnes qui ont le même équipement.
 - Stock : date de torréfaction, paquet bientôt fini.
-- Photo de l'étiquette d'un paquet, photo de l'écran de la balance.
+- Photo de l'écran de la balance.
 
 ## Droits
 

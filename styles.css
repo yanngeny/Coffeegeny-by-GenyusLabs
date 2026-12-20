@@ -167,6 +167,11 @@ label.chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44p
 .pill{display:inline-block;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:650}
 .pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.tune,.pill.test{background:var(--warn-soft);color:var(--warn)}
 .note{background:var(--brand-soft);border-radius:12px;padding:10px 12px;font-size:14px;text-align:left}
+.note.ok{background:var(--ok-soft);color:var(--ok);display:flex;gap:8px;align-items:flex-start;font-weight:550}
+.note.ok .ic{width:18px;height:18px;margin-top:1px}
+.fld.scanned{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok);background:var(--ok-soft)}
+label.chk.scanned{color:var(--ok);font-weight:650}
+.btn.scan .ic{width:22px;height:22px}
 
 /* connexion */
 .auth{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:12px 0}

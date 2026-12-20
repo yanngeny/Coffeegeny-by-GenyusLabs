@@ -1,9 +1,21 @@
-// À lancer APRÈS `npx cap add android` : lien de retour de connexion (Google, e-mail), liens https et icône.
+// À lancer APRÈS `npx cap add android` : lecture d'étiquette (ML Kit), lien de retour de connexion
+// (Google, e-mail), liens https et icône.
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, cpSync } from 'node:fs';
 
 const pkgDir = 'android/app/src/main/java/com/genyuslabs/coffeegeny';
 mkdirSync(pkgDir, { recursive: true });
-copyFileSync('native/android/MainActivity.java', `${pkgDir}/MainActivity.java`);
+for (const f of ['MainActivity.java', 'CoffeegenyOcrPlugin.java']) copyFileSync(`native/android/${f}`, `${pkgDir}/${f}`);
+
+// Lecture de texte sur le téléphone (modèle embarqué, hors ligne).
+const gradlePath = 'android/app/build.gradle';
+let gradle = readFileSync(gradlePath, 'utf8');
+if (!gradle.includes('com.google.mlkit:text-recognition')) {
+  gradle = gradle.replace("implementation project(':capacitor-android')", "implementation project(':capacitor-android')\n    implementation 'com.google.mlkit:text-recognition:16.0.1'");
+  if (!gradle.includes('com.google.mlkit:text-recognition')) throw new Error('build.gradle : dépendance ML Kit non ajoutée');
+  writeFileSync(gradlePath, gradle);
+}
+// L'appareil photo écrit dans le cache privé via le FileProvider du modèle Capacitor : on vérifie qu'il est là.
+if (!readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8').includes('androidx.core.content.FileProvider')) throw new Error('FileProvider absent du manifeste');
 
 const manifestPath = 'android/app/src/main/AndroidManifest.xml';
 let xml = readFileSync(manifestPath, 'utf8');
@@ -35,4 +47,4 @@ if (!xml.includes('<queries>')) {
 writeFileSync(manifestPath, xml);
 
 cpSync('native/android/res', 'android/app/src/main/res', { recursive: true });
-console.log('Lien de connexion, liens https et icône installés');
+console.log('Lecture d’étiquette, lien de connexion, liens https et icône installés');

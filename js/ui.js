@@ -8,6 +8,8 @@ import {
 } from './model.js';
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
+import * as ocr from './ocr.js';
+import { parseLabel, LABEL_KEYS } from './label.js';
 import { VERSION } from './version.js';
 
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,7 +119,7 @@ const home = () => {
 /* ---------- petits composants ---------- */
 const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="Retour">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>`;
 const field = (label, key, val, opts = {}) =>
-  `<label class="fld${opts.wide ? ' wide' : ''}"><span>${E(label)}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
+  `<label class="fld${opts.wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}"><span>${E(label)}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
 const pill = (status) => `<span class="pill ${status}">${STATUS[status] || ''}</span>`;
 const stepper = (label, key, value, unit) =>
   `<div class="card step"><span class="lbl">${E(label)}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="Moins">−</button><b>${E(value)}</b><button class="sb" data-act="step" data-v="${key}:1" aria-label="Plus">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
@@ -298,7 +300,7 @@ function coffeesSheet() {
 <div class="sheet-list">${activeCoffees()
     .map((c) => `<button class="crow ${c.id === cur?.id ? 'on' : ''}" data-act="pickcoffee" data-v="${c.id}"><span class="grow2"><b>${E(c.name)}</b><span class="sm">${E(find('roasters', c.roaster_id)?.name || '')}</span></span>${c.id === cur?.id ? ic('check') : ''}</button>`)
     .join('')}</div>
-<button class="crow dash" data-act="newcoffee">${ic('plus')}Nouveau paquet</button>
+${ocr.available() ? `<button class="crow dash" data-act="scanphoto">${ic('camera')}Photographier un nouveau paquet</button>` : ''}<button class="crow dash" data-act="newcoffee">${ic('plus')}Nouveau paquet</button>
 ${cur ? `<button class="lnk" data-act="editcoffee" data-v="${cur.id}">Fiche de ${E(cur.name)}</button>` : ''}</div>`;
 }
 
@@ -349,7 +351,10 @@ ${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? 'Vérifie 
 function coffeeForm() {
   const F = U.form;
   const d = D();
+  const scanBtn = ocr.available() ? `<button class="btn ${F.id ? 'sec' : ''} scan" data-act="scanlabel" ${U.busy ? 'disabled' : ''}>${ic('camera')}${F.id ? 'Relire l’étiquette' : 'Photographier l’étiquette'}</button>` : '';
   return `${topBack(F.id ? 'Fiche café' : 'Nouveau café')}
+${F.id ? '' : scanBtn}
+${F.scanned?.length ? `<div class="note ok">${ic('check')}<span>Lu sur l’étiquette : vérifie les champs en vert avant d’enregistrer.</span></div>` : ''}
 ${field('Nom du café', 'c.name', F.name, { wide: true, ph: 'Burundi Kayanza Shikankoni' })}
 ${field('Torréfacteur', 'c.roaster', F.roaster, { wide: true, list: 'roasters', ph: 'Les Cafés Félix' })}<datalist id="roasters">${d.roasters.map((r) => `<option value="${E(r.name)}">`).join('')}</datalist>
 ${
@@ -358,13 +363,14 @@ ${
 ${field('Procédé', 'c.process', F.process, { wide: true, list: 'procs' })}<datalist id="procs">${PROCESSES.map((p) => `<option value="${E(p)}">`).join('')}</datalist>
 <div class="grid2">${field('Altitude', 'c.altitude', F.altitude, { ph: '1 800 m' })}${field('Score SCA', 'c.sca', F.sca, { mode: 'decimal' })}</div>
 <div class="grid2">${field('Variété', 'c.variety', F.variety)}${field('Torréfaction', 'c.roast', F.roast, { ph: 'moyenne' })}</div>
+${field('Espèce', 'c.species', F.species, { wide: true, ph: '100 % Arabica' })}
 <label class="fld wide"><span>Profil aromatique</span><textarea rows="2" data-in="c.profile">${E(F.profile)}</textarea></label>
 <label class="fld wide"><span>Notes</span><textarea rows="2" data-in="c.notes">${E(F.notes)}</textarea></label>
-<label class="chk"><input type="checkbox" data-in="c.decaf" ${F.decaf ? 'checked' : ''}> Décaféiné</label>`
+<label class="chk${F.scanned?.includes('decaf') ? ' scanned' : ''}"><input type="checkbox" data-in="c.decaf" ${F.decaf ? 'checked' : ''}> Décaféiné</label>`
     : '<button class="lnk" data-act="cmore">Ajouter origine, procédé, profil…</button>'
 }
 <button class="btn big" data-act="savecoffee" ${U.busy ? 'disabled' : ''}>${ic('check')}Enregistrer</button>
-${F.id ? `<button class="btn sec" data-act="coffeedone">${F.status === 'done' ? 'Remettre en cours' : 'Paquet terminé'}</button><button class="btn dng" data-act="delcoffee">${ic('trash')}Supprimer ce café</button>` : ''}`;
+${F.id ? `${scanBtn}<button class="btn sec" data-act="coffeedone">${F.status === 'done' ? 'Remettre en cours' : 'Paquet terminé'}</button><button class="btn dng" data-act="delcoffee">${ic('trash')}Supprimer ce café</button>` : ''}`;
 }
 
 function recipeForm() {
@@ -597,12 +603,36 @@ const ACT = {
 
   // cafés
   newcoffee: () => {
-    U.form = { id: null, name: '', roaster: '', country: '', region: '', process: '', altitude: '', sca: '', variety: '', roast: '', profile: '', notes: '', decaf: false, status: 'active', more: false };
+    U.form = { id: null, name: '', roaster: '', country: '', region: '', process: '', altitude: '', sca: '', variety: '', roast: '', species: '', profile: '', notes: '', decaf: false, status: 'active', more: false, scanned: [] };
     go('coffee');
   },
+  // Photo du paquet → champs pré-remplis (sur une fiche existante, seuls les champs vides sont complétés).
+  scanphoto: async () => {
+    ACT.newcoffee();
+    render();
+    await ACT.scanlabel();
+  },
+  scanlabel: () =>
+    busy(async () => {
+      const text = await ocr.scan();
+      if (!text) return;
+      const found = parseLabel(text, D().roasters);
+      const F = U.form;
+      const filled = [];
+      for (const k of LABEL_KEYS) {
+        if (found[k] === undefined) continue;
+        if (F.id && F[k] && F[k] !== '') continue;
+        F[k] = found[k];
+        filled.push(k);
+      }
+      if (!filled.length) throw new Error('Rien de reconnu : reprends la photo de plus près, bien éclairée, étiquette à plat.');
+      F.scanned = filled;
+      F.more = true;
+      flash(`${filled.length} champ${filled.length > 1 ? 's' : ''} rempli${filled.length > 1 ? 's' : ''} depuis l’étiquette`);
+    }),
   editcoffee: (v) => {
     const c = find('coffees', v);
-    U.form = { ...c, roaster: find('roasters', c.roaster_id)?.name || '' };
+    U.form = { ...c, roaster: find('roasters', c.roaster_id)?.name || '', scanned: [] };
     go('coffee');
   },
   cmore: () => (U.form.more = true),
@@ -621,7 +651,7 @@ const ACT = {
           return home();
         }
       }
-      const keys = ['name', 'country', 'region', 'process', 'altitude', 'sca', 'variety', 'roast', 'profile', 'notes'];
+      const keys = ['name', 'country', 'region', 'process', 'altitude', 'sca', 'variety', 'roast', 'species', 'profile', 'notes'];
       const row = { ...(F.id ? { id: F.id } : {}), roaster_id, decaf: !!F.decaf };
       for (const k of keys) row[k] = String(F[k] || '').trim();
       const saved = await data.save('coffees', row);

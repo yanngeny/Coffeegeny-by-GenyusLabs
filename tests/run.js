@@ -8,6 +8,7 @@ import {
   similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE,
 } from '../js/model.js';
 import { isNewer } from '../js/update.js';
+import { parseLabel } from '../js/label.js';
 
 let n = 0;
 const t = (name, fn) => {
@@ -134,6 +135,57 @@ t('migration Supabase : toutes les tables ont la sécurité par ligne', () => {
   const tables = [...sql.matchAll(/create table if not exists public\.(\w+)/g)].map((m) => m[1]);
   assert.ok(tables.length >= 8);
   for (const tb of tables) assert.match(sql, new RegExp(`alter table public\\.${tb} enable row level security`), tb);
+});
+
+t('étiquette : paquet français classique', () => {
+  const r = parseLabel('LES CAFÉS FÉLIX\nBURUNDI\nKAYANZA - SHIKANKONI\n100% ARABICA\nProcédé : Lavé\nAltitude : 1800 m\nNotes : agrumes, thé noir, fruits à noyau\n250 g');
+  assert.equal(r.name, 'Burundi Kayanza Shikankoni');
+  assert.equal(r.roaster, 'Les Cafés Félix');
+  assert.equal(r.country, 'Burundi');
+  assert.equal(r.region, 'Kayanza');
+  assert.equal(r.process, 'Lavé');
+  assert.equal(r.altitude, '1 800 m');
+  assert.equal(r.species, '100 % Arabica');
+  assert.equal(r.profile, 'agrumes, thé noir, fruits à noyau');
+});
+
+t('étiquette : plage d’altitude, score SCA, nom imprimé, torréfaction', () => {
+  const r = parseLabel('Brûlerie de Pithecus\nMOKA SIDAMO\nÉthiopie\nSCA 85\n1900-2100 m\nNature\nFloral & fruité : fruits rouges, abricot, citron\nTorréfaction claire');
+  assert.equal(r.name, 'Moka Sidamo');
+  assert.equal(r.roaster, 'Brûlerie de Pithecus');
+  assert.equal(r.country, 'Éthiopie');
+  assert.equal(r.altitude, '1 900 – 2 100 m');
+  assert.equal(r.sca, '85');
+  assert.equal(r.process, 'Nature');
+  assert.equal(r.roast, 'claire');
+});
+
+t('étiquette : paquet en anglais traduit en français', () => {
+  const r = parseLabel('ONYX COFFEE LAB\nETHIOPIA GUJI\nWashed\nVariety: Heirloom\n2000 MASL\nTasting notes: jasmine, peach, black tea\nRoast: Light\nThe best of the season');
+  assert.equal(r.name, 'Éthiopie Guji');
+  assert.equal(r.process, 'Lavé');
+  assert.equal(r.variety, 'Heirloom');
+  assert.equal(r.altitude, '2 000 m');
+  assert.equal(r.roast, 'claire');
+  assert.equal(r.profile, 'jasmine, peach, black tea');
+});
+
+t('étiquette : assemblage, décaféiné, torréfacteur déjà connu, ferme', () => {
+  const b = parseLabel('Brûlerie de Pithecus\nBLEND ITALIEN\nAssemblage Brésil, Inde\nTorréfaction foncée');
+  assert.equal(b.name, 'Blend Italien');
+  assert.equal(b.process, 'Assemblage');
+  assert.equal(b.roast, 'foncée');
+  const d = parseLabel('MÉO\nDÉCAFÉINÉ\nColombie');
+  assert.equal(d.decaf, true);
+  assert.equal(d.name, 'Décaféiné Colombie');
+  const k = parseLabel('CAFES FELIX\nCOLOMBIE HUILA\nfinca: El Paraiso\nPink Bourbon\nHoney\n1 650 - 1 900 m\n86,5 pts', [{ id: 'r', name: 'Les Cafés Félix' }]);
+  assert.equal(k.roaster, 'Les Cafés Félix');
+  assert.equal(k.name, 'Colombie Huila El Paraiso');
+  assert.equal(k.variety, 'Pink Bourbon');
+  assert.equal(k.process, 'Honey');
+  assert.equal(k.sca, '86,5');
+  assert.equal(k.altitude, '1 650 – 1 900 m');
+  assert.deepEqual(parseLabel(''), {});
 });
 
 t('isNewer (mises à jour)', () => {
