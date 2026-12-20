@@ -26,6 +26,9 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 /**
  * Lecture de texte sur une photo (étiquette d’un paquet de café), entièrement sur le téléphone :
@@ -33,6 +36,8 @@ import java.io.File;
  *
  * scan() ouvre l'appareil photo ; la photo est écrite dans le cache privé de l'appli
  * (jamais dans la photothèque), lue, puis supprimée aussitôt, que la lecture réussisse ou non.
+ * Option source : « camera » (par défaut) ou « gallery » (une image de la photothèque, copiée dans le cache
+ * privé, lue puis supprimée de la même façon).
  * Options : ocr (lire le texte, par défaut oui) et thumbnail (renvoyer aussi une miniature JPEG en base64 :
  * 480 px pour la photo du paquet ; thumbSize / thumbQuality pour une image plus grande, comme celle de l'écran
  * d'une balance, lue ensuite par le lecteur d'afficheur à segments de l'appli).
@@ -65,6 +70,16 @@ public class CoffeegenyOcrPlugin extends Plugin {
 
     @PluginMethod
     public void scan(PluginCall call) {
+        // source « gallery » : une photo déjà prise, choisie dans la photothèque (aucune autorisation nécessaire).
+        if ("gallery".equals(call.getString("source", "camera"))) {
+            try {
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                startActivityForResult(call, Intent.createChooser(pick, null), "galleryResult");
+            } catch (Exception e) {
+                call.reject("Photothèque indisponible : " + e.getMessage());
+            }
+            return;
+        }
         try {
             File f = scanFile();
             wipe(f);
@@ -79,10 +94,34 @@ public class CoffeegenyOcrPlugin extends Plugin {
     }
 
     @ActivityCallback
-    private void scanResult(PluginCall call, ActivityResult result) {
+    private void galleryResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         File f = scanFile();
-        if (result.getResultCode() != Activity.RESULT_OK || !f.exists() || f.length() == 0) {
+        wipe(f);
+        Intent data = result.getData();
+        Uri uri = data == null ? null : data.getData();
+        if (result.getResultCode() == Activity.RESULT_OK && uri != null) {
+            // Copie dans le cache privé, pour lire l'image et son orientation comme une photo de l'appareil.
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(f)) {
+                byte[] buf = new byte[16384];
+                int n;
+                while (in != null && (n = in.read(buf)) > 0) out.write(buf, 0, n);
+            } catch (Exception e) {
+                wipe(f);
+            }
+        }
+        process(call, result.getResultCode(), f);
+    }
+
+    @ActivityCallback
+    private void scanResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        process(call, result.getResultCode(), scanFile());
+    }
+
+    /** Photo prise ou choisie (dans le cache privé) : miniature et lecture du texte, puis suppression. */
+    private void process(PluginCall call, int resultCode, File f) {
+        if (resultCode != Activity.RESULT_OK || !f.exists() || f.length() == 0) {
             wipe(f);
             JSObject out = new JSObject();
             out.put("text", "");

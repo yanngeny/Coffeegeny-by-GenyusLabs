@@ -781,4 +781,10 @@ export default {
   "Pas de mise à jour à installer : la version web se met à jour toute seule.": "No update to install: the web version updates itself.",
   "Cette image ne peut pas être lue : essaie une autre photo.": "This image can't be read: try another photo.",
   "À scanner avec l’appareil photo d’un téléphone, ou à envoyer : le lien ouvre Coffeegeny dans le navigateur. Seuls le café et la recette sont partagés, avec ton prénom.": "Scan it with a phone's camera, or send it: the link opens Coffeegeny in the browser. Only the coffee and the recipe are shared, with your first name.",
+  "Importer une photo de la balance": "Import a photo of the scale",
+  "importe-en une": "import one",
+  "Choisir une photo": "Choose a photo",
+  "Quelle photo ?": "Which photo?",
+  "Prendre une photo": "Take a photo",
+  "Choisir dans la photothèque": "Choose from the photo library",
 };

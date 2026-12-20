@@ -45,7 +45,7 @@ window.Capacitor = { Plugins: {
     writeCaffeine: async (o) => { window.__hc.rec[o.id] = o; },
     remove: async (o) => { delete window.__hc.rec[o.id]; },
   },
-  CoffeegenyOcr: { scan: async (o) => (o && o.thumbSize ? { text: window.__scaleText || '', thumb: window.__scaleThumb } : { text: o && o.ocr === false ? '' : ${JSON.stringify(LABEL)}, thumb: o && o.thumbnail ? '/9j/' : undefined }) },
+  CoffeegenyOcr: { scan: async (o) => ((window.__scanOpts = o), o && o.thumbSize ? { text: window.__scaleText || '', thumb: window.__scaleThumb } : { text: o && o.ocr === false ? '' : ${JSON.stringify(LABEL)}, thumb: o && o.thumbnail ? '/9j/' : undefined }) },
 } };`;
 
 // Données d'un foyer type : un poste, trois cafés, des recettes et des tasses.
@@ -199,7 +199,9 @@ await scenario('minuteur guidé du piston, dose du jour, notifications', async (
 
 await scenario('étiquette : nouveau café rempli depuis la photo', async (p) => {
   await p.click('[data-act="sheet"][data-v="coffees"]');
-  await p.click('[data-act="scanphoto"]');
+  await p.click('[data-act="photosrc"][data-v="scanphoto"]');
+  await p.clock.runFor(200);
+  await p.click('.sheet [data-act="scanphoto"][data-v="camera"]');
   await p.clock.runFor(1500);
   check((await p.inputValue('[data-in="c.country"]')) === 'Éthiopie', 'pays lu');
   check((await p.inputValue('[data-in="c.roast_date"]')) === '2026-12-12', 'date de torréfaction lue');
@@ -364,11 +366,19 @@ async function scalePhotoFlow(p, pick) {
   check(/39[.,]7/.test(v) && /\b31\b/.test(v), `poids et temps lus sur la photo : ${v.slice(0, 300)}`);
 }
 await scenario(
-  'photo de la balance (Android) : chiffres à segments lus sur l’image',
+  'photo de la balance (Android) : chiffres à segments lus sur l’image, ou photo importée',
   async (p) => {
     await scalePhotoFlow(p, async () => {
-      await p.click('[data-act="launch"]');
+      await p.click('[data-act="launch"]:not([data-v])');
     });
+    check((await p.evaluate(() => window.__scanOpts?.source)) === 'camera', 'appareil photo pour Lancer');
+    // Même chose avec une photo déjà prise, choisie dans la photothèque.
+    await p.click('[data-act="back"]');
+    await p.clock.runFor(300);
+    await p.click('[data-act="launch"][data-v="gallery"]');
+    await until(p, () => document.querySelector('.screen')?.dataset.s === 'result', 'résultat depuis la photothèque', 80);
+    check((await p.evaluate(() => window.__scanOpts?.source)) === 'gallery', 'photothèque demandée');
+    check(/39[.,]7/.test(await fieldValues(p)), 'poids lu sur la photo importée');
   },
   { init: `window.__scaleThumb = ${JSON.stringify(readFileSync(BALANCE).toString('base64'))}; window.__scaleText = 'M U 3 1 g 3 9 7 @/T';` },
 );
@@ -422,10 +432,10 @@ await scenario(
     await p.clock.runFor(300);
     // Pas de lecture d'étiquette par photo ; la photo du paquet passe par un choix d'image.
     await p.click('[data-act="sheet"][data-v="coffees"]');
-    check((await p.locator('[data-act="scanphoto"]').count()) === 0, 'pas de bouton Photographier un nouveau paquet');
+    check((await p.locator('[data-act="scanphoto"], [data-act="photosrc"][data-v="scanphoto"]').count()) === 0, 'pas de bouton Photographier un nouveau paquet');
     await p.click('[data-act="newcoffee"]');
     await p.clock.runFor(300);
-    check((await p.locator('[data-act="scanlabel"], [data-act="bagphoto"]').count()) === 0, 'pas de bouton d’étiquette');
+    check((await p.locator('[data-act="scanlabel"], [data-act="bagphoto"], [data-act="photosrc"]').count()) === 0, 'pas de bouton d’étiquette');
     await p.setInputFiles('[data-in="x.bagphoto"]', { name: 'paquet.png', mimeType: 'image/png', buffer: readFileSync(new URL('../../icons/icon-512.png', import.meta.url)) });
     await until(p, () => !!document.querySelector('img.bagph'), 'miniature du paquet');
     const w = await p.evaluate(() => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.src = document.querySelector('img.bagph').src; }));

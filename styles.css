@@ -334,3 +334,7 @@ label.chk.left input{margin-top:2px;flex:none}
 .webmiss{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.4;color:var(--muted)}
 .isteps{margin:0;padding:0 0 0 22px;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.45}
 .ios-share{vertical-align:-4px;color:#0a84ff;margin:0 2px}
+
+/* Importer une photo de la balance (sous le bouton Lancer) */
+.lnk.gallery { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px auto 0; }
+.lnk.gallery svg { width: 18px; height: 18px; }

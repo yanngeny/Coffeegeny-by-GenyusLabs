@@ -455,9 +455,17 @@ ${setup ? `<button class="btn big" data-act="importdo" ${U.busy ? 'disabled' : '
 }
 function launchButton() {
   const mode = measureMode();
-  if (mode === 'photo') return `<button class="launch" data-act="launch">${ic('camera')}<span>${t('Photo de<br>la balance')}</span></button>`;
+  // Sur Android, l'appareil photo s'ouvre direct ; on peut aussi reprendre une photo déjà faite. (Sur le web,
+  // le téléphone propose de lui-même l'appareil photo ou la photothèque.)
+  if (mode === 'photo') return `<button class="launch" data-act="launch">${ic('camera')}<span>${t('Photo de<br>la balance')}</span></button>${ocr.available() ? `<button class="lnk gallery" data-act="launch" data-v="gallery">${ic('image')}${t('Importer une photo de la balance')}</button>` : ''}`;
   if (mode === 'manual') return `<button class="launch" data-act="launch">${ic('edit')}<span>${t('Noter<br>ma tasse')}</span></button>`;
   return `<button class="launch" data-act="launch">${ic('play')}<span>${t('Lancer')}</span></button>`;
+}
+// Appareil photo ou photothèque, pour l'étiquette et la photo du paquet (Android).
+function sourceSheet() {
+  const act = U.srcAct;
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Choisir une photo')}"><span class="grab"></span><h2>${t('Quelle photo ?')}</h2>
+<div class="sheet-list"><button class="crow" data-act="${act}" data-v="camera">${ic('camera')}<span class="grow2"><b>${t('Prendre une photo')}</b></span></button><button class="crow" data-act="${act}" data-v="gallery">${ic('image')}<span class="grow2"><b>${t('Choisir dans la photothèque')}</b></span></button></div></div>`;
 }
 function measureSheet() {
   const cur = D().profile?.measure_mode || 'chrono';
@@ -601,7 +609,7 @@ function result() {
   const readNote = R.scanned
     ? R.scanned.length
       ? `<div class="note ok">${ic('check')}<span>${t('Lu sur la balance : vérifie les valeurs en vert.')}</span></div>`
-      : `<div class="note">${t('Rien de lisible sur la photo : corrige à la main, ou')} <button class="lnk inl" data-act="rescan">${t('reprends la photo')}</button>.</div>`
+      : `<div class="note">${t('Rien de lisible sur la photo : corrige à la main, ou')} <button class="lnk inl" data-act="rescan">${t('reprends la photo')}</button>${ocr.available() ? ` ${t('ou')} <button class="lnk inl" data-act="rescan" data-v="gallery">${t('importe-en une')}</button>` : ''}.</div>`
     : '';
   return `${topBack(t('C’était comment ?'), R.scanned ? `<button class="ib" data-act="rescan" aria-label="${t('Reprendre la photo de la balance')}">${ic('camera')}</button>` : '')}
 ${readNote}
@@ -656,7 +664,7 @@ ${activeCoffees().length > 6 ? coffeeSearch() : ''}
     .filter((c) => !U.cq.trim() || searchCoffees(D(), U.cq).includes(c))
     .map((c) => `<button class="crow ${c.id === cur?.id ? 'on' : ''}" data-act="pickcoffee" data-v="${c.id}"><span class="grow2"><b>${E(c.name)}</b><span class="sm">${[E(find('roasters', c.roaster_id)?.name || ''), E(avgStars(c)), packLine(c)].filter(Boolean).join(' · ')}</span></span>${c.id === cur?.id ? ic('check') : ''}</button>`)
     .join('')}</div>
-${ocr.available() ? `<button class="crow dash" data-act="scanphoto">${ic('camera')}${t('Photographier un nouveau paquet')}</button>` : ''}<button class="crow dash" data-act="newcoffee">${ic('plus')}${t('Nouveau paquet')}</button>
+${ocr.available() ? `<button class="crow dash" data-act="photosrc" data-v="scanphoto">${ic('camera')}${t('Photographier un nouveau paquet')}</button>` : ''}<button class="crow dash" data-act="newcoffee">${ic('plus')}${t('Nouveau paquet')}</button>
 ${cur ? `<button class="lnk" data-act="editcoffee" data-v="${cur.id}">${t('Fiche de {name}', { name: E(cur.name) })}</button>` : ''}</div>`;
 }
 
@@ -776,7 +784,7 @@ function photoBlock(F) {
   const loading = F.photo === undefined && F.id ? `<span class="sm">${t('Chargement…')}</span>` : '';
   // Sans appareil photo natif (version web) : choix d'une image, réduite en miniature dans le navigateur.
   const btns = ocr.available()
-    ? `<button class="chip" data-act="bagphoto">${ic('camera')}${t(F.photo ? 'Reprendre la photo' : 'Photo du paquet')}</button>`
+    ? `<button class="chip" data-act="photosrc" data-v="bagphoto">${ic('camera')}${t(F.photo ? 'Reprendre la photo' : 'Photo du paquet')}</button>`
     : supa.isWeb()
       ? `<label class="chip filechip">${ic('camera')}${t(F.photo ? 'Reprendre la photo' : 'Photo du paquet')}<input type="file" accept="image/*" data-in="x.bagphoto" hidden></label>`
       : '';
@@ -786,7 +794,7 @@ function photoBlock(F) {
 function coffeeForm() {
   const F = U.form;
   const d = D();
-  const scanBtn = ocr.available() ? `<button class="btn ${F.id ? 'sec' : ''} scan" data-act="scanlabel" ${U.busy ? 'disabled' : ''}>${ic('camera')}${t(F.id ? 'Relire l’étiquette' : 'Photographier l’étiquette')}</button>` : '';
+  const scanBtn = ocr.available() ? `<button class="btn ${F.id ? 'sec' : ''} scan" data-act="photosrc" data-v="scanlabel" ${U.busy ? 'disabled' : ''}>${ic('camera')}${t(F.id ? 'Relire l’étiquette' : 'Photographier l’étiquette')}</button>` : '';
   return `${topBack(t(F.id ? 'Fiche café' : 'Nouveau café'))}
 ${F.id ? '' : scanBtn}
 ${F.scanned?.length ? `<div class="note ok">${ic('check')}<span>${t('Lu sur l’étiquette : vérifie les champs en vert avant d’enregistrer.')}</span></div>` : ''}
@@ -1082,7 +1090,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (focus) {
@@ -1135,7 +1143,7 @@ async function ensureRecipe(R) {
 }
 // Photo de l'écran de la balance → poids en tasse et temps ; ce qui est lu est surligné dans le résultat.
 // Les chiffres à segments sont lus sur l'image (sevenseg.js) ; le texte de ML Kit ne sert qu'en secours.
-async function readScale(first) {
+async function readScale(first, gallery = false) {
   const R = U.run;
   const m = methodOf(R.methodId);
   const web = !ocr.available();
@@ -1154,7 +1162,7 @@ async function readScale(first) {
     } else {
       U.busy = true;
       render();
-      const r = await ocr.scanScale();
+      const r = await ocr.scanScale(gallery);
       text = r.text;
       if (r.thumb) img = await imageDataFromBase64(r.thumb, 1200).catch(() => null);
     }
@@ -1261,7 +1269,7 @@ const ACT = {
     U.doseToday = null;
     await data.setProfile({ current_coffee_id: v, current_recipe_id: null });
   },
-  launch: () => {
+  launch: (v) => {
     const coffee = currentCoffee();
     const setup = currentSetup();
     const r = currentRecipe();
@@ -1288,13 +1296,13 @@ const ACT = {
     U.doseToday = null;
     unlockAudio();
     U.more = false;
-    if (mode === 'photo') return readScale(true);
+    if (mode === 'photo') return readScale(true, v === 'gallery');
     if (m.clock && mode === 'chrono') {
       go('chrono');
       startClock();
     } else go('result');
   },
-  rescan: () => readScale(false),
+  rescan: (v) => readScale(false, v === 'gallery'),
   notifask: async () => {
     try {
       localStorage.setItem(NOTIF_SEEN, '1');
@@ -1482,14 +1490,17 @@ const ACT = {
     go('coffee');
   },
   // Photo du paquet → champs pré-remplis (sur une fiche existante, seuls les champs vides sont complétés).
-  scanphoto: async () => {
+  photosrc: (v) => Object.assign(U, { sheet: 'src', srcAct: v }),
+  scanphoto: async (v) => {
+    U.sheet = '';
     ACT.newcoffee();
     render();
-    await ACT.scanlabel();
+    await ACT.scanlabel(v);
   },
-  scanlabel: () =>
+  scanlabel: (v) =>
     busy(async () => {
-      const { text, thumb } = await ocr.scanWithThumb();
+      U.sheet = '';
+      const { text, thumb } = await ocr.scanWithThumb(v === 'gallery');
       if (!text) return;
       // La photo de l'étiquette devient celle du paquet s'il n'en a pas encore (on peut la retirer).
       if (thumb && !U.form.photo) Object.assign(U.form, { photo: thumb, photoChanged: true });
@@ -1525,9 +1536,10 @@ const ACT = {
   },
   cmore: () => (U.form.more = true),
   blendadd: () => (U.form.blend = [...(U.form.blend?.length ? U.form.blend : [{ name: '', pct: '' }]), { name: '', pct: '' }]),
-  bagphoto: () =>
+  bagphoto: (v) =>
     busy(async () => {
-      const b64 = await ocr.photo();
+      U.sheet = '';
+      const b64 = await ocr.photo(v === 'gallery');
       if (b64) Object.assign(U.form, { photo: b64, photoChanged: true });
     }),
   bagphotorm: () => Object.assign(U.form, { photo: '', photoChanged: true }),

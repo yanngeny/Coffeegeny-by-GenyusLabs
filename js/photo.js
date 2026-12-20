@@ -57,7 +57,7 @@ export async function imageDataFromFile(file, max) {
   }
 }
 
-// Ouvre le choix d'une image (l'appareil photo arrière quand le navigateur le propose) et renvoie le fichier,
+// Ouvre le choix d'une image (le téléphone propose l'appareil photo ou la photothèque) et renvoie le fichier,
 // ou null si on annule. À appeler pendant le toucher de l'utilisateur, avant toute attente : les navigateurs
 // refusent d'ouvrir le sélecteur autrement.
 export function pickImage() {
@@ -65,7 +65,6 @@ export function pickImage() {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.setAttribute('capture', 'environment');
     let done = false;
     const finish = (f) => {
       if (done) return;
