@@ -299,3 +299,21 @@ label.chk.left input{margin-top:2px;flex:none}
 .cmprow.head{border:0;padding-bottom:0}
 .cmprow .ca{color:var(--other-ink)}
 .cmprow .cb{color:var(--brand)}
+
+/* statistiques */
+.stiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:2px}
+.stile b{font-size:20px}
+.heat{width:100%;height:auto}
+.heat .h0,.heatl .h0{fill:var(--card2);background:var(--card2)}
+.heat .h1,.heatl .h1{fill:#e8cdb8;background:#e8cdb8}
+.heat .h2,.heatl .h2{fill:#c98e63;background:#c98e63}
+.heat .h3,.heatl .h3{fill:#a0582d;background:#a0582d}
+.heat .h4,.heatl .h4{fill:#6b3215;background:#6b3215}
+.heatl{align-items:center;gap:4px}
+.heatl i{display:inline-block;width:11px;height:11px;border-radius:2px}
+.heatl span::before{display:none}
+
+.qr{background:#fff;border-radius:16px;padding:12px;align-self:center;width:min(78vw,300px);aspect-ratio:1;display:flex;align-items:center;justify-content:center}
+.qr svg{width:100%;height:100%}
+.big2{font-size:26px;font-weight:800}

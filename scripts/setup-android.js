@@ -29,6 +29,7 @@ if (!xml.includes('android:scheme="com.genyuslabs.coffeegeny"')) {
     '                <category android:name="android.intent.category.DEFAULT" />\n' +
     '                <category android:name="android.intent.category.BROWSABLE" />\n' +
     '                <data android:scheme="com.genyuslabs.coffeegeny" android:host="auth" />\n' +
+    '                <data android:scheme="com.genyuslabs.coffeegeny" android:host="import" />\n' +
     '            </intent-filter>\n' +
     '        </activity>';
   xml = xml.replace('</activity>', filter);

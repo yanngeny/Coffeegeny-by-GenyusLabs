@@ -46,6 +46,9 @@ Ensuite, Coffeegeny propose le réglage de demain, appris sur tes dernières tas
 - **Fiche café complète** : producteur, lot, récolte, photo du paquet, composition des assemblages, prix et coût de la tasse.
 - **Note globale** en étoiles, les meilleures tasses, et l’**évolution** de chaque café (mouture, temps, extraction, note).
 - **Roue des arômes** : pêche, jasmin, chocolat noir… à toucher après la tasse ; les arômes perçus de chaque café.
+- **Statistiques et bilan de l’année** : tasses par semaine, café consommé et dépensé, cafés, torréfacteurs et origines préférés, calendrier de l’année, signature aromatique.
+- **Rappels** sur le téléphone : café prêt après son repos, café qui vieillit, paquet presque vide, cold brew prêt.
+- **Partager une recette** avec n’importe qui, par lien ou QR code : elle s’ajoute à ses cafés, avec la mouture si vous avez le même moulin.
 - **Comparer deux tasses** côte à côte, différences en couleur et profils superposés.
 - **Exports** : ton carnet en PDF, tes tasses et tes cafés en tableau (CSV pour Excel, Numbers ou Google Sheets), et une image de ta tasse à partager.
 - **Widget Android « Refaire mon café »** : le café en cours et sa recette sur l’écran d’accueil, et un bouton qui ouvre l’appli directement sur le chrono.

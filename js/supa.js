@@ -57,6 +57,14 @@ export const setPassword = async (password) => ok(await sb.auth.updateUser({ pas
 export const signOut = async () => ok(await sb.auth.signOut());
 
 // Partage ou téléchargement d'un fichier texte (export des données).
+// Texte à partager (lien d'une recette) : feuille de partage du téléphone, sinon presse-papiers.
+export async function shareText(text, title = 'Coffeegeny') {
+  const P = Cap()?.Plugins;
+  if (isNative() && P?.Share) return P.Share.share({ title, text, dialogTitle: t('Enregistrer ou envoyer') });
+  if (navigator.share) return navigator.share({ title, text }).catch(() => {});
+  await navigator.clipboard?.writeText(text);
+}
+
 // Fichier binaire : data en base64 avec { base64: true, mime }. title : texte de la feuille de partage.
 export async function shareFile(name, data, { base64 = false, mime = 'application/json', title = t('Mes données Coffeegeny') } = {}) {
   const P = Cap()?.Plugins;

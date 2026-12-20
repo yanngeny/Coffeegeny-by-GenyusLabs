@@ -12,6 +12,9 @@ import { radar, ratedCount } from '../js/radar.js';
 import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart } from '../js/advice.js';
 import { searchCoffees, searchBrews } from '../js/search.js';
 import { evolution } from '../js/charts.js';
+import { computeStats, yearHeatmap } from '../js/stats.js';
+import { planReminders } from '../js/reminders.js';
+import { sharePayload, shareLink, readShare, importParams } from '../js/share.js';
 import { cleanFlavors, flavorLine, flavorCounts } from '../js/flavors.js';
 import { defaultSteps, stepsOf, stepLabel, stepAt, scaleParams } from '../js/steps.js';
 import { brewsCsv, coffeesCsv, pdfText } from '../js/export.js';
@@ -509,6 +512,62 @@ t('roue des arômes : notes, comptage, recherche', () => {
   } finally {
     setLang('fr');
   }
+});
+
+t('statistiques : totaux, classements, calendrier', () => {
+  const d = {
+    roasters: [{ id: 'r1', name: 'Félix' }],
+    coffees: [{ id: 'c1', name: 'Kenya', roaster_id: 'r1', country: 'Kenya', price: 15, bag_weight: 250 }, { id: 'c2', name: 'Blend', country: 'Brésil, Éthiopie' }],
+    brews: [
+      { coffee_id: 'c1', user_id: 'u1', method_id: 'm-espresso', brewed_at: '2026-12-18T07:00:00Z', params: { dose: 18 }, rating: 5, flavors: ['peach'] },
+      { coffee_id: 'c1', user_id: 'u1', method_id: 'm-espresso', brewed_at: '2026-12-19T07:00:00Z', params: { dose: 18 }, rating: 4 },
+      { coffee_id: 'c2', user_id: 'u2', method_id: 'm-piston', brewed_at: '2026-12-19T08:00:00Z', params: { dose: 30 }, rating: 2 },
+      { coffee_id: 'c2', user_id: 'u2', method_id: 'm-piston', brewed_at: '2025-06-01T08:00:00Z', params: { dose: 30 } },
+    ],
+  };
+  const s = computeStats(d, { from: new Date('2026-01-01'), to: new Date('2026-12-21') });
+  assert.deepEqual([s.cups, s.days, s.grams, s.spent, s.priced], [3, 2, 66, 2.16, 2]);
+  assert.deepEqual(s.coffees.map((x) => [x.name, x.count]), [['Kenya', 2], ['Blend', 1]]);
+  assert.deepEqual(s.countries.map((x) => x.key), ['Kenya', 'Brésil', 'Éthiopie']);
+  assert.deepEqual(s.best, { id: 'c1', avg: 4.5, n: 2, name: 'Kenya' });
+  assert.equal(s.flavors[0].id, 'peach');
+  assert.equal(computeStats(d, { who: 'u2' }).cups, 2);
+  const svg = yearHeatmap(s.byDay, 2026);
+  assert.equal((svg.match(/<rect/g) || []).length, 365);
+  assert.equal((svg.match(/class="h1"/g) || []).length, 1);
+  assert.equal((svg.match(/class="h2"/g) || []).length, 1);
+});
+
+t('rappels : fraîcheur, paquet, cold brew', () => {
+  const now = new Date('2026-12-20T10:00:00');
+  const d = {
+    coffees: [{ id: 'c1', name: 'Kenya', roast_date: '2026-12-18', status: 'active', stock_g: 40, stock_at: '2026-12-01T00:00:00Z' }, { id: 'c2', name: 'Fini', roast_date: '2026-01-01', status: 'done' }],
+    brews: [{ id: 'b1', coffee_id: 'c1', method_id: 'm-espresso', brewed_at: '2026-12-20T07:00:00', params: { dose: 18 } }, { id: 'b2', coffee_id: 'c9', method_id: 'm-coldbrew', brewed_at: '2026-12-20T09:00:00', params: { dose: 80, steepH: 16 } }],
+  };
+  const r = planReminders(d, now);
+  const by = (re) => r.find((x) => re.test(x.title));
+  assert.equal(new Date(by(/est prêt/).at).toISOString().slice(0, 10), '2026-12-25');
+  assert.equal(new Date(by(/vieillit/).at).getDate(), 17); // J+61 : 17 février
+  assert.equal(new Date(by(/Plus beaucoup/).at).getHours(), 17);
+  assert.equal(by(/cold brew/).at, +new Date('2026-12-21T01:00:00'));
+  assert.ok(r.every((x) => x.id >= 1000 && x.id < 2000));
+  assert.equal(new Set(r.map((x) => x.id)).size, r.length);
+  assert.ok(!r.some((x) => /Fini/.test(x.title)));
+});
+
+t('partage : lien, lecture, mouture seulement pour le même moulin', () => {
+  const recipe = { method_id: 'm-espresso', variant: 'Espresso 1:2', params: { dose: 18, out: 36, grind: 18, time: 28 }, target_lo: 26, target_hi: 30 };
+  const p = sharePayload({ coffee: { name: 'Kenya « AA »', country: 'Kenya', notes: 'privé', stock_g: 100 }, roaster: 'Félix', recipe, setup: { grinder: 'DF54' }, from: 'Yann' });
+  assert.equal(p.c.notes, undefined);
+  assert.equal(p.c.stock_g, undefined);
+  const link = shareLink(p);
+  assert.match(link, /^com\.genyuslabs\.coffeegeny:\/\/import\?r=[A-Za-z0-9_-]+$/);
+  const back = readShare(`Regarde ça : ${link} !`);
+  assert.deepEqual([back.c.name, back.ro, back.r.m, back.f], ['Kenya « AA »', 'Félix', 'm-espresso', 'Yann']);
+  assert.equal(importParams(back, { grinder: 'df54' }).grind, 18);
+  assert.equal(importParams(back, { grinder: 'Niche' }).grind, undefined);
+  assert.equal(readShare('n’importe quoi'), null);
+  assert.equal(readShare(link.slice(0, -5)), null);
 });
 
 t('isNewer (mises à jour)', () => {

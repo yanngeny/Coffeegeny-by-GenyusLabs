@@ -13,9 +13,12 @@ import { searchBrews, searchCoffees } from './search.js';
 import { evolution } from './charts.js';
 import { brewsCsv, coffeesCsv, journalPdf, cupImage } from './export.js';
 import { updateWidget, listenWidgetLaunch } from './widget.js';
+import { computeStats, yearHeatmap } from './stats.js';
+import { planReminders, remindersOn, setReminders } from './reminders.js';
+import { sharePayload, shareLink, readShare, importParams, sameGrinder, IMPORT_URL, COFFEE_KEYS } from './share.js';
 import { FAMILIES, noteName, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
 import { stepsOf, defaultSteps, cleanSteps, stepLabel, stepAt, scaleParams, STEP_KEYS } from './steps.js';
-import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound } from './alerts.js';
+import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, scheduleReminders, notificationsAvailable } from './alerts.js';
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
 import * as ocr from './ocr.js';
@@ -311,6 +314,55 @@ function doseSheet() {
 <button class="btn big" data-act="closesheet">${t('Utiliser pour cette tasse')}</button>
 ${Math.abs(d - d0) > 0.01 ? `<button class="lnk" data-act="dosekeep">${t('Garder {g} g dans la recette', { g: fr(d) })}</button>` : ''}</div>`;
 }
+// Partage d'une recette : QR code à faire scanner, ou lien à envoyer. Rien d'autre du foyer n'est inclus.
+function sharedPayloadOf(r) {
+  const coffee = find('coffees', r.coffee_id);
+  return sharePayload({ coffee, roaster: find('roasters', coffee?.roaster_id)?.name || '', recipe: r, setup: find('setups', r.setup_id), from: myName() });
+}
+let qrLoading;
+const loadQr = () =>
+  window.qrcode
+    ? Promise.resolve(window.qrcode)
+    : (qrLoading ||= new Promise((ok, ko) => {
+        const s = document.createElement('script');
+        s.src = 'vendor/qrcode.js';
+        s.onload = () => (window.qrcode ? ok(window.qrcode) : ko(new Error(t('Erreur'))));
+        s.onerror = ko;
+        document.head.appendChild(s);
+      }));
+function shareSheet() {
+  const r = find('recipes', U.form?.id);
+  if (!r) return '';
+  const link = shareLink(sharedPayloadOf(r));
+  loadQr()
+    .then((qrcode) => {
+      const q = qrcode(0, 'M');
+      q.addData(link);
+      q.make();
+      const box = root.querySelector('#qrbox');
+      if (box) box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    })
+    .catch(() => {});
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Partager cette recette')}"><span class="grab"></span><h2>${t('Partager cette recette')}</h2>
+<p class="sm">${t('À scanner avec l’appareil photo d’un téléphone où Coffeegeny est installé, ou à envoyer. Seuls le café et la recette sont partagés, avec ton prénom.')}</p>
+<div id="qrbox" class="qr"><span class="sm">${t('Chargement…')}</span></div>
+<button class="btn big" data-act="sharelink">${ic('share')}${t('Envoyer le lien')}</button></div>`;
+}
+// Recette reçue : aperçu, puis ajout aux cafés du foyer sur le poste actif.
+function importScreen() {
+  const p = U.importing;
+  if (!p) return `${topBack(t('Recette partagée'))}<div class="card empty"><b>${t('Lien illisible')}</b><span class="sm">${t('Vérifie que le lien ou le code a été copié en entier.')}</span></div>`;
+  const setup = currentSetup();
+  const m = methodOf(p.r.m);
+  const params = importParams(p, setup);
+  const same = sameGrinder(p, setup);
+  return `${topBack(t('Recette partagée'))}
+${p.f ? `<p class="sm">${t('Envoyée par {name}', { name: E(p.f) })}</p>` : ''}
+<div class="card col"><b class="t1">${E(p.c.name)}</b><span class="sm">${E([p.ro, p.c.country, p.c.region, p.c.process].filter(Boolean).join(' · '))}</span>${p.c.profile ? `<span class="sm">${E(p.c.profile)}</span>` : ''}</div>
+<div class="card col"><b>${E(p.r.mn || mName(m))}${p.r.n ? ` · ${E(p.r.n)}` : ''}</b><span class="big2">${E(headline(m, params) || '')}</span><span class="sm">${E(summary(m, params, p.g || ''))}</span>
+<span class="sm">${same ? t('Même moulin que toi ({g}) : la mouture est reprise.', { g: E(p.g) }) : p.g ? t('Son moulin ({g}) n’est pas le tien : la mouture sera à trouver.', { g: E(p.g) }) : ''}</span></div>
+${setup ? `<button class="btn big" data-act="importdo" ${U.busy ? 'disabled' : ''}>${ic('plus')}${t('Ajouter à mes cafés')}</button><span class="sm">${t('Sur le poste « {name} ».', { name: E(setup.name) })}</span>` : `<span class="sm">${t('Crée d’abord ton poste café.')}</span>`}`;
+}
 function launchButton() {
   const mode = measureMode();
   if (mode === 'photo') return `<button class="launch" data-act="launch">${ic('camera')}<span>${t('Photo de<br>la balance')}</span></button>`;
@@ -561,7 +613,7 @@ function history() {
     .join('');
   const avg = scope === 'coffee' ? tasteAverage(list) : { n: 0 };
   const prof = avg.n && ratedCount(avg.values) >= 3 ? `<div class="card radarc">${radar([{ values: avg.values, cls: 'avg' }], t('Profil moyen'))}<div class="legend"><span class="avg">${tn(avg.n, 'Profil moyen · {n} tasse notée', 'Profil moyen · {n} tasses notées')}</span></div></div>` : '';
-  return `${topBack(scope === 'coffee' && coffee ? coffee.name : t('Historique'))}
+  return `${topBack(scope === 'coffee' && coffee ? coffee.name : t('Historique'), `<button class="ib" data-act="go" data-v="stats" aria-label="${t('Statistiques')}">${ic('chart')}</button>`)}
 <label class="search">${ic('search')}<input type="search" data-in="hq.q" value="${E(H.q)}" placeholder="${t('Café, torréfacteur, pays, arôme…')}" aria-label="${t('Rechercher')}" autocomplete="off"></label>
 ${usedMethods.length > 1 ? `<div class="chips"><button class="chip ${H.method ? '' : 'on'}" data-act="hmethod" data-v="">${t('Toutes les méthodes')}</button>${usedMethods.map((m) => `<button class="chip ${H.method === m.id ? 'on' : ''}" data-act="hmethod" data-v="${m.id}">${E(mName(m))}</button>`).join('')}</div>` : ''}
 <div class="chips"><button class="chip ${scope === 'coffee' ? 'on' : ''}" data-act="hscope" data-v="coffee" ${searching ? 'disabled' : ''}>${t('Ce café')}</button><button class="chip ${scope === 'all' ? 'on' : ''}" data-act="hscope" data-v="all">${t('Tous les cafés')}</button><button class="chip ${H.best ? 'on' : ''}" data-act="hbest">★ ${t('Les meilleures')}</button><button class="chip ${H.cmp ? 'on' : ''}" data-act="cmpmode">${t('Comparer')}</button>${many ? `<span class="vsep"></span><button class="chip ${U.hist.who === 'me' ? 'on' : ''}" data-act="hwho" data-v="me">${t('Moi')}</button><button class="chip ${U.hist.who === 'all' ? 'on' : ''}" data-act="hwho" data-v="all">${t('Foyer')}</button>` : ''}</div>
@@ -599,6 +651,8 @@ ${data.isOwner() ? `<button class="chip" data-act="newcode">${t('Changer le code
 ${card('globe', t('Communauté'), `<span class="sm">${t('Partager anonymement les recettes validées du foyer (moulin, méthode, café et torréfacteur, mouture, ratio, temps) pour que d’autres partent d’un bon réglage. Ni prénom, ni e-mail, ni notes : seules des médianes d’au moins 3 foyers sont montrées.')}</span>
 ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share" ${d.household?.share_community ? 'checked' : ''}> ${t('Partager nos réglages avec la communauté')}</label>` : `<b>${t(d.household?.share_community ? 'Ce foyer partage ses réglages.' : 'Ce foyer ne partage pas ses réglages.')}</b><span class="sm">${t('Seul le propriétaire du foyer peut changer ce choix.')}</span>`}
 <span class="sm">${t('Les réglages de la communauté te sont proposés dans tous les cas, si ton moulin est dans le catalogue commun.')}</span>`)}
+${notificationsAvailable() ? card('clock', t('Rappels'), `<label class="chk"><input type="checkbox" data-in="x.reminders" ${remindersOn() ? 'checked' : ''}> ${t('Me prévenir sur le téléphone')}</label><span class="sm">${t('Quand un café a fini son repos ou commence à vieillir, quand un paquet est presque vide, et quand un cold brew est prêt.')}</span>`) : ''}
+${card('share', t('Recette partagée'), `<span class="sm">${t('Quelqu’un t’a envoyé une recette Coffeegeny ? Colle le lien ou le code ici.')}</span><label class="fld wide"><span>${t('Lien ou code')}</span><textarea rows="2" data-in="x.importtext">${E(U.importText || '')}</textarea></label><button class="chip" data-act="importpaste">${t('Voir la recette')}</button>`)}
 ${card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imprimer ou envoyer, et tes tasses et tes cafés en tableau (Excel, Numbers, Google Sheets).')}</span>
 <div class="chips"><button class="chip" data-act="exppdf" ${U.busy ? 'disabled' : ''}>${t('Carnet PDF')}</button><button class="chip" data-act="expcsv" data-v="brews">${t('Tasses (CSV)')}</button><button class="chip" data-act="expcsv" data-v="coffees">${t('Cafés (CSV)')}</button></div>`)}
 ${card('shield', t('Mes données'), `<span class="sm">${t('Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.')}</span>
@@ -706,6 +760,7 @@ ${m.clock === 'time' ? `<div class="grid2">${field(t('Temps cible mini'), 'f.tar
 ${m.clock ? stepsEditor(F, m) : ''}
 <label class="fld wide"><span>${t('Notes')}</span><textarea rows="3" data-in="f.notes">${E(F.notes)}</textarea></label>
 <button class="btn big" data-act="saverecipe" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>
+${F.id ? `<button class="btn sec" data-act="sheet" data-v="share">${ic('share')}${t('Partager cette recette')}</button>` : ''}
 ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic('trash')}${t('Supprimer la recette')}</button>` : ''}`;
 }
 
@@ -740,6 +795,35 @@ ${D().custom_methods.length ? `<div class="members">${D().custom_methods.map((r)
 <button class="btn big" data-act="savesetup" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>
 ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delsetup">${ic('trash')}${t('Supprimer ce poste')}</button>` : ''}`;
 }
+
+/* ---------- statistiques et bilan ---------- */
+function statsScreen() {
+  const d = D();
+  const S = (U.stats ||= { period: 'year', who: 'all' });
+  const now = new Date();
+  const from = S.period === '30' ? new Date(+now - 30 * 86400000) : S.period === 'year' ? new Date(now.getFullYear(), 0, 1) : null;
+  const st = computeStats(d, { from, who: S.who === 'me' ? me() : 'all' });
+  const many = d.people.length > 1;
+  const tile = (v, l) => `<div class="stile"><b>${v}</b><span class="sm">${E(l)}</span></div>`;
+  const bars = (title, rows, label = (x) => x.key) => {
+    if (!rows.length) return '';
+    const max = rows[0].count;
+    return `<div class="card col"><div class="stitle">${title}</div>${rows.map((x) => `<div class="flbar"><span>${E(label(x))}</span><i style="width:${Math.max(6, (x.count / max) * 100)}%;background:var(--brand)"></i><b>${x.count}</b></div>`).join('')}</div>`;
+  };
+  if (!st.cups) return `${topBack(t('Statistiques'))}${statsChips(S, many)}<div class="card empty"><b>${t('Pas encore de tasse sur cette période')}</b></div>`;
+  return `${topBack(t('Statistiques'))}
+${statsChips(S, many)}
+<div class="stiles">${tile(st.cups, tn(st.cups, 'tasse', 'tasses'))}${tile(fr(st.perWeek, 1), t('par semaine'))}${tile(st.grams >= 1000 ? `${fr(st.grams / 1000, 2)} kg` : `${st.grams} g`, t('de café'))}${st.priced ? tile(E(money(st.spent)), t('dépensés')) : ''}${st.rating.n ? tile(`★ ${fr(st.rating.avg, 1)}`, t('note moyenne')) : ''}${tile(st.days, tn(st.days, 'jour de café', 'jours de café'))}</div>
+${S.period !== '30' ? `<div class="card col"><div class="stitle">${ic('clock')}${t('Ton année {y}', { y: now.getFullYear() })}</div>${yearHeatmap(st.byDay, now.getFullYear())}<div class="legend heatl"><span>${t('moins')}</span><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>${t('plus')}</span></div></div>` : ''}
+${st.best ? `<div class="card col"><div class="stitle">★ ${t('Ton meilleur café')}</div><b>${E(st.best.name)}</b><span class="sm">${t('{avg}/5 de moyenne sur {n} tasses notées', { avg: fr(st.best.avg, 1), n: st.best.n })}</span></div>` : ''}
+${bars(t('Cafés les plus bus'), st.coffees, (x) => x.name)}
+${bars(t('Torréfacteurs'), st.roasters)}
+${bars(t('Origines'), st.countries)}
+${bars(t('Méthodes'), st.methods, (x) => mName(methodOf(x.key)))}
+${st.flavors.length ? `<div class="card col"><div class="stitle">${ic('flask')}${t('Ta signature aromatique')}</div>${st.flavors.map((x) => `<div class="flbar"><span>${E(x.name)}</span><i style="width:${Math.max(8, (x.n / st.flavors[0].n) * 100)}%;background:${x.color}"></i><b>${x.n}</b></div>`).join('')}</div>` : ''}`;
+}
+const statsChips = (S, many) =>
+  `<div class="chips">${[['30', t('30 jours')], ['year', t('Cette année')], ['all', t('Depuis le début')]].map(([k, l]) => `<button class="chip ${S.period === k ? 'on' : ''}" data-act="stperiod" data-v="${k}">${E(l)}</button>`).join('')}${many ? `<span class="vsep"></span><button class="chip ${S.who === 'me' ? 'on' : ''}" data-act="stwho" data-v="me">${t('Moi')}</button><button class="chip ${S.who === 'all' ? 'on' : ''}" data-act="stwho" data-v="all">${t('Foyer')}</button>` : ''}</div>`;
 
 /* ---------- comparaison de deux tasses ---------- */
 function compareScreen() {
@@ -806,6 +890,16 @@ function syncWidget() {
   const sub = [r ? recipeLabel(r) : mName(m), headline(m, p), num(p.grind) !== null ? `${grinderName(setup)} ${fr(num(p.grind), 2)}` : ''].filter(Boolean).join(' · ');
   updateWidget({ title: coffee.name, subtitle: sub, action: t('Lancer') });
 }
+// Rappels : recalculés quand les données changent (fraîcheur, stock, cold brew), au plus une fois par minute.
+let remindersT;
+function syncReminders() {
+  clearTimeout(remindersT);
+  remindersT = setTimeout(() => {
+    if (!D().profile?.household_id) return;
+    scheduleReminders(remindersOn() ? planReminders(D()) : []);
+  }, 1500);
+}
+data.onChange(syncReminders);
 // Bouton du widget : on lance la tasse dès que les données du foyer sont là.
 let launchWanted = false;
 function widgetLaunch() {
@@ -837,7 +931,7 @@ function renderNow() {
     U.updPending = false;
     U.sheet = 'update';
   }
-  const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen };
+  const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
   let html;
   try {
     html = (screens[U.screen] || matin)();
@@ -850,7 +944,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'update' ? updateSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (focus) {
@@ -1044,6 +1138,43 @@ const ACT = {
     } else go('result');
   },
   rescan: () => readScale(false),
+  sharelink: async () => {
+    const r = find('recipes', U.form?.id);
+    const coffee = find('coffees', r.coffee_id);
+    await supa.shareText(`${t('Ma recette Coffeegeny : {name}', { name: coffee?.name || '' })}\n${shareLink(sharedPayloadOf(r))}`, coffee?.name || 'Coffeegeny');
+  },
+  importpaste: () => {
+    U.importing = readShare(U.importText);
+    if (!U.importing) throw new Error(t('Lien illisible'));
+    go('import');
+  },
+  importdo: () =>
+    busy(async () => {
+      const p = U.importing;
+      const d = D();
+      const setup = currentSetup();
+      let roaster_id = null;
+      if (p.ro) roaster_id = similarRoaster(d.roasters, p.ro)?.id || (await data.save('roasters', { name: p.ro })).id;
+      let coffee = d.coffees.find((c) => norm(c.name) === norm(p.c.name) && c.roaster_id === roaster_id && c.status !== 'done');
+      if (!coffee) {
+        const row = { roaster_id, decaf: !!p.c.decaf };
+        for (const k of COFFEE_KEYS) if (k !== 'decaf') row[k] = String(p.c[k] || '');
+        coffee = await data.save('coffees', row);
+      }
+      // Méthode de la recette absente du poste : on l'ajoute.
+      if (!setupMethods(setup).some((x) => x.id === p.r.m)) await data.save('setups', { id: setup.id, methods: [...(setup.methods || []), p.r.m] });
+      const m = methodOf(p.r.m);
+      const params = importParams(p, setup);
+      const variant = (p.r.n || `${mName(m)} ${fmtRatio(ratioOf(m, params))}`).trim() + (p.f ? ` · ${p.f}` : '');
+      const lo = num(p.r.tl);
+      const hi = num(p.r.th);
+      const rec = await data.save('recipes', { coffee_id: coffee.id, setup_id: setup.id, method_id: p.r.m, variant: variant.slice(0, 60), status: 'test', params, notes: '', target_lo: lo > 0 && hi >= lo ? lo : null, target_hi: lo > 0 && hi >= lo ? hi : null });
+      await data.setProfile({ current_coffee_id: coffee.id, current_recipe_id: rec.id });
+      U.importing = null;
+      U.importText = '';
+      home();
+      flash(t('Recette ajoutée à tes cafés'));
+    }),
   dosestep: (v) => {
     const r = currentRecipe();
     const step = (methodOf(r.method_id)?.base || r.method_id) === 'm-espresso' ? 0.5 : 1;
@@ -1147,6 +1278,8 @@ const ACT = {
   hwho: (v) => (U.hist.who = v),
   hmethod: (v) => (U.hist.method = v),
   hbest: () => (U.hist.best = !U.hist.best),
+  stperiod: (v) => (U.stats.period = v),
+  stwho: (v) => (U.stats.who = v),
   cmpmode: () => (U.hist.cmp = U.hist.cmp ? null : []),
   cmppick: (v) => {
     const c = U.hist.cmp;
@@ -1566,6 +1699,15 @@ async function onChange(el) {
     await data.setProfile({ display_name: v });
     return flash(t('Prénom mis à jour'));
   }
+  if (k === 'x.reminders') {
+    setReminders(el.checked);
+    syncReminders();
+    return flash(t(el.checked ? 'Rappels activés' : 'Rappels désactivés'));
+  }
+  if (k === 'x.importtext') {
+    U.importText = el.value;
+    return;
+  }
   if (k === 'x.sound') {
     setSound(el.checked);
     if (el.checked) {
@@ -1722,6 +1864,16 @@ export function init(el) {
     if (!['chrono', 'result', 'coffee', 'recipe', 'setup', 'auth'].includes(U.screen)) render();
   });
   listenWidgetLaunch(widgetLaunch);
+  // Lien de recette partagée (QR code scanné, lien touché) : aperçu dès que les données sont là.
+  const onImport = (url) => {
+    if (!url || !url.startsWith(IMPORT_URL)) return;
+    U.importing = readShare(url);
+    U.stack = ['matin'];
+    U.screen = 'import';
+    render();
+  };
+  window.Capacitor?.Plugins?.App?.addListener?.('appUrlOpen', ({ url }) => onImport(url));
+  window.Capacitor?.Plugins?.App?.getLaunchUrl?.().then((r) => onImport(r?.url)).catch(() => {});
   // Le réseau annoncé n'est pas toujours prêt à la seconde : on attend un peu, et on réessaie tant que des
   // modifications attendent.
   window.addEventListener('online', () => setTimeout(syncNow, 1500));

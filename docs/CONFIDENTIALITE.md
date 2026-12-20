@@ -16,7 +16,7 @@ Uniquement pour faire fonctionner l’appli : te connecter, retrouver tes régla
 
 ## Qui y a accès
 
-Toi, et les membres du foyer que tu rejoins ou que tu invites avec ton code : ils voient les cafés, recettes, postes et tasses du foyer, ainsi que ton prénom. Aucune donnée n’est vendue ni cédée.
+Toi, et les membres du foyer que tu rejoins ou que tu invites avec ton code : ils voient les cafés, recettes, postes et tasses du foyer, ainsi que ton prénom. Si tu partages une recette (lien ou QR code), il contient seulement ce café, cette recette et ton prénom, et part où tu l’envoies. Les rappels sont calculés et programmés sur le téléphone. Aucune donnée n’est vendue ni cédée.
 
 ## Partage avec la communauté (facultatif)
 
