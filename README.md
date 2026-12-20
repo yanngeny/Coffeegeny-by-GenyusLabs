@@ -28,6 +28,8 @@ Ensuite, Coffeegeny propose le réglage de demain, d’après la dégustation, l
 ## Ce que fait l’appli
 
 - **Photo de l’étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes, date de torréfaction, poids du paquet). La lecture se fait sur le téléphone, hors ligne, et la photo est effacée aussitôt lue.
+- **Une mouture qui apprend** : tu indiques la graduation de ton moulin (mini et maxi), l’appli mesure sur tes tasses combien de secondes fait gagner un cran et calcule le réglage idéal à partir des dernières tasses du café. Un nouveau café démarre avec une mouture estimée d’après tes autres cafés.
+- **Mouture ou ratio** : quand le temps est bon, la dégustation décide. Acide, la tasse s’allonge ; amère ou plate, elle se raccourcit ; acide et amère à la fois, c’est la préparation qu’il faut soigner.
 - **Toutes les méthodes**, chacune avec ses propres champs, et le ratio calculé automatiquement.
 - **Postes café** : une machine, un moulin, des méthodes. Une recette réglée sur un poste sert de point de départ sur un autre.
 - **Fraîcheur et stock** : l’âge du café (au repos, au top, encore bon, vieillit, avec des repères différents pour l’espresso et les filtres) et ce qu’il reste dans le paquet, déduit de chaque tasse. L’appli prévient quand le paquet est presque fini, et le conseil tient compte de l’âge du café.

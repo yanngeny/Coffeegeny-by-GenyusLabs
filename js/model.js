@@ -122,56 +122,7 @@ export function summary(method, p = {}, grinderName = '') {
 
 export const targetOf = (recipe, method) => (recipe?.target_lo && recipe?.target_hi ? [recipe.target_lo, recipe.target_hi] : method?.target || null);
 
-/* ---------- conseil pour la tasse suivante ---------- */
-
-// D'après la dégustation d'abord (amertume / astringence → ouvrir ; acidité → affiner), puis d'après le temps
-// quand la méthode a une plage cible. Renvoie { dir: 'coarser' | 'finer' | null, grind, text }.
-export function nextAdvice(method, params, taste, target, setup, fresh = null) {
-  const a = baseAdvice(method, params, taste, target, setup);
-  const hint = freshHint(fresh, method, a.dir);
-  if (hint) a.text = `${a.text} ${hint}`;
-  return a;
-}
-// Ce que l'âge du café change au réglage : trop frais il dégaze (tasses irrégulières), en vieillissant il coule plus vite.
-function freshHint(fresh, method, dir) {
-  if (!fresh) return '';
-  if (fresh.phase === 'rest') return t('Café torréfié il y a {n} j : il dégaze encore et les tasses varient d’un jour à l’autre, corrige par petites touches.', { n: fresh.days });
-  if (fresh.phase === 'old' && (dir === 'finer' || (method?.clock === 'time' && dir === null))) return t('À {n} j, le café coule plus vite en vieillissant : affiner peu à peu est normal.', { n: fresh.days });
-  return '';
-}
-function baseAdvice(method, params, taste, target, setup) {
-  const secs = num(params?.[method?.clock]);
-  const g = num(params?.grind);
-  const up = setup?.coarser_up !== false;
-  const step = num(setup?.grind_step) || 0.5;
-  const tooBitter = (taste?.bitterness ?? -1) >= 4 || (taste?.astringency ?? -1) >= 4;
-  const tooSour = (taste?.acidity ?? -1) >= 4;
-  let dir = null;
-  let why = '';
-  if (tooBitter && !tooSour) {
-    dir = 'coarser';
-    why = t((taste.bitterness ?? 0) >= 4 ? 'Amer' : 'Astringent');
-  } else if (tooSour && !tooBitter) {
-    dir = 'finer';
-    why = t('Acide');
-  } else if (target && secs !== null && method?.clock === 'time') {
-    if (secs > target[1]) {
-      dir = 'coarser';
-      why = t('{time}, trop lent', { time: fmtTime(secs) });
-    } else if (secs < target[0]) {
-      dir = 'finer';
-      why = t('{time}, trop rapide', { time: fmtTime(secs) });
-    }
-  }
-  if (!dir) {
-    const inTarget = target && secs !== null && method?.clock === 'time' ? ` ${t('{time}, dans la cible {lo}–{hi} s.', { time: fmtTime(secs), lo: target[0], hi: target[1] })}` : '';
-    return { dir: null, grind: g, text: `${t('Rien à changer.')}${inTarget}` };
-  }
-  const grind = g === null ? null : Math.round((dir === 'coarser' ? (up ? g + step : g - step) : up ? g - step : g + step) * 100) / 100;
-  const effect = t(dir === 'coarser' ? 'un cran plus gros adoucit la tasse' : 'un cran plus fin donne plus de corps et de douceur');
-  const title = dir === 'coarser' ? (grind === null ? t('Ouvre la mouture d’un cran') : t('Ouvre la mouture à {g}', { g: fr(grind, 2) })) : grind === null ? t('Affine la mouture d’un cran') : t('Affine la mouture à {g}', { g: fr(grind, 2) });
-  return { dir, grind, text: t('{why} : {effect}.', { why, effect }), title };
-}
+/* ---------- conseil pour la tasse suivante : voir advice.js ---------- */
 
 /* ---------- recettes ---------- */
 

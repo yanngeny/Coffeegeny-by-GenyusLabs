@@ -4,10 +4,11 @@ import * as data from './data.js';
 import * as supa from './supa.js';
 import {
   FIELDS, METHODS, DEFAULTS, TASTE, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
-  headline, summary, targetOf, nextAdvice, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
+  headline, summary, targetOf, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
   freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from './model.js';
 import { radar, ratedCount } from './radar.js';
+import { nextAdvice, grindScale, learnedStart } from './advice.js';
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate, releaseNotes } from './update.js';
 import * as ocr from './ocr.js';
@@ -113,6 +114,14 @@ const recipeLabel = (r) => r.variant || `${mName(methodOf(r.method_id))} ${fmtRa
 // Paramètres de départ pour un café sur ce poste quand il n'a pas encore de recette.
 function firstParams(coffee, methodId, setup) {
   const sp = startingPoint(D(), coffee.id, methodId, setup);
+  if (!sp) {
+    const ls = learnedStart(D(), setup, methodId, coffee.id);
+    if (ls) return { params: { ...(DEFAULTS[methodId] || {}), grind: ls.grind }, note: tn(ls.n, 'Mouture estimée d’après ton autre café.', 'Mouture estimée d’après tes {n} autres cafés.') };
+  }
+  if (sp && !sp.sameGrinder) {
+    const ls = learnedStart(D(), setup, methodId, coffee.id);
+    if (ls) sp.params = { ...sp.params, grind: ls.grind };
+  }
   return sp ? { params: sp.params, note: `${t('Repris du poste « {name} ».', { name: sp.from?.name || '?' })} ${t(sp.sameGrinder ? 'Même moulin : mouture à vérifier.' : 'Moulin différent : mouture à trouver.')}` } : { params: { ...(DEFAULTS[methodId] || {}) }, note: '' };
 }
 
@@ -220,7 +229,7 @@ function matin() {
     const mid = U.firstMethod && methods.some((x) => x.id === U.firstMethod) ? U.firstMethod : methods[0].id;
     const fp = firstParams(coffee, mid, setup);
     body = `${methods.length > 1 ? `<div class="seg" role="tablist" aria-label="${t('Méthode')}">${methods.map((x) => `<button role="tab" class="${x.id === mid ? 'on' : ''}" data-act="firstmethod" data-v="${x.id}">${E(mName(x))}</button>`).join('')}</div>` : ''}
-<div class="recipe-big static"><span class="big">${E(headline(methodOf(mid), fp.params) || mName(methodOf(mid)))}</span><span class="sub">${t('Première tasse de ce café ici')}${fp.note ? ' · ' + E(fp.note) : ''}</span></div>`;
+<div class="recipe-big static"><span class="big">${E(headline(methodOf(mid), fp.params) || mName(methodOf(mid)))}</span><span class="sub">${num(fp.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(fp.params.grind), 2)}</b> · ` : ''}${t('Première tasse de ce café ici')}${fp.note ? ' · ' + E(fp.note) : ''}</span></div>`;
   }
   const mid0 = r?.method_id || U.firstMethod || setupMethods(setup)[0].id;
   const pack = packLine(coffee, mid0, r?.params?.dose ?? DEFAULTS[mid0]?.dose);
@@ -365,9 +374,9 @@ function done() {
   const web = ratedCount(brew.taste) >= 3 ? `<div class="card radarc">${radar([...(before.n ? [{ values: before.values, cls: 'avg' }] : []), { values: brew.taste, cls: 'cur' }])}<div class="legend"><span class="cur">${t('Cette tasse')}</span>${before.n ? `<span class="avg">${tn(before.n, 'Moyenne de la précédente', 'Moyenne des {n} précédentes')}</span>` : ''}</div></div>` : '';
   return `<div class="donep"><div class="okc">${ic('check')}</div><h1>${t('Bonne dégustation')}</h1><p class="sm">${E(line)}</p>
 ${web}
-${advice.dir ? `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.title)}</b><span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
+${advice.kind ? `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.title)}</b><span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
 <div class="grow"></div>
-${advice.dir && advice.grind !== null ? `<button class="btn big" data-act="applyadv">${t('Retenir {g} pour demain', { g: fr(advice.grind, 2) })}</button><button class="lnk" data-act="finish">${t('Garder {g}', { g: fr(g, 2) })}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}${t('Valider la recette')}</button><button class="lnk" data-act="finish">${t('Plus tard')}</button>` : `<button class="btn big" data-act="finish">${t('Terminer')}</button>`}</div>`;
+${advice.kind === 'grind' && advice.grind !== null ? `<button class="btn big" data-act="applyadv">${t('Retenir {g} pour demain', { g: fr(advice.grind, 2) })}</button><button class="lnk" data-act="finish">${t('Garder {g}', { g: fr(g, 2) })}</button>` : advice.kind === 'ratio' ? `<button class="btn big" data-act="applyadv">${t('Retenir {r} pour demain', { r: `1:${fr(advice.ratio, 2)}` })}</button><button class="lnk" data-act="finish">${t('Garder {r}', { r: fmtRatio(ratioOf(m, recipe.params)) })}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}${t('Valider la recette')}</button><button class="lnk" data-act="finish">${t('Plus tard')}</button>` : `<button class="btn big" data-act="finish">${t('Terminer')}</button>`}</div>`;
 }
 
 /* ---------- choix du café (panneau du bas) ---------- */
@@ -499,7 +508,8 @@ function setupForm() {
 ${field(t('Nom du poste'), 's.name', F.name, { wide: true, ph: t('Cuisine') })}
 ${field(t('Machine'), 's.machine', F.machine, { wide: true, ph: 'Lelit PL41EM' })}
 ${field(t('Moulin'), 's.grinder', F.grinder, { wide: true, ph: 'DF54' })}
-${field(t('Pas d’un cran du moulin'), 's.grind_step', F.grind_step, { wide: true, mode: 'decimal' })}
+<div class="grid2">${field(t('Graduation mini'), 's.grind_min', F.grind_min, { mode: 'decimal', ph: '0' })}${field(t('Graduation maxi'), 's.grind_max', F.grind_max, { mode: 'decimal', ph: '90' })}</div>
+<span class="sm">${t('Les chiffres extrêmes du moulin. L’appli en déduit la précision d’un cran et apprend, tasse après tasse, combien de secondes il fait gagner.')}</span>
 <label class="chk"><input type="checkbox" data-in="s.coarser_up" ${F.coarser_up ? 'checked' : ''}> ${t('Un chiffre plus haut donne une mouture plus grosse')}</label>
 <div class="sec">${t('Méthodes utilisées ici')}</div>
 <div class="chips">${METHODS.map((m) => `<button class="chip ${F.methods.includes(m.id) ? 'on' : ''}" data-act="smethod" data-v="${m.id}">${E(mName(m))}</button>`).join('')}</div>
@@ -614,7 +624,7 @@ function localizeLabel(found) {
   if (out.name) out.name = out.name.replace(/^Décaféiné /, `${t('Décaféiné')} `).replace(/^Assemblage$/, t('Assemblage'));
   return out;
 }
-const stepOf = (key, setup) => (key === 'grind' ? num(setup?.grind_step) || 0.5 : 1);
+const stepOf = (key, setup) => (key === 'grind' ? grindScale(setup).res : 1);
 
 const ACT = {
   back: () => back(),
@@ -743,7 +753,11 @@ const ACT = {
       const params = cleanParams(m, R.params);
       const brew = await data.save('brews', { coffee_id: R.coffeeId, setup_id: currentSetup().id, recipe_id: recipe.id, method_id: m.id, params, taste: cleanTaste(R.taste), notes: R.notes.trim() });
       if (D().profile.current_coffee_id !== R.coffeeId || D().profile.current_recipe_id !== recipe.id) await data.setProfile({ current_coffee_id: R.coffeeId, current_recipe_id: recipe.id });
-      U.done = { brew, recipe, advice: nextAdvice(m, params, brew.taste, R.target, currentSetup(), freshOf(find('coffees', R.coffeeId), m.id)) };
+      const setup = currentSetup();
+      const byDate = (a, b) => String(b.brewed_at).localeCompare(String(a.brewed_at));
+      const pool = D().brews.filter((b) => b.setup_id === setup.id && b.method_id === m.id).sort(byDate);
+      const learn = { pool, history: pool.filter((b) => b.coffee_id === R.coffeeId) };
+      U.done = { brew, recipe, advice: nextAdvice(m, params, brew.taste, R.target, setup, freshOf(find('coffees', R.coffeeId), m.id), learn) };
       U.run = null;
       U.stack = [];
       U.screen = 'done';
@@ -751,8 +765,12 @@ const ACT = {
   applyadv: () =>
     busy(async () => {
       const { recipe, advice } = U.done;
-      await data.save('recipes', { id: recipe.id, params: { ...recipe.params, grind: advice.grind }, status: recipe.status === 'ok' ? 'tune' : recipe.status === 'test' ? 'tune' : recipe.status });
-      flash(t('Mouture {g} retenue', { g: fr(advice.grind, 2) }));
+      const params = advice.kind === 'ratio' ? { ...recipe.params, [advice.change.key]: advice.change.value } : { ...recipe.params, grind: advice.grind };
+      const m = methodOf(recipe.method_id);
+      // La recette porte le ratio dans son nom par défaut : on le tient à jour s'il n'a pas été renommé.
+      const auto = recipe.variant === `${mName(m)} ${fmtRatio(ratioOf(m, recipe.params))}`.trim();
+      await data.save('recipes', { id: recipe.id, params, status: recipe.status === 'ok' || recipe.status === 'test' ? 'tune' : recipe.status, ...(auto ? { variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim() } : {}) });
+      flash(advice.kind === 'ratio' ? t('Ratio {r} retenu', { r: `1:${fr(advice.ratio, 2)}` }) : t('Mouture {g} retenue', { g: fr(advice.grind, 2) }));
       home();
     }),
   validate: () =>
@@ -906,12 +924,12 @@ const ACT = {
 
   // postes
   newsetup: () => {
-    U.form = { id: null, name: D().setups.length ? '' : t('Cuisine'), machine: '', grinder: '', grind_step: fr(0.5, 2), coarser_up: true, methods: ['m-espresso'] };
+    U.form = { id: null, name: D().setups.length ? '' : t('Cuisine'), machine: '', grinder: '', grind_min: '', grind_max: '', coarser_up: true, methods: ['m-espresso'] };
     go('setup');
   },
   editsetup: (v) => {
     const s = find('setups', v);
-    U.form = { ...s, grind_step: fr(num(s.grind_step) ?? 0.5, 2), methods: [...(s.methods || [])] };
+    U.form = { ...s, grind_min: s.grind_min ?? '', grind_max: s.grind_max ?? '', methods: [...(s.methods || [])] };
     go('setup');
   },
   smethod: (v) => {
@@ -923,7 +941,10 @@ const ACT = {
       const F = U.form;
       if (!String(F.name || '').trim()) throw new Error(t('Donne un nom au poste'));
       if (!F.methods.length) throw new Error(t('Choisis au moins une méthode'));
-      const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(F.grinder || '').trim(), grind_step: num(F.grind_step) || 0.5, coarser_up: !!F.coarser_up, methods: F.methods });
+      const lo = num(F.grind_min);
+      const hi = num(F.grind_max);
+      if ((lo === null) !== (hi === null) || (lo !== null && !(hi > lo))) throw new Error(t('Graduation du moulin : indique le mini et le maxi (le maxi plus grand).'));
+      const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(F.grinder || '').trim(), grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
       if (!F.id && !find('setups', D().profile.current_setup_id)) await data.setProfile({ current_setup_id: saved.id });
       back();
       flash(t('Poste enregistré'));

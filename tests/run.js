@@ -4,10 +4,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, nextAdvice, startingPoint,
+  num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, startingPoint,
   similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
+import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart } from '../js/advice.js';
 import { setLang, t as tr, tn, lang } from '../js/i18n.js';
 import EN from '../js/lang/en.js';
 import { allKeys } from './i18n-keys.js';
@@ -60,32 +61,87 @@ t('ratio et titres de recette', () => {
   assert.equal(summary(pis, { dose: 30, water: 480, steep: 240 }, 'DF54'), '30 g / 480 g · 4:00');
 });
 
-t('conseil : la dégustation prime, puis le temps', () => {
+t('conseil : le temps d’abord, puis la dégustation choisit entre ratio et mouture', () => {
   const esp = methodOf('m-espresso');
-  const df54 = { coarser_up: true, grind_step: 0.5 };
+  const df54 = { coarser_up: true, grind_step: 0.5 }; // ancien poste, sans plage
   const tgt = [25, 33];
-  let a = nextAdvice(esp, { time: 30, grind: 18 }, { bitterness: 4 }, tgt, df54);
-  assert.equal(a.dir, 'coarser');
-  assert.equal(a.grind, 18.5);
-  assert.match(a.title, /Ouvre la mouture à 18,5/);
-  a = nextAdvice(esp, { time: 30, grind: 18 }, { acidity: 5 }, tgt, df54);
-  assert.equal(a.dir, 'finer');
-  assert.equal(a.grind, 17.5);
+  // temps bon, amer : tasse plus courte, mouture inchangée
+  let a = nextAdvice(esp, { dose: 18, out: 36, time: 30, grind: 18 }, { bitterness: 4 }, tgt, df54);
+  assert.equal(a.kind, 'ratio');
+  assert.deepEqual(a.change, { key: 'out', value: 32 });
+  assert.match(a.title, /Passe au ratio 1:1,75 \(32 g en tasse\)/);
+  assert.match(a.text, /La mouture ne bouge pas/);
+  // temps bon, acide : tasse plus longue
+  a = nextAdvice(esp, { dose: 18, out: 36, time: 30, grind: 18 }, { acidity: 4 }, tgt, df54);
+  assert.deepEqual([a.kind, a.change.value, a.ratio], ['ratio', 41, 2.25]);
+  // ratio déjà au plus long : on affine d'un cran
+  a = nextAdvice(esp, { dose: 18, out: 63, time: 30, grind: 18 }, { acidity: 5 }, tgt, df54);
+  assert.deepEqual([a.kind, a.dir, a.grind], ['grind', 'finer', 17.5]);
+  // sens du moulin inversé
   a = nextAdvice(esp, { time: 30, grind: 18 }, { acidity: 4 }, tgt, { coarser_up: false, grind_step: 1 });
   assert.equal(a.grind, 19);
+  // trop lent : mouture calculée (26 s d'écart, 6 s par unité, limité à 4 crans)
   a = nextAdvice(esp, { time: 55, grind: 18 }, {}, tgt, df54);
-  assert.equal(a.dir, 'coarser');
+  assert.deepEqual([a.kind, a.dir, a.grind], ['grind', 'coarser', 20]);
   assert.match(a.text, /trop lent/);
+  // trop rapide : 9 s d'écart → 1,5 plus fin
   a = nextAdvice(esp, { time: 20, grind: 18 }, { sweetness: 5 }, tgt, df54);
-  assert.equal(a.dir, 'finer');
+  assert.deepEqual([a.dir, a.grind], ['finer', 16.5]);
+  // dans la cible, rien à redire
   a = nextAdvice(esp, { time: 30, grind: 18 }, { bitterness: 2 }, tgt, df54);
-  assert.equal(a.dir, null);
+  assert.equal(a.kind, null);
   assert.match(a.text, /dans la cible/);
-  // amer et acide à la fois : on se fie au temps
+  // acide et amer : préparation
   a = nextAdvice(esp, { time: 30, grind: 18 }, { bitterness: 4, acidity: 4 }, tgt, df54);
-  assert.equal(a.dir, null);
-  // piston : pas de cible de temps
-  assert.equal(nextAdvice(methodOf('m-piston'), { steep: 240, grind: 30 }, {}, null, df54).dir, null);
+  assert.equal(a.kind, 'prep');
+  assert.match(a.text, /inégale/);
+  // piston : pas de cible ; acide → plus fin d'un pas large (3 % de la plage), plate → moins d'eau
+  const range = { coarser_up: true, grind_min: 0, grind_max: 90 };
+  assert.equal(nextAdvice(methodOf('m-piston'), { steep: 240, grind: 30 }, {}, null, range).kind, null);
+  a = nextAdvice(methodOf('m-piston'), { dose: 30, water: 480, steep: 240, grind: 30 }, { acidity: 4 }, null, range);
+  assert.deepEqual([a.dir, a.grind], ['finer', 27.5]);
+  a = nextAdvice(methodOf('m-piston'), { dose: 30, water: 480, steep: 240, grind: 30 }, { body: 1 }, null, range);
+  assert.deepEqual([a.kind, a.change], ['ratio', { key: 'water', value: 450 }]);
+});
+
+t('mouture : graduation du moulin et apprentissage sur les tasses', () => {
+  const esp = methodOf('m-espresso');
+  const df54 = { coarser_up: true, grind_min: 0, grind_max: 90 };
+  const sc = grindScale(df54);
+  assert.deepEqual([sc.range, sc.res], [90, 0.5]);
+  assert.equal(grindScale({ grind_min: 1, grind_max: 12 }).res, 0.1);
+  assert.equal(grindScale({ grind_min: 0, grind_max: 40 }).res, 0.25);
+  // tasses du café A : plus fin → plus lent, 6 s par unité ; café B : même pente
+  const b = (id, coffee, grind, time) => ({ id, coffee_id: coffee, brewed_at: id, params: { dose: 18, out: 36, grind, time } });
+  const pool = [b('6', 'A', 16, 34), b('5', 'A', 17, 28), b('4', 'A', 18, 22), b('3', 'B', 20, 30), b('2', 'B', 21, 24), b('1', 'B', 22, 18)];
+  const { k, n } = learnSlope(pool, sc);
+  assert.equal(n, 4);
+  assert.ok(k > 5 && k < 6, `pente apprise ${k}`);
+  assert.equal(learnSlope([], sc).k, priorSlope(sc));
+  // les trois tasses du café A pointent toutes vers ~16,8 : on y va (au demi-cran près)
+  const history = pool.filter((x) => x.coffee_id === 'A');
+  const a = nextAdvice(esp, history[0].params, {}, [25, 33], df54, null, { pool, history });
+  assert.deepEqual([a.dir, a.grind], ['coarser', 17]);
+  assert.match(a.text, /3 dernières tasses/);
+  // jamais plus de 5 % de la plage d'un coup, et jamais hors de la graduation
+  assert.equal(nextAdvice(esp, { time: 90, grind: 18 }, {}, [25, 33], df54).grind, 22.5);
+  assert.equal(nextAdvice(esp, { time: 90, grind: 89 }, {}, [25, 33], df54).grind, 90);
+});
+
+t('mouture de départ d’un nouveau café : d’après les autres cafés du poste', () => {
+  const d = {
+    recipes: [
+      { coffee_id: 'A', setup_id: 's', method_id: 'm-espresso', status: 'ok', params: { grind: 17 } },
+      { coffee_id: 'B', setup_id: 's', method_id: 'm-espresso', status: 'ok', params: { grind: 18.4 } },
+      { coffee_id: 'C', setup_id: 's', method_id: 'm-espresso', status: 'test', params: { grind: 25 } },
+      { coffee_id: 'D', setup_id: 'autre', method_id: 'm-espresso', status: 'ok', params: { grind: 40 } },
+    ],
+    brews: [],
+  };
+  assert.deepEqual(learnedStart(d, { id: 's', grind_min: 0, grind_max: 90 }, 'm-espresso', 'N'), { grind: 17.5, n: 2 });
+  assert.equal(learnedStart(d, { id: 's' }, 'm-piston', 'N'), null);
+  const d2 = { recipes: [], brews: [{ coffee_id: 'A', setup_id: 's', method_id: 'm-espresso', params: { grind: 19, time: 29 } }, { coffee_id: 'A', setup_id: 's', method_id: 'm-espresso', params: { grind: 12, time: 50 } }] };
+  assert.deepEqual(learnedStart(d2, { id: 's' }, 'm-espresso', 'N'), { grind: 19, n: 1 });
 });
 
 t('cible : celle de la recette, sinon celle de la méthode', () => {
@@ -320,8 +376,9 @@ t('traduction : anglais, pluriels, nombres et conseils', () => {
     assert.equal(fr(18.5), '18.5');
     assert.equal(headline(methodOf('m-piston'), { dose: 30, water: 480 }), '30 g · 480 g water');
     const a = nextAdvice(methodOf('m-espresso'), { grind: 18, time: 40 }, {}, [25, 33], { coarser_up: true, grind_step: 0.5 });
-    assert.equal(a.title, 'Grind coarser, at 18.5');
-    assert.equal(a.text, '40 s, too slow: one step coarser will soften the cup.');
+    assert.equal(a.title, 'Grind coarser, at 20');
+    assert.equal(a.text, '40 s, too slow: a coarser grind will soften the cup.');
+    assert.equal(nextAdvice(methodOf('m-espresso'), { dose: 18, out: 36, time: 30, grind: 18 }, { acidity: 4 }, [25, 33], {}).title, 'Switch to a 1:2.25 ratio (41 g in the cup)');
     assert.equal(freshLine(freshness('2026-12-17', 'm-espresso', new Date('2026-12-20T10:00:00'))), 'Day 3 · resting (ready in 4 d)');
     assert.equal(tasteLine({ acidity: 2, body: 4 }), 'Acidity 2 · Body 4');
     assert.match(radar([{ values: { acidity: 3, body: 2, sweetness: 4 }, cls: 'cur' }]), />Sweetness</);
