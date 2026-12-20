@@ -9,6 +9,7 @@ import {
 } from '../js/model.js';
 import { isNewer } from '../js/update.js';
 import { parseLabel } from '../js/label.js';
+import { parseScale } from '../js/scale.js';
 
 let n = 0;
 const t = (name, fn) => {
@@ -186,6 +187,23 @@ t('étiquette : assemblage, décaféiné, torréfacteur déjà connu, ferme', ()
   assert.equal(k.sca, '86,5');
   assert.equal(k.altitude, '1 650 – 1 900 m');
   assert.deepEqual(parseLabel(''), {});
+});
+
+t('balance : poids et temps lus sur l’écran', () => {
+  const E = { weight: 36, time: 30 };
+  assert.deepEqual(parseScale('0:28\n36.4 g', E), { time: 28, weight: 36.4 });
+  assert.deepEqual(parseScale('36.4\n0:29', E), { time: 29, weight: 36.4 });
+  assert.deepEqual(parseScale('FELICITA\n00:27\n35.8g\nTARE', E), { time: 27, weight: 35.8 });
+  assert.deepEqual(parseScale('0:55\n36,0 g', E), { time: 55, weight: 36 });
+  assert.deepEqual(parseScale('1:05\n40.2', E), { time: 65, weight: 40.2 });
+});
+
+t('balance : chiffres à segments mal lus et virgule perdue', () => {
+  const E = { weight: 36, time: 30 };
+  assert.deepEqual(parseScale('364\n0:31', E), { time: 31, weight: 36.4 });
+  assert.deepEqual(parseScale('3B.O g\n0:2B', E), { time: 28, weight: 38 });
+  assert.deepEqual(parseScale('28.3\n36.1', E), { weight: 36.1, time: 28 });
+  assert.deepEqual(parseScale('TARE\nMODE', E), {});
 });
 
 t('isNewer (mises à jour)', () => {

@@ -14,7 +14,7 @@ Coffeegeny remplace le carnet (ou le Google Doc) où l’on note ses réglages d
 ## Le matin, trois gestes
 
 1. **Lancer** : l’écran du matin affiche le café en cours et sa recette en très gros (18 g → 36 g, mouture 18, cible 25–33 s).
-2. **Stop** : un chrono plein écran, avec la plage de temps visée.
+2. **Mesurer**, à ta façon, et l’appli retient ton choix : le chrono intégré en plein écran, une **photo de l’écran de ta balance** (poids et temps se remplissent tout seuls), ou une saisie directe.
 3. **Enregistrer** : temps et poids déjà remplis (+ / −), et cinq curseurs facultatifs pour la dégustation : acidité, amertume, corps, douceur, astringence. Un curseur que tu ne touches pas n’est pas noté.
 
 Ensuite, Coffeegeny propose le réglage de demain, d’après la dégustation, le temps et le sens de ton moulin : « Amer : ouvre la mouture à 18,5 ». Un geste pour le retenir, ou pour valider la recette.
@@ -78,7 +78,7 @@ La configuration (secrets, connexion Google, base) est décrite dans [`docs/CONF
 
 - Partie communautaire : catalogue de machines et de moulins, réglages recommandés à partir de ceux des personnes qui ont le même équipement.
 - Stock : date de torréfaction, paquet bientôt fini.
-- Photo de l’écran de la balance.
+- Balances Bluetooth (selon les marques).
 - Version iPhone.
 
 ## Droits

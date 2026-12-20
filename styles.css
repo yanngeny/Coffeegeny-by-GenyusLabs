@@ -189,3 +189,8 @@ label.chk.left input{margin-top:2px;flex:none}
 .priv p{margin:0;font-size:15px;line-height:1.5;color:var(--text)}
 .members{display:flex;flex-direction:column;gap:6px}
 .code b{font-size:19px;letter-spacing:1px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.launch span{text-align:center;line-height:1.15}
+.lnk.mode{font-size:14px;color:var(--muted);font-weight:600;margin-top:-6px}
+.card.step.scanned{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok);background:var(--ok-soft)}
+.tiles.t3 .step:not(:first-child) .stepr b{font-size:23px}
+.tiles.t3 .step:not(:first-child) .sb{width:42px;height:42px}

@@ -10,6 +10,7 @@ import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
 import * as ocr from './ocr.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
+import { parseScale, MEASURE_MODES } from './scale.js';
 import { SECTIONS as PRIVACY, UPDATED as PRIVACY_DATE, CONTACT } from './privacy.js';
 import { VERSION } from './version.js';
 
@@ -77,6 +78,11 @@ function currentRecipe() {
   const list = recipesHere();
   return list.find((r) => r.id === D().profile?.current_recipe_id) || list[0] || null;
 }
+// Façon de mesurer, retenue par compte ; sans appareil photo (navigateur), la photo devient une saisie directe.
+const measureMode = () => {
+  const m = D().profile?.measure_mode || 'chrono';
+  return m === 'photo' && !ocr.available() ? 'manual' : m;
+};
 const setupMethods = (setup) => (setup?.methods?.length ? setup.methods : ['m-espresso']).map(methodOf).filter(Boolean);
 const grinderName = (setup) => setup?.grinder || 'Mouture';
 const recipeLabel = (r) => r.variant || `${methodOf(r.method_id)?.name || ''} ${fmtRatio(ratioOf(methodOf(r.method_id), r.params))}`.trim();
@@ -128,7 +134,7 @@ const field = (label, key, val, opts = {}) =>
   `<label class="fld${opts.wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}"><span>${E(label)}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
 const pill = (status) => `<span class="pill ${status}">${STATUS[status] || ''}</span>`;
 const stepper = (label, key, value, unit) =>
-  `<div class="card step"><span class="lbl">${E(label)}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="Moins">−</button><b>${E(value)}</b><button class="sb" data-act="step" data-v="${key}:1" aria-label="Plus">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
+  `<div class="card step${U.run?.scanned?.includes(key) ? ' scanned' : ''}"><span class="lbl">${E(label)}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="Moins">−</button><b>${E(value)}</b><button class="sb" data-act="step" data-v="${key}:1" aria-label="Plus">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
 
 /* ---------- connexion ---------- */
 function authScreen() {
@@ -198,9 +204,25 @@ function matin() {
 <button class="coffee-pick" data-act="sheet" data-v="coffees"><span class="over">Café en cours</span><span class="cname"><b>${E(coffee.name)}</b>${ic('down')}</span>${roaster ? `<span class="sm">${E(roaster)}</span>` : ''}</button>
 ${body}
 <div class="grow"></div>
-<button class="launch" data-act="launch">${ic('play')}<span>Lancer</span></button>
+${launchButton()}
+<button class="lnk mode" data-act="sheet" data-v="measure">${E(MEASURE_MODES[measureMode()].label)} · changer</button>
 <div class="grow"></div>
 <p class="last">${lastLine || '&nbsp;'}</p>`;
+}
+function launchButton() {
+  const mode = measureMode();
+  if (mode === 'photo') return `<button class="launch" data-act="launch">${ic('camera')}<span>Photo de<br>la balance</span></button>`;
+  if (mode === 'manual') return `<button class="launch" data-act="launch">${ic('edit')}<span>Noter<br>ma tasse</span></button>`;
+  return `<button class="launch" data-act="launch">${ic('play')}<span>Lancer</span></button>`;
+}
+function measureSheet() {
+  const cur = D().profile?.measure_mode || 'chrono';
+  const modes = Object.entries(MEASURE_MODES).filter(([k]) => k !== 'photo' || ocr.available());
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="Façon de mesurer"><span class="grab"></span><h2>Comment mesures-tu ?</h2>
+<p class="sm">Ton choix est retenu pour les fois suivantes.</p>
+<div class="sheet-list">${modes
+    .map(([k, m]) => `<button class="crow ${k === cur ? 'on' : ''}" data-act="setmode" data-v="${k}"><span class="grow2"><b>${E(m.label)}</b><span class="sm">${E(m.hint)}</span></span>${k === cur ? ic('check') : ''}</button>`)
+    .join('')}</div></div>`;
 }
 function dayWord(iso) {
   const t = new Date(iso);
@@ -275,7 +297,13 @@ function result() {
   const tgt = R.target;
   const t = num(R.params[m.clock]);
   const tnote = m.clock === 'time' && tgt && t !== null ? (t < tgt[0] ? 'trop rapide' : t > tgt[1] ? 'trop lent' : 'dans la cible') : '';
-  return `${topBack('C’était comment ?')}
+  const readNote = R.scanned
+    ? R.scanned.length
+      ? `<div class="note ok">${ic('check')}<span>Lu sur la balance : vérifie les valeurs en vert.</span></div>`
+      : `<div class="note">Rien de lisible sur la photo : corrige à la main, ou <button class="lnk inl" data-act="rescan">reprends la photo</button>.</div>`
+    : '';
+  return `${topBack('C’était comment ?', R.scanned ? `<button class="ib" data-act="rescan" aria-label="Reprendre la photo de la balance">${ic('camera')}</button>` : '')}
+${readNote}
 <div class="tiles t${tiles.length}">${tiles.join('')}</div>
 ${tnote ? `<div class="tnote ${tnote === 'dans la cible' ? 'ok' : 'warn'}">${fmtTime(t)} · ${tnote} (${tgt[0]}–${tgt[1]} s)</div>` : ''}
 <div class="sec">Dégustation<span class="sm">facultatif</span></div>
@@ -343,6 +371,10 @@ function settings() {
   const coffees = [...d.coffees].sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'done' ? 1 : -1));
   return `${topBack('Réglages')}
 ${card('user', 'Mon compte', `${field('Prénom', 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">Se déconnecter</button>`)}
+${card('clock', 'Mesure de l’extraction', `<span class="sm">${E(MEASURE_MODES[measureMode()].hint)}</span><div class="chips">${Object.entries(MEASURE_MODES)
+    .filter(([k]) => k !== 'photo' || ocr.available())
+    .map(([k, m]) => `<button class="chip ${measureMode() === k ? 'on' : ''}" data-act="setmode" data-v="${k}">${E(m.label)}</button>`)
+    .join('')}</div>`)}
 ${card('home', 'Postes café', `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="Poste actif : ${E(s.name)}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.machine, s.grinder, setupMethods(s).map((m) => m.name).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="Modifier ${E(s.name)}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}Nouveau poste</button>`)}
 ${card('bean', 'Cafés', `${coffees.map((c) => `<button class="row tap" data-act="editcoffee" data-v="${c.id}"><span class="grow2"><span class="t1">${E(c.name)}</span><span class="sm">${E([find('roasters', c.roaster_id)?.name, c.status === 'done' ? 'terminé' : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>`).join('') || '<span class="sm">Aucun café.</span>'}<button class="chip" data-act="newcoffee">${ic('plus')}Nouveau café</button>`)}
 ${card('users', 'Foyer', `${data.isOwner() ? field('Nom du foyer', 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
@@ -444,7 +476,7 @@ function render() {
     html = matin();
   }
   const keep = root.querySelector('.screen')?.dataset.s === U.screen ? root.querySelector('.screen').scrollTop : 0;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
 }
@@ -481,6 +513,38 @@ async function ensureRecipe(R) {
   const today = cleanParams(m, R.params);
   const params = { ...R.base, ...(today.grind !== undefined ? { grind: today.grind } : {}) };
   return data.save('recipes', { coffee_id: R.coffeeId, setup_id: currentSetup().id, method_id: m.id, variant: `${m.name} ${fmtRatio(ratioOf(m, params))}`.trim(), status: 'test', params, notes: R.note || '' });
+}
+// Photo de l'écran de la balance → poids en tasse et temps ; ce qui est lu est surligné dans le résultat.
+async function readScale(first) {
+  const R = U.run;
+  const m = methodOf(R.methodId);
+  U.busy = true;
+  render();
+  let text = '';
+  try {
+    text = await ocr.scan();
+  } finally {
+    U.busy = false;
+  }
+  if (!text) {
+    if (first) U.run = null; // photo annulée : on reste sur l'écran du matin
+    return;
+  }
+  const tgt = R.target;
+  const expected = { weight: m.ratio === 'out' ? num(R.base.out) : num(R.base.water), time: num(R.base[m.clock]) || (tgt ? (tgt[0] + tgt[1]) / 2 : null) };
+  const got = parseScale(text, expected);
+  const scanned = [];
+  const wKey = m.ratio === 'out' ? 'out' : null;
+  if (wKey && got.weight !== undefined) {
+    R.params[wKey] = got.weight;
+    scanned.push(wKey);
+  }
+  if (m.clock && got.time !== undefined) {
+    R.params[m.clock] = got.time;
+    scanned.push(m.clock);
+  }
+  R.scanned = scanned;
+  if (first) go('result');
 }
 const stepOf = (key, setup) => (key === 'grind' ? num(setup?.grind_step) || 0.5 : 1);
 
@@ -561,13 +625,21 @@ const ACT = {
     }
     const m = methodOf(methodId);
     const params = { ...base };
-    if (m.clock) params[m.clock] = 0;
+    const mode = measureMode();
+    if (m.clock && mode === 'chrono') params[m.clock] = 0;
     U.run = { recipeId: r?.id || null, coffeeId: coffee.id, methodId, base, params, taste: {}, notes: '', note, target: targetOf(r, m), started: 0, elapsed: 0 };
     U.more = false;
-    if (m.clock) {
+    if (mode === 'photo') return readScale(true);
+    if (m.clock && mode === 'chrono') {
       go('chrono');
       startClock();
     } else go('result');
+  },
+  rescan: () => readScale(false),
+  setmode: async (v) => {
+    U.sheet = '';
+    await data.setProfile({ measure_mode: v });
+    flash(`Mesure : ${MEASURE_MODES[v].label}`);
   },
   stop: () => {
     stopClock();
