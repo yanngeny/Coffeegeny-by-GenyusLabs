@@ -7,6 +7,7 @@ on:
 
 jobs:
   test:
+    name: Tests de la logique
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,3 +15,18 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+
+  e2e:
+    name: Parcours dans le navigateur
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer les dépendances et Chromium
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Scénarios (tasse, hors ligne, minuteur, partage…)
+        run: npm run test:e2e

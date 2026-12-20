@@ -1,0 +1,275 @@
+// Tests de bout en bout : l'appli tourne dans un vrai navigateur (Chromium), avec une fausse base Supabase en
+// mémoire et de faux modules Android (appareil photo, notifications, vibration, widget). Chaque scénario part
+// d'un compte neuf. `npm run test:e2e` ; en CI, Chromium est installé par `npx playwright install chromium`.
+// En local, CHROME=/chemin/vers/chrome utilise un navigateur déjà installé.
+import { createServer } from 'node:http';
+import { readFileSync, existsSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const MOCK = readFileSync(new URL('./mock-supabase.js', import.meta.url), 'utf8');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
+
+// Petit serveur de fichiers pour index.html, js/, vendor/…
+const server = createServer((req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+  const file = join(ROOT, path === '/' ? 'index.html' : path);
+  if (!file.startsWith(ROOT) || !existsSync(file)) {
+    res.writeHead(404);
+    return res.end();
+  }
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
+  res.end(readFileSync(file));
+});
+await new Promise((ok) => server.listen(0, ok));
+const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
+
+const LABEL = 'Brûlerie de Pithecus\nMOKA SIDAMO\nÉthiopie\nSCA 85\n1900-2100 m\nNature\nFloral & fruité : fruits rouges, abricot\nTorréfié le 12/12/2026\nPoids net 250 g';
+// Faux modules natifs, et traces des appels pour les vérifier.
+const NATIVE = `
+window.__ln = []; window.__vib = []; window.__widget = []; window.__appL = {}; window.__perm = 'prompt';
+window.Capacitor = { Plugins: {
+  App: { addListener: (n, f) => { (window.__appL[n] ||= []).push(f); return { remove() {} }; }, getLaunchUrl: async () => ({}) },
+  Haptics: { vibrate: async (o) => window.__vib.push(o) },
+  LocalNotifications: {
+    checkPermissions: async () => ({ display: window.__perm }),
+    requestPermissions: async () => { window.__perm = 'granted'; return { display: 'granted' }; },
+    schedule: async (o) => window.__ln.push(o), cancel: async () => {}, getPending: async () => ({ notifications: [] }),
+  },
+  CoffeegenyWidget: { update: async (p) => window.__widget.push(p) },
+  CoffeegenyOcr: { scan: async (o) => ({ text: o && o.ocr === false ? '' : ${JSON.stringify(LABEL)}, thumb: o && o.thumbnail ? '/9j/' : undefined }) },
+} };`;
+
+// Données d'un foyer type : un poste, trois cafés, des recettes et des tasses.
+const SEED = (hid) => {
+  const d = (n, h) => {
+    const t = new Date();
+    t.setDate(t.getDate() - n);
+    t.setHours(h, 12, 0, 0);
+    return t.toISOString();
+  };
+  const DB = window.__DB;
+  DB.setups.push({ id: 's1', household_id: hid, name: 'Cuisine', machine: 'Lelit', grinder: 'DF54', grind_stepless: true, grind_min: 0, grind_max: 90, grinder_id: 'g-df54', coarser_up: true, refractometer: true, methods: ['m-espresso', 'm-piston'], created_by: 'u-yann' });
+  DB.roasters.push({ id: 'r1', household_id: hid, name: 'Les Cafés Félix', created_by: 'u-yann' }, { id: 'r2', household_id: hid, name: 'Brûlerie de Pithecus', created_by: 'u-yann' });
+  DB.coffees.push(
+    { id: 'c1', household_id: hid, roaster_id: 'r1', name: 'Burundi Kayanza', country: 'Burundi', process: 'Lavé', status: 'active', roast_date: d(12, 12).slice(0, 10), bag_weight: 250, stock_g: 250, stock_at: d(10, 6), price: 15, blend: [], created_by: 'u-yann' },
+    { id: 'c2', household_id: hid, roaster_id: 'r2', name: 'Congo Lac Kivu', country: 'RD Congo', process: 'Lavé', status: 'active', blend: [], created_by: 'u-yann' },
+    { id: 'c3', household_id: hid, roaster_id: 'r2', name: 'Blend Maison', process: 'Assemblage', status: 'active', roast_date: d(2, 12).slice(0, 10), bag_weight: 250, stock_g: 80, stock_at: d(6, 6), blend: [], created_by: 'u-yann' },
+  );
+  DB.recipes.push(
+    { id: 'rc1', household_id: hid, coffee_id: 'c1', setup_id: 's1', method_id: 'm-espresso', variant: 'Espresso 1:2', status: 'ok', params: { dose: 18, out: 36, grind: 18, time: 30 }, target_lo: 25, target_hi: 33, created_at: '1', created_by: 'u-yann' },
+    { id: 'rc3', household_id: hid, coffee_id: 'c3', setup_id: 's1', method_id: 'm-piston', variant: 'Piston 1:16', status: 'ok', params: { dose: 30, water: 480, grind: 70, steep: 240 }, created_at: '3', created_by: 'u-yann' },
+  );
+  const b = (id, n, c, r, m, p, taste, rating) => DB.brews.push({ id, household_id: hid, user_id: 'u-yann', setup_id: 's1', coffee_id: c, recipe_id: r, method_id: m, params: p, taste, rating, flavors: [], notes: '', brewed_at: d(n, 7) });
+  b('b1', 1, 'c1', 'rc1', 'm-espresso', { dose: 18, out: 36, grind: 18, time: 32 }, { acidity: 2, sweetness: 4, body: 3 }, 5);
+  b('b2', 2, 'c1', 'rc1', 'm-espresso', { dose: 18, out: 36, grind: 18.5, time: 36 }, { bitterness: 3, body: 4, sweetness: 3 }, 3);
+  b('b3', 3, 'c1', 'rc1', 'm-espresso', { dose: 18, out: 36, grind: 19, time: 27 }, {}, null);
+  b('b4', 4, 'c3', 'rc3', 'm-piston', { dose: 30, water: 480, grind: 70, steep: 240 }, { body: 4 }, 4);
+  b('b5', 5, 'c2', null, 'm-espresso', { dose: 18, out: 36, grind: 17, time: 30 }, {}, null);
+  const p = DB.profiles.find((x) => x.id === 'u-yann');
+  Object.assign(p, { current_setup_id: 's1', current_coffee_id: 'c1', current_recipe_id: 'rc1' });
+};
+
+const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
+const results = [];
+
+// Ouvre l'appli sur un compte neuf avec le foyer type ; `run` déroule le scénario.
+async function scenario(name, run, { locale = 'fr-FR' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale });
+  await ctx.route('**/vendor/supabase.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK }));
+  await ctx.addInitScript(NATIVE);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('dialog', (d) => d.accept());
+  await page.clock.install();
+  const t0 = Date.now();
+  try {
+    await page.goto(BASE);
+    await page.clock.runFor(1500);
+    await page.click('[data-act="google"]');
+    await page.clock.runFor(1500);
+    await page.click('[data-act="mkhouse"]');
+    await page.clock.runFor(1500);
+    await page.evaluate(SEED, await page.evaluate(() => window.__DB.households[0].id));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.clock.runFor(1500);
+    await run(page, ctx);
+    if (errors.length) throw new Error(`erreur JavaScript : ${errors[0]}`);
+    results.push([true, name, Date.now() - t0]);
+  } catch (e) {
+    results.push([false, name, Date.now() - t0, e.message.split('\n')[0]]);
+  } finally {
+    await ctx.close();
+  }
+}
+
+const check = (ok, what) => {
+  if (!ok) throw new Error(what);
+};
+const text = (p, sel) => p.innerText(sel);
+const screen = (p) => p.evaluate(() => document.querySelector('.screen')?.dataset.s);
+const db = (p, fn) => p.evaluate(fn);
+async function brew(p, secs, after = async () => {}) {
+  await p.click('[data-act="launch"]');
+  await p.clock.runFor(secs * 1000 + 300);
+  await p.click('[data-act="stop"]');
+  await p.clock.runFor(300);
+  await after();
+  await p.click('[data-act="savebrew"]');
+  await p.clock.runFor(1500);
+}
+
+/* ---------- scénarios ---------- */
+
+await scenario('matin : café, fraîcheur, stock, recette', async (p) => {
+  const pick = await text(p, '.coffee-pick');
+  check(/Burundi Kayanza/.test(pick) && /J\+12/.test(pick) && /au top/.test(pick), `écran du matin : ${pick}`);
+  check(/reste ~196 g/.test(pick), `stock : ${pick}`);
+  check(/18 g → 36 g/.test(await text(p, '.recipe-big')), 'recette en gros');
+});
+
+await scenario('tasse : chrono, dégustation, arômes, note, conseil de ratio', async (p) => {
+  await brew(p, 29, async () => {
+    await p.locator('[data-in="t.bitterness"]').fill('4');
+    await p.click('[data-act="flfam"][data-v="fruit"]');
+    await p.click('[data-act="flavor"][data-v="peach"]');
+    await p.click('[data-act="rate"][data-v="4"]');
+  });
+  check((await screen(p)) === 'done', 'écran de fin');
+  const adv = await text(p, '.adv');
+  check(/Passe au ratio 1:1,75/.test(adv), `conseil : ${adv}`);
+  const b = await db(p, () => window.__DB.brews.at(-1));
+  check(b.params.time === 29 && b.rating === 4 && b.flavors[0] === 'peach', `tasse enregistrée : ${JSON.stringify(b)}`);
+  await p.click('[data-act="applyadv"]');
+  await p.clock.runFor(800);
+  const r = await db(p, () => window.__DB.recipes.find((x) => x.id === 'rc1'));
+  check(r.params.out === 32 && r.status === 'tune', `ratio retenu : ${JSON.stringify(r.params)}`);
+});
+
+await scenario('mouture apprise : tasse trop lente', async (p) => {
+  await brew(p, 41);
+  const adv = (await text(p, '.adv')).replace(/\n/g, ' | ');
+  check(/Ouvre la mouture à 1[89],\d/.test(adv) && /dernières tasses/.test(adv), `conseil : ${adv}`);
+});
+
+await scenario('minuteur guidé du piston, dose du jour, notifications', async (p) => {
+  await p.click('[data-act="sheet"][data-v="coffees"]');
+  await p.click('[data-act="pickcoffee"][data-v="c3"]');
+  await p.clock.runFor(800);
+  await p.click('[data-act="sheet"][data-v="dose"]');
+  await p.click('[data-act="doseset"]:has-text("2 tasses")');
+  await p.click('.sheet .btn[data-act="closesheet"]');
+  check(/60 g · 960 g d’eau/.test(await text(p, '.recipe-big')), 'dose du jour');
+  await p.evaluate(() => (window.__perm = 'granted'));
+  await p.click('[data-act="launch"]');
+  await p.clock.runFor(62000);
+  check(/Remue doucement/.test(await text(p, '#steps')), 'étape 2');
+  const notif = await db(p, () => window.__ln.flatMap((x) => x.notifications.map((n) => n.title)));
+  check(notif?.includes('Presse et sers'), `notifications des étapes : ${notif}`);
+  await p.clock.runFor(180000);
+  check((await db(p, () => window.__vib.length)) >= 2, 'vibrations');
+  await p.click('[data-act="stop"]');
+  await p.click('[data-act="savebrew"]');
+  await p.clock.runFor(1500);
+  check((await db(p, () => window.__DB.brews.at(-1).params.water)) === 960, 'eau de la dose du jour');
+});
+
+await scenario('étiquette : nouveau café rempli depuis la photo', async (p) => {
+  await p.click('[data-act="sheet"][data-v="coffees"]');
+  await p.click('[data-act="scanphoto"]');
+  await p.clock.runFor(1500);
+  check((await p.inputValue('[data-in="c.country"]')) === 'Éthiopie', 'pays lu');
+  check((await p.inputValue('[data-in="c.roast_date"]')) === '2026-12-12', 'date de torréfaction lue');
+  await p.click('[data-act="savecoffee"]');
+  await p.clock.runFor(1500);
+  const c = await db(p, () => window.__DB.coffees.at(-1));
+  check(c.name === 'Moka Sidamo' && c.bag_weight === 250 && c.stock_g === 250, `café : ${JSON.stringify(c)}`);
+  check((await db(p, () => window.__DB.coffee_photos.length)) === 1, 'photo du paquet gardée');
+});
+
+await scenario('hors ligne : file d’attente puis envoi au retour du réseau', async (p, ctx) => {
+  const n0 = await db(p, () => window.__DB.brews.length);
+  await ctx.setOffline(true);
+  await p.clock.runFor(300);
+  await brew(p, 28);
+  await p.click('[data-act="finish"]');
+  await p.clock.runFor(500);
+  check(/Hors ligne/.test(await text(p, '.offbar')), 'bandeau hors ligne');
+  check((await db(p, () => window.__DB.brews.length)) === n0, 'rien envoyé hors ligne');
+  await ctx.setOffline(false);
+  await p.clock.runFor(4000);
+  check((await db(p, () => window.__DB.brews.length)) === n0 + 1, 'tasse envoyée au retour du réseau');
+  check((await p.locator('.offbar').count()) === 0, 'bandeau disparu');
+});
+
+await scenario('historique : recherche, meilleures, comparaison, statistiques', async (p) => {
+  await p.click('[data-act="go"][data-v="history"]');
+  await p.clock.runFor(400);
+  await p.click('[data-in="hq.q"]');
+  await p.keyboard.type('pithecus');
+  await p.clock.runFor(300);
+  check((await p.locator('.hrow').count()) === 2, 'recherche');
+  await p.fill('[data-in="hq.q"]', '');
+  await p.dispatchEvent('[data-in="hq.q"]', 'input');
+  await p.click('[data-act="hscope"][data-v="all"]');
+  await p.click('[data-act="cmpmode"]');
+  await p.locator('[data-act="cmppick"]').nth(0).click();
+  await p.locator('[data-act="cmppick"]').nth(1).click();
+  await p.clock.runFor(300);
+  check((await screen(p)) === 'compare' && (await p.locator('.cmprow.diff').count()) > 0, 'comparaison');
+  await p.click('[data-act="back"]');
+  await p.click('[data-act="go"][data-v="stats"]');
+  await p.clock.runFor(300);
+  check(/5\s*tasses/.test(await text(p, '.stiles')), `statistiques : ${await text(p, '.stiles')}`);
+});
+
+await scenario('partage : recette importée depuis un lien', async (p) => {
+  const link = await p.evaluate(async () => {
+    const s = await import('/js/share.js');
+    return s.shareLink(s.sharePayload({ coffee: { name: 'Gesha Panama', country: 'Panama' }, roaster: 'Ami', recipe: { method_id: 'm-espresso', params: { dose: 18, out: 40, grind: 16 } }, setup: { grinder: 'DF54' }, from: 'Claire' }));
+  });
+  await p.click('[data-act="go"][data-v="settings"]');
+  await p.fill('[data-in="x.importtext"]', link);
+  await p.dispatchEvent('[data-in="x.importtext"]', 'change');
+  await p.click('[data-act="importpaste"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="importdo"]');
+  await p.clock.runFor(1500);
+  check(/Gesha Panama/.test(await text(p, '.coffee-pick')), 'café importé en cours');
+  const r = await db(p, () => window.__DB.recipes.at(-1));
+  check(r.params.grind === 16 && r.params.out === 40, `recette importée : ${JSON.stringify(r.params)}`);
+});
+
+await scenario('notifications : bandeau d’autorisation et rappels', async (p) => {
+  check((await p.locator('.note.notif').count()) === 1, 'bandeau');
+  await p.click('.note.notif [data-act="notifask"]');
+  await p.clock.runFor(3000);
+  check((await p.locator('.note.notif').count()) === 0, 'bandeau fermé');
+  const titles = await db(p, () => (window.__ln.at(-1)?.notifications || []).map((n) => n.title));
+  check(titles.some((x) => /vieillit|est prêt/.test(x)), `rappels : ${titles}`);
+});
+
+await scenario(
+  'anglais',
+  async (p) => {
+    check(/Current coffee/i.test(await text(p, '.coffee-pick')), 'écran du matin en anglais');
+    await p.click('[data-act="go"][data-v="settings"]');
+    check(/Settings/.test(await text(p, '.hd-t')), 'réglages en anglais');
+  },
+  { locale: 'en-GB' },
+);
+
+await browser.close();
+server.close();
+
+/* ---------- résultat ---------- */
+let failed = 0;
+for (const [ok, name, ms, err] of results) {
+  console.log(`${ok ? 'ok  ' : 'ÉCHEC'} ${name} (${(ms / 1000).toFixed(1)} s)${ok ? '' : `\n      ${err}`}`);
+  if (!ok) failed++;
+}
+console.log(failed ? `\n${failed} scénario(s) en échec sur ${results.length}` : `\n${results.length} scénarios OK`);
+process.exit(failed ? 1 : 0);
