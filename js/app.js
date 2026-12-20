@@ -1,25 +1,16 @@
-import * as store from './store.js';
-import * as sync from './sync.js';
-import { init as initUi, goBack } from './ui.js';
+import { init as initUi, goBack, refresh } from './ui.js';
 
-store.load();
-sync.init();
-store.onChange((origin) => {
-  if (origin === 'local') sync.schedule();
-});
 initUi(document.getElementById('app'));
 
-// Retour dans l'appli : on resynchronise (utile si un autre téléphone a écrit dans le fichier).
-const resume = () => sync.now();
+// Retour dans l'appli : on recharge (un autre membre du foyer a pu enregistrer une tasse).
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) resume();
+  if (!document.hidden) refresh();
 });
 const AppPlugin = window.Capacitor?.Plugins?.App;
 AppPlugin?.addListener?.('appStateChange', (s) => {
-  if (s.isActive) resume();
+  if (s.isActive) refresh();
 });
-
-// Bouton retour d'Android : remonte d'un écran ; sur « Mon café », il quitte l'appli.
+// Bouton retour d'Android : remonte d'un écran ; sur l'écran du matin, il quitte l'appli.
 AppPlugin?.addListener?.('backButton', () => {
   if (!goBack()) AppPlugin.exitApp?.();
 });

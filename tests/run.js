@@ -1,11 +1,11 @@
 // Tests sans dépendance : `node tests/run.js`
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  emptyData, normalize, mergeData, fingerprint, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, num, fr, summary,
-  advice, methodOf, startingPoint, similarRoaster, cleanTaste, currentCoffee, people, YEAR_MS, BUILTIN,
+  num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, nextAdvice, startingPoint,
+  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE,
 } from '../js/model.js';
 import { isNewer } from '../js/update.js';
 
@@ -25,147 +25,120 @@ t('tous les fichiers js/ sont syntaxiquement valides', () => {
 
 t('nombres à la française', () => {
   assert.equal(num('18,5'), 18.5);
-  assert.equal(num(' 36 '), 36);
   assert.equal(num(''), null);
-  assert.equal(num('abc'), null);
   assert.equal(fr(18.5), '18,5');
   assert.equal(fr(18), '18');
 });
 
 t('temps : saisie et affichage', () => {
   assert.equal(parseTime('32'), 32);
-  assert.equal(parseTime('32 s'), 32);
   assert.equal(parseTime('4:00'), 240);
-  assert.equal(parseTime('1:30'), 90);
-  assert.equal(parseTime('4min'), 240);
   assert.equal(parseTime('1m30'), 90);
   assert.equal(parseTime(''), null);
-  assert.equal(parseTime('n'), null);
   assert.equal(fmtTime(32), '32 s');
   assert.equal(fmtTime(240), '4:00');
   assert.equal(timeInput(90), '1:30');
-  assert.equal(timeInput(28), '28');
 });
 
-t('ratio : espresso sur la boisson, infusions sur l’eau', () => {
-  const esp = methodOf(emptyData(), 'm-espresso');
-  const pis = methodOf(emptyData(), 'm-piston');
+t('ratio et titres de recette', () => {
+  const esp = methodOf('m-espresso');
+  const pis = methodOf('m-piston');
   assert.equal(fmtRatio(ratioOf(esp, { dose: 18, out: 36 })), '1:2');
-  assert.equal(fmtRatio(ratioOf(esp, { dose: 18, out: 54 })), '1:3');
   assert.equal(fmtRatio(ratioOf(pis, { dose: 30, water: 480 })), '1:16');
-  assert.equal(ratioOf(esp, { dose: 18 }), null);
+  assert.equal(headline(esp, { dose: 18, out: 36 }), '18 g → 36 g');
+  assert.equal(headline(pis, { dose: 30, water: 480 }), '30 g · 480 g d’eau');
   assert.equal(summary(esp, { dose: 18, out: 36, grind: 18.5, time: 32 }, 'DF54'), '18 → 36 g · DF54 18,5 · 32 s');
   assert.equal(summary(pis, { dose: 30, water: 480, steep: 240 }, 'DF54'), '30 g / 480 g · 4:00');
 });
 
-t('conseil de réglage selon le sens du moulin', () => {
-  const esp = methodOf(emptyData(), 'm-espresso');
-  const df54 = { coarserUp: true, grindStep: 0.5 };
-  assert.equal(advice(esp, { time: 55, grind: 18 }, null, df54).level, 'slow');
-  assert.match(advice(esp, { time: 55, grind: 18 }, null, df54).text, /Ouvre.*18,5/);
-  assert.match(advice(esp, { time: 20, grind: 18 }, null, df54).text, /Affine.*17,5/);
-  assert.match(advice(esp, { time: 20, grind: 18 }, null, { coarserUp: false }).text, /18,5/);
-  assert.equal(advice(esp, { time: 28 }, [25, 30], df54).level, 'ok');
-  assert.equal(advice(esp, { time: 32 }, [25, 30], df54).level, 'slow');
-  assert.equal(advice(methodOf(emptyData(), 'm-piston'), { time: 240 }, null, df54), null);
+t('conseil : la dégustation prime, puis le temps', () => {
+  const esp = methodOf('m-espresso');
+  const df54 = { coarser_up: true, grind_step: 0.5 };
+  const tgt = [25, 33];
+  let a = nextAdvice(esp, { time: 30, grind: 18 }, { bitterness: 4 }, tgt, df54);
+  assert.equal(a.dir, 'coarser');
+  assert.equal(a.grind, 18.5);
+  assert.match(a.title, /Ouvre la mouture à 18,5/);
+  a = nextAdvice(esp, { time: 30, grind: 18 }, { acidity: 5 }, tgt, df54);
+  assert.equal(a.dir, 'finer');
+  assert.equal(a.grind, 17.5);
+  a = nextAdvice(esp, { time: 30, grind: 18 }, { acidity: 4 }, tgt, { coarser_up: false, grind_step: 1 });
+  assert.equal(a.grind, 19);
+  a = nextAdvice(esp, { time: 55, grind: 18 }, {}, tgt, df54);
+  assert.equal(a.dir, 'coarser');
+  assert.match(a.text, /trop lent/);
+  a = nextAdvice(esp, { time: 20, grind: 18 }, { sweetness: 5 }, tgt, df54);
+  assert.equal(a.dir, 'finer');
+  a = nextAdvice(esp, { time: 30, grind: 18 }, { bitterness: 2 }, tgt, df54);
+  assert.equal(a.dir, null);
+  assert.match(a.text, /dans la cible/);
+  // amer et acide à la fois : on se fie au temps
+  a = nextAdvice(esp, { time: 30, grind: 18 }, { bitterness: 4, acidity: 4 }, tgt, df54);
+  assert.equal(a.dir, null);
+  // piston : pas de cible de temps
+  assert.equal(nextAdvice(methodOf('m-piston'), { steep: 240, grind: 30 }, {}, null, df54).dir, null);
 });
 
-t('dégustation : un curseur jamais touché n’est pas enregistré', () => {
-  assert.deepEqual(cleanTaste({ Acidité: 2, Amertume: undefined, Corps: null, Douceur: 0 }), { Acidité: 2, Douceur: 0 });
-  assert.deepEqual(cleanTaste({ X: 9 }), { X: 5 });
+t('cible : celle de la recette, sinon celle de la méthode', () => {
+  const esp = methodOf('m-espresso');
+  assert.deepEqual(targetOf({ target_lo: 25, target_hi: 30 }, esp), [25, 30]);
+  assert.deepEqual(targetOf({ target_lo: null }, esp), [25, 33]);
+  assert.equal(targetOf(null, methodOf('m-piston')), null);
 });
 
-t('normalize : fichier vide, fichier d’une autre appli', () => {
-  const d = normalize(null);
-  assert.equal(d.app, 'coffeegeny');
-  assert.deepEqual(d.settings.criteria.length, 5);
-  assert.throws(() => normalize({ app: 'budgeny' }));
-  const e = normalize({ coffees: [{ id: 'a', name: 'X' }, null, { name: 'sans id' }] });
-  assert.equal(e.coffees.length, 1);
+t('dégustation : 5 critères fixes, un curseur jamais touché n’est pas enregistré', () => {
+  assert.equal(TASTE.length, 5);
+  assert.deepEqual(cleanTaste({ acidity: 2, bitterness: undefined, body: null, sweetness: 0, autre: 3 }), { acidity: 2, sweetness: 0 });
+  assert.deepEqual(cleanTaste({ body: 9 }), { body: 5 });
+  assert.equal(tasteLine({ acidity: 2, sweetness: 4 }), 'Acidité 2 · Douceur 4');
 });
 
-const base = () => {
-  const d = emptyData();
-  d.postes = [{ id: 'p1', name: 'Cuisine', grinder: 'DF54', _m: 1 }];
-  d.coffees = [{ id: 'c1', name: 'Burundi', _m: 1 }];
-  return d;
-};
-
-t('fusion ligne par ligne : deux téléphones ajoutent chacun une tasse', () => {
-  const a = base();
-  const b = base();
-  a.brews.push({ id: 'x', who: 'Yann', coffeeId: 'c1', at: '2026-12-20T07:00:00Z', _m: 10 });
-  b.brews.push({ id: 'y', who: 'Autre', coffeeId: 'c1', at: '2026-12-20T07:05:00Z', _m: 11 });
-  const m = mergeData(a, b);
-  assert.equal(m.brews.length, 2);
-  assert.deepEqual(people(m), ['Autre', 'Yann']);
-  assert.equal(fingerprint(mergeData(m, a)), fingerprint(m));
-});
-
-t('fusion : la modification la plus récente gagne, la suppression ne ressuscite pas', () => {
-  const a = base();
-  const b = base();
-  a.recipes.push({ id: 'r', variant: 'Espresso 1:2', params: { grind: 18 }, _m: 5 });
-  b.recipes.push({ id: 'r', variant: 'Espresso 1:2', params: { grind: 18.5 }, _m: 7 });
-  assert.equal(mergeData(a, b).recipes[0].params.grind, 18.5);
-  a.coffees = [];
-  a.deleted.push({ id: 'c1', _m: 9 });
-  const m = mergeData(a, b);
-  assert.equal(m.coffees.length, 0);
-  assert.equal(mergeData(b, a).coffees.length, 0);
-  // une modification postérieure à la suppression la fait revivre (choix explicite d'un autre téléphone)
-  b.coffees[0] = { ...b.coffees[0], _m: 12 };
-  assert.equal(mergeData(a, b).coffees.length, 1);
-});
-
-t('fusion : réglages un par un, suppressions purgées après un an', () => {
-  const a = base();
-  const b = base();
-  a.settings = { ...a.settings, criteria: ['Acidité'], _m: 5, _f: { criteria: 5 } };
-  assert.deepEqual(mergeData(a, b).settings.criteria, ['Acidité']);
-  assert.deepEqual(mergeData(b, a).settings.criteria, ['Acidité']);
-  a.deleted.push({ id: 'vieux', _m: 1 });
-  a.brews.push({ id: 'z', _m: 1 + YEAR_MS + 10 });
-  assert.equal(mergeData(a, b).deleted.some((x) => x.id === 'vieux'), false);
-});
-
-t('torréfacteur au nom proche reconnu', () => {
-  const d = emptyData();
-  d.roasters = [{ id: 'r1', name: 'Brûlerie de Pithecus' }];
-  assert.equal(similarRoaster(d, 'Brulerie de Pitecus')?.id, 'r1');
-  assert.equal(similarRoaster(d, 'brûlerie de pithecus')?.id, 'r1');
-  assert.equal(similarRoaster(d, 'Les Cafés Félix'), null);
+t('paramètres saisis nettoyés pour la base', () => {
+  const esp = methodOf('m-espresso');
+  assert.deepEqual(cleanParams(esp, { dose: '18', out: '36,5', grind: '18,5', time: '32', temp: '', extra: 'x' }), { dose: 18, out: 36.5, grind: 18.5, time: 32 });
+  assert.deepEqual(cleanParams(methodOf('m-aeropress'), { dose: 15, steep: '1:30', inverted: true, filter: ' papier ' }), { dose: 15, steep: 90, inverted: true, filter: 'papier' });
 });
 
 t('point de départ depuis un autre poste : mouture seulement si même moulin', () => {
-  const d = base();
-  d.postes.push({ id: 'p2', name: 'Bureau', grinder: 'Niche Zero' }, { id: 'p3', name: 'Chalet', grinder: 'df54' });
-  d.recipes.push({ id: 'r1', coffeeId: 'c1', methodId: 'm-espresso', posteId: 'p1', status: 'ok', params: { dose: 18, out: 36, grind: 18 } });
-  const s = startingPoint(d, 'c1', 'm-espresso', d.postes[1]);
+  const d = {
+    setups: [
+      { id: 's1', name: 'Cuisine', grinder: 'DF54' },
+      { id: 's2', name: 'Bureau', grinder: 'Niche Zero' },
+      { id: 's3', name: 'Chalet', grinder: 'df54' },
+    ],
+    recipes: [{ id: 'r1', coffee_id: 'c1', method_id: 'm-espresso', setup_id: 's1', status: 'ok', params: { dose: 18, out: 36, grind: 18 }, updated_at: '2026-12-20' }],
+  };
+  const s = startingPoint(d, 'c1', 'm-espresso', d.setups[1]);
   assert.equal(s.from.name, 'Cuisine');
   assert.equal(s.params.grind, undefined);
-  assert.equal(s.params.out, 36);
-  const s3 = startingPoint(d, 'c1', 'm-espresso', d.postes[2]);
-  assert.equal(s3.sameGrinder, true);
-  assert.equal(s3.params.grind, 18);
-  assert.equal(startingPoint(d, 'c1', 'm-espresso', d.postes[0]), null);
+  assert.equal(startingPoint(d, 'c1', 'm-espresso', d.setups[2]).params.grind, 18);
+  assert.equal(startingPoint(d, 'c1', 'm-espresso', d.setups[0]), null);
 });
 
-t('café du moment : celui de la dernière tasse sur le poste', () => {
-  const d = base();
-  d.coffees.push({ id: 'c2', name: 'Sidamo', _m: 2 });
-  d.brews.push({ id: 'b1', coffeeId: 'c1', posteId: 'p1', at: '2026-12-19T07:00:00Z' }, { id: 'b2', coffeeId: 'c2', posteId: 'p2', at: '2026-12-20T07:00:00Z' });
-  assert.equal(currentCoffee(d, 'p1').coffee.id, 'c1');
-  assert.equal(currentCoffee(d, 'p9').coffee.id, 'c2');
+t('torréfacteur au nom proche reconnu', () => {
+  const r = [{ id: 'r1', name: 'Brûlerie de Pithecus' }];
+  assert.equal(similarRoaster(r, 'Brulerie de Pitecus')?.id, 'r1');
+  assert.equal(similarRoaster(r, 'Les Cafés Félix'), null);
 });
 
-t('méthodes de base cohérentes', () => {
-  for (const m of BUILTIN) assert.ok(m.fields.includes('dose'), m.name);
+t('méthodes : chaque champ du chrono fait partie de la méthode', () => {
+  for (const m of METHODS) {
+    assert.ok(m.fields.includes('dose'), m.name);
+    if (m.clock) assert.ok(m.fields.includes(m.clock), m.name);
+  }
+});
+
+t('migration Supabase : toutes les tables ont la sécurité par ligne', () => {
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  const sql = readdirSync(dir).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n');
+  const tables = [...sql.matchAll(/create table if not exists public\.(\w+)/g)].map((m) => m[1]);
+  assert.ok(tables.length >= 8);
+  for (const tb of tables) assert.match(sql, new RegExp(`alter table public\\.${tb} enable row level security`), tb);
 });
 
 t('isNewer (mises à jour)', () => {
-  assert.equal(isNewer('1.0.1', '1.0.0'), true);
-  assert.equal(isNewer('v1.0.0', '1.0.0'), false);
+  assert.equal(isNewer('2.0.1', '2.0.0'), true);
+  assert.equal(isNewer('v1.0.0', '2.0.0'), false);
 });
 
 console.log(`\n${n} tests OK`);

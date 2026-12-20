@@ -1,9 +1,9 @@
 {
   "name": "coffeegeny",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Coffeegeny by GenyusLabs : réglages de café toutes méthodes, base JSON synchronisée",
+  "description": "Coffeegeny by GenyusLabs : réglages de café toutes méthodes, comptes et données sur Supabase",
   "scripts": {
     "build:web": "node scripts/build-web.js",
     "android:setup": "node scripts/setup-android.js",
@@ -13,6 +13,7 @@
   "dependencies": {
     "@capacitor/android": "^6.1.2",
     "@capacitor/app": "^6.0.1",
+    "@capacitor/browser": "^6.0.3",
     "@capacitor/core": "^6.1.2"
   },
   "devDependencies": {
