@@ -1,45 +1,85 @@
-# Coffeegeny by GenyusLabs
+<p align="center"><img src="branding/logo-square.svg" width="88" alt="Logo Coffeegeny"></p>
 
-Tes réglages de café, toutes méthodes confondues (espresso, piston, pour-over, AeroPress, moka, filtre, cold brew), retrouvés en un geste le matin.
+<h1 align="center">Coffeegeny</h1>
+<p align="center"><b>Tes réglages de café, retrouvés en un geste le matin.</b><br>by GenyusLabs</p>
 
-**Le matin, trois gestes : Lancer → Stop → Enregistrer.**
+<p align="center">
+  <img src="docs/captures/matin.png" width="200" alt="Écran du matin : le café en cours et sa recette">
+  <img src="docs/captures/chrono.png" width="200" alt="Chrono plein écran avec la plage de temps cible">
+  <img src="docs/captures/conseil.png" width="200" alt="Conseil pour la tasse suivante">
+</p>
 
-- **Écran du matin** : le café en cours, sa recette en très gros (18 g → 36 g, mouture, temps cible) et un grand bouton Lancer.
-- **Chrono plein écran** avec la plage de temps cible.
-- **C'était comment ?** : temps et poids pré-remplis (+ / −), mouture du jour, cinq curseurs facultatifs (acidité, amertume, corps, douceur, astringence ; un curseur non touché n'est pas noté).
-- **Conseil pour demain** : d'après la dégustation puis le temps, et le sens de ton moulin (« Amer : ouvre à 18,5 »). Un geste pour le retenir ou valider la recette.
-- **Photo de l'étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes). Lecture sur le téléphone, hors ligne ; la photo est effacée aussitôt lue.
-- **Comptes** : e-mail + mot de passe, ou Google.
-- **Foyer partagé** : postes, cafés et recettes communs, tasses signées ; on rejoint un foyer avec son code d'invitation (renouvelable, essais limités) ; le propriétaire peut retirer un membre.
-- **Données personnelles** : hébergées dans l'Union européenne ; export des données et suppression du compte depuis l'appli ; politique de confidentialité dans `docs/CONFIDENTIALITE.md`.
+Coffeegeny remplace le carnet (ou le Google Doc) où l’on note ses réglages de café. Espresso, piston, pour-over, AeroPress, moka, filtre ou cold brew : chaque café garde sa recette, chaque tasse est notée, et l’appli te dit quoi changer pour la suivante.
 
-## Stack
+## Le matin, trois gestes
 
-HTML / CSS / JavaScript sans framework, empaqueté avec [Capacitor](https://capacitorjs.com) (Android).
-Données et comptes sur [Supabase](https://supabase.com) (Postgres + RLS). Le client `vendor/supabase.js` est embarqué (pas d'étape de build).
+1. **Lancer** : l’écran du matin affiche le café en cours et sa recette en très gros (18 g → 36 g, mouture 18, cible 25–33 s).
+2. **Stop** : un chrono plein écran, avec la plage de temps visée.
+3. **Enregistrer** : temps et poids déjà remplis (+ / −), et cinq curseurs facultatifs pour la dégustation : acidité, amertume, corps, douceur, astringence. Un curseur que tu ne touches pas n’est pas noté.
 
-- `supabase/migrations/` : schéma et règles d'accès, appliqués par GitHub Actions après vérification sur une base jetable (`supabase/tests/`).
-- `docs/CONFIGURATION.md` : réglages à faire côté Supabase et Google.
+Ensuite, Coffeegeny propose le réglage de demain, d’après la dégustation, le temps et le sens de ton moulin : « Amer : ouvre la mouture à 18,5 ». Un geste pour le retenir, ou pour valider la recette.
 
-## Développement
+<p align="center">
+  <img src="docs/captures/degustation.png" width="200" alt="Dégustation avec cinq curseurs facultatifs">
+  <img src="docs/captures/etiquette.png" width="200" alt="Fiche café remplie depuis la photo de l’étiquette">
+  <img src="docs/captures/historique.png" width="200" alt="Historique des tasses">
+</p>
+
+## Ce que fait l’appli
+
+- **Photo de l’étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes). La lecture se fait sur le téléphone, hors ligne, et la photo est effacée aussitôt lue.
+- **Toutes les méthodes**, chacune avec ses propres champs, et le ratio calculé automatiquement.
+- **Postes café** : une machine, un moulin, des méthodes. Une recette réglée sur un poste sert de point de départ sur un autre.
+- **Historique** de toutes les tasses, par café ou pour tout le foyer.
+- **Foyer partagé** : on partage cafés et recettes avec les personnes qui utilisent la même machine ; chacun signe ses tasses. On rejoint un foyer avec un code d’invitation.
+- **Clair ou sombre**, selon le réglage du téléphone.
+
+## Tes données
+
+- Compte par e-mail ou avec Google.
+- Données hébergées dans l’Union européenne (Irlande), visibles seulement par les membres de ton foyer.
+- Export de tes données et suppression du compte directement dans l’appli.
+- Politique de confidentialité : [`docs/CONFIDENTIALITE.md`](docs/CONFIDENTIALITE.md).
+
+## Installer
+
+L’appli Android se télécharge depuis la page [Releases](../../releases) (fichier `.apk`). Les mises à jour se vérifient depuis les réglages de l’appli.
+
+---
+
+## Pour les développeurs
+
+**Stack** : HTML, CSS et JavaScript sans framework, empaquetés avec [Capacitor](https://capacitorjs.com) pour Android. Comptes et données sur [Supabase](https://supabase.com) (Postgres, règles d’accès par ligne). Lecture d’étiquette avec ML Kit, sur le téléphone.
+
+| Dossier | Contenu |
+| --- | --- |
+| `js/` | l’appli : écrans (`ui.js`), logique de réglage (`model.js`), données (`data.js`), connexion (`supa.js`), lecture d’étiquette (`label.js`) |
+| `supabase/migrations/` | schéma et règles d’accès de la base |
+| `supabase/tests/` | tests de sécurité de la base, joués en CI |
+| `native/android/` | plugin de lecture photo, icônes |
+| `docs/` | configuration Supabase et Google, politique de confidentialité, captures |
 
 ```
-npm test            # tests de la logique (temps, ratio, conseils, recettes, sécurité du schéma)
-npm run build:web   # copie l'appli dans www/
+npm test            # tests de la logique et de la lecture d’étiquette
+npm run build:web   # copie l’appli dans www/
 ```
 
-Le projet Android n'est pas versionné : il est généré à chaque build (`npx cap add android` puis `npm run android:setup`).
+Le projet Android n’est pas versionné : il est généré à chaque build (`npx cap add android`, puis `npm run android:setup`).
 
-## Publier une version
+**Automatisation (GitHub Actions)**
 
-Le workflow *Release APK* se déclenche sur un tag (`git tag v2.0.0 && git push origin v2.0.0`).
-Secrets GitHub pour un APK signé : `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`.
+- *Tests* à chaque push.
+- *Base Supabase* : à chaque modification de `supabase/`, les migrations sont rejouées sur une base jetable avec les tests de sécurité, puis appliquées à la vraie base si tout passe.
+- *Release APK* : sur un tag `vX.Y.Z`, un APK signé est publié dans les Releases.
+
+La configuration (secrets, connexion Google, base) est décrite dans [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
 
 ## Feuille de route
 
 - Partie communautaire : catalogue de machines et de moulins, réglages recommandés à partir de ceux des personnes qui ont le même équipement.
 - Stock : date de torréfaction, paquet bientôt fini.
-- Photo de l'écran de la balance.
+- Photo de l’écran de la balance.
+- Version iPhone.
 
 ## Droits
 
