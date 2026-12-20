@@ -60,6 +60,29 @@ export function unlockAudio() {
 
 const LN = () => P().LocalNotifications;
 export const notificationsAvailable = () => !!LN();
+// État de l'autorisation : 'granted', 'denied', 'prompt' (pas encore demandée) ou 'unavailable'.
+export async function notificationState() {
+  const ln = LN();
+  if (!ln) return 'unavailable';
+  try {
+    const st = await ln.checkPermissions();
+    return st.display === 'granted' ? 'granted' : st.display === 'denied' ? 'denied' : 'prompt';
+  } catch {
+    return 'unavailable';
+  }
+}
+// Demande explicite (bouton) : renvoie le nouvel état.
+export async function askNotifications() {
+  const ln = LN();
+  if (!ln) return 'unavailable';
+  try {
+    const st = await ln.requestPermissions();
+    asked = true;
+    return st.display === 'granted' ? 'granted' : st.display === 'denied' ? 'denied' : 'prompt';
+  } catch {
+    return 'denied';
+  }
+}
 let asked = false;
 async function allowed() {
   const ln = LN();
@@ -106,7 +129,8 @@ export async function scheduleReminders(items) {
     const old = (notifications || []).filter((n) => n.id >= 1000 && n.id < 2000).map((n) => ({ id: n.id }));
     if (old.length) await ln.cancel({ notifications: old });
     const future = items.filter((it) => it.at > Date.now() + 60000).slice(0, 60);
-    if (!future.length || !(await allowed())) return;
+    // Les rappels ne demandent jamais l'autorisation d'eux-mêmes : c'est le bandeau ou les réglages qui le font.
+    if (!future.length || (await notificationState()) !== 'granted') return;
     await ln.schedule({ notifications: future.map((it) => ({ id: it.id, title: it.title, body: it.body, schedule: { at: new Date(it.at), allowWhileIdle: true } })) });
   } catch {
     /* rappels indisponibles : sans gravité */

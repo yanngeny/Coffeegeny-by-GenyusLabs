@@ -18,7 +18,7 @@ import { planReminders, remindersOn, setReminders } from './reminders.js';
 import { sharePayload, shareLink, readShare, importParams, sameGrinder, IMPORT_URL, COFFEE_KEYS } from './share.js';
 import { FAMILIES, noteName, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
 import { stepsOf, defaultSteps, cleanSteps, stepLabel, stepAt, scaleParams, STEP_KEYS } from './steps.js';
-import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, scheduleReminders, notificationsAvailable } from './alerts.js';
+import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, scheduleReminders, notificationsAvailable, notificationState, askNotifications } from './alerts.js';
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
 import * as ocr from './ocr.js';
@@ -205,6 +205,33 @@ function offlineBar() {
     ? `<div class="offbar" role="status">${ic('cloud')}<span><b>${t('Hors ligne')}</b> · ${what}</span></div>`
     : `<button class="offbar sync" data-act="syncnow" role="status">${ic('cloud')}<span>${tn(n, 'Envoi de {n} modification…', 'Envoi de {n} modifications…')}</span></button>`;
 }
+// Autorisation des notifications : proposée une fois sur l'écran du matin (rappels, étapes du minuteur
+// écran verrouillé), puis visible et modifiable dans les réglages.
+U.notif = 'unavailable';
+const refreshNotif = () =>
+  notificationState().then((s) => {
+    if (s !== U.notif) {
+      U.notif = s;
+      render();
+    }
+  });
+const NOTIF_SEEN = 'coffeegeny.notif.asked';
+function notifBanner() {
+  let seen = false;
+  try {
+    seen = localStorage.getItem(NOTIF_SEEN) === '1';
+  } catch {
+    /* ignore */
+  }
+  if (U.notif !== 'prompt' || seen) return '';
+  return `<div class="note notif">${ic('clock')}<span>${t('Autorise les notifications pour les rappels (café prêt, paquet presque vide…) et les étapes du minuteur quand l’écran est verrouillé.')}</span><div class="chips"><button class="chip on" data-act="notifask">${t('Autoriser')}</button><button class="chip" data-act="notiflater">${t('Plus tard')}</button></div></div>`;
+}
+const notifStatus = () =>
+  ({
+    granted: `<span class="sm ok">${ic('check')} ${t('Notifications autorisées.')}</span>`,
+    denied: `<span class="sm low">${t('Notifications refusées. Pour les activer : Paramètres du téléphone › Applications › Coffeegeny › Notifications.')}</span>`,
+    prompt: `<button class="chip on" data-act="notifask">${t('Autoriser les notifications')}</button>`,
+  })[U.notif] || '';
 const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>${['history', 'settings'].includes(U.screen) ? offlineBar() : ''}`;
 const field = (label, key, val, opts = {}) =>
   `<label class="fld${opts.wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}"><span>${E(label)}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
@@ -250,7 +277,7 @@ function householdScreen() {
 function matin() {
   const d = D();
   const setup = currentSetup();
-  const head = `<div class="top"><button class="ib" data-act="go" data-v="history" aria-label="${t('Historique')}">${ic('list')}</button><span class="sm ctr">${E([setup?.name, myName()].filter(Boolean).join(' · '))}</span><button class="ib" data-act="go" data-v="settings" aria-label="${t('Réglages')}">${ic('settings')}</button></div>${offlineBar()}`;
+  const head = `<div class="top"><button class="ib" data-act="go" data-v="history" aria-label="${t('Historique')}">${ic('list')}</button><span class="sm ctr">${E([setup?.name, myName()].filter(Boolean).join(' · '))}</span><button class="ib" data-act="go" data-v="settings" aria-label="${t('Réglages')}">${ic('settings')}</button></div>${offlineBar()}${notifBanner()}`;
   if (!setup) {
     return `${head}<div class="empty-wrap"><div class="card empty"><b>${t('Décris ton coin café')}</b><span class="sm">${t('Machine, moulin et méthodes : c’est ce qui permet de proposer les bons réglages.')}</span><button class="btn" data-act="newsetup">${ic('plus')}${t('Créer mon poste')}</button></div></div>`;
   }
@@ -651,7 +678,7 @@ ${data.isOwner() ? `<button class="chip" data-act="newcode">${t('Changer le code
 ${card('globe', t('Communauté'), `<span class="sm">${t('Partager anonymement les recettes validées du foyer (moulin, méthode, café et torréfacteur, mouture, ratio, temps) pour que d’autres partent d’un bon réglage. Ni prénom, ni e-mail, ni notes : seules des médianes d’au moins 3 foyers sont montrées.')}</span>
 ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share" ${d.household?.share_community ? 'checked' : ''}> ${t('Partager nos réglages avec la communauté')}</label>` : `<b>${t(d.household?.share_community ? 'Ce foyer partage ses réglages.' : 'Ce foyer ne partage pas ses réglages.')}</b><span class="sm">${t('Seul le propriétaire du foyer peut changer ce choix.')}</span>`}
 <span class="sm">${t('Les réglages de la communauté te sont proposés dans tous les cas, si ton moulin est dans le catalogue commun.')}</span>`)}
-${notificationsAvailable() ? card('clock', t('Rappels'), `<label class="chk"><input type="checkbox" data-in="x.reminders" ${remindersOn() ? 'checked' : ''}> ${t('Me prévenir sur le téléphone')}</label><span class="sm">${t('Quand un café a fini son repos ou commence à vieillir, quand un paquet est presque vide, et quand un cold brew est prêt.')}</span>`) : ''}
+${notificationsAvailable() ? card('clock', t('Rappels'), `${notifStatus()}<label class="chk"><input type="checkbox" data-in="x.reminders" ${remindersOn() ? 'checked' : ''}> ${t('Me prévenir sur le téléphone')}</label><span class="sm">${t('Quand un café a fini son repos ou commence à vieillir, quand un paquet est presque vide, et quand un cold brew est prêt.')}</span>`) : ''}
 ${card('share', t('Recette partagée'), `<span class="sm">${t('Quelqu’un t’a envoyé une recette Coffeegeny ? Colle le lien ou le code ici.')}</span><label class="fld wide"><span>${t('Lien ou code')}</span><textarea rows="2" data-in="x.importtext">${E(U.importText || '')}</textarea></label><button class="chip" data-act="importpaste">${t('Voir la recette')}</button>`)}
 ${card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imprimer ou envoyer, et tes tasses et tes cafés en tableau (Excel, Numbers, Google Sheets).')}</span>
 <div class="chips"><button class="chip" data-act="exppdf" ${U.busy ? 'disabled' : ''}>${t('Carnet PDF')}</button><button class="chip" data-act="expcsv" data-v="brews">${t('Tasses (CSV)')}</button><button class="chip" data-act="expcsv" data-v="coffees">${t('Cafés (CSV)')}</button></div>`)}
@@ -1138,6 +1165,23 @@ const ACT = {
     } else go('result');
   },
   rescan: () => readScale(false),
+  notifask: async () => {
+    try {
+      localStorage.setItem(NOTIF_SEEN, '1');
+    } catch {
+      /* ignore */
+    }
+    U.notif = await askNotifications();
+    flash(t(U.notif === 'granted' ? 'Notifications autorisées.' : 'Sans notifications : les rappels et les signaux écran verrouillé ne pourront pas s’afficher.'));
+    if (U.notif === 'granted') syncReminders();
+  },
+  notiflater: () => {
+    try {
+      localStorage.setItem(NOTIF_SEEN, '1');
+    } catch {
+      /* ignore */
+    }
+  },
   sharelink: async () => {
     const r = find('recipes', U.form?.id);
     const coffee = find('coffees', r.coffee_id);
@@ -1864,6 +1908,8 @@ export function init(el) {
     if (!['chrono', 'result', 'coffee', 'recipe', 'setup', 'auth'].includes(U.screen)) render();
   });
   listenWidgetLaunch(widgetLaunch);
+  refreshNotif();
+  document.addEventListener('visibilitychange', () => !document.hidden && refreshNotif());
   // Lien de recette partagée (QR code scanné, lien touché) : aperçu dès que les données sont là.
   const onImport = (url) => {
     if (!url || !url.startsWith(IMPORT_URL)) return;

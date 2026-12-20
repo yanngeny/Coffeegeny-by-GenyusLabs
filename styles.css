@@ -317,3 +317,8 @@ label.chk.left input{margin-top:2px;flex:none}
 .qr{background:#fff;border-radius:16px;padding:12px;align-self:center;width:min(78vw,300px);aspect-ratio:1;display:flex;align-items:center;justify-content:center}
 .qr svg{width:100%;height:100%}
 .big2{font-size:26px;font-weight:800}
+
+.note.notif{display:flex;flex-direction:column;gap:8px}
+.note.notif > .ic{display:none}
+.sm.ok{color:var(--ok);display:flex;gap:6px;align-items:center}
+.sm.ok .ic{width:16px;height:16px}

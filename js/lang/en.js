@@ -725,4 +725,10 @@ export default {
   "{name} vieillit": "{name} is getting old",
   "À finir dans les jours qui viennent, en affinant un peu la mouture si besoin.": "Finish it in the coming days, grinding a little finer if needed.",
   "À scanner avec l’appareil photo d’un téléphone où Coffeegeny est installé, ou à envoyer. Seuls le café et la recette sont partagés, avec ton prénom.": "Scan it with the camera of a phone that has Coffeegeny, or send it. Only the coffee and the recipe are shared, with your first name.",
+  "Autorise les notifications pour les rappels (café prêt, paquet presque vide…) et les étapes du minuteur quand l’écran est verrouillé.": "Allow notifications for reminders (coffee ready, bag nearly empty…) and timer steps when the screen is locked.",
+  "Autoriser": "Allow",
+  "Notifications autorisées.": "Notifications allowed.",
+  "Notifications refusées. Pour les activer : Paramètres du téléphone › Applications › Coffeegeny › Notifications.": "Notifications are off. To turn them on: phone Settings › Apps › Coffeegeny › Notifications.",
+  "Autoriser les notifications": "Allow notifications",
+  "Sans notifications : les rappels et les signaux écran verrouillé ne pourront pas s’afficher.": "Without notifications, reminders and locked-screen signals cannot be shown.",
 };
