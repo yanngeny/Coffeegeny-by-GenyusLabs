@@ -5,7 +5,9 @@ import * as supa from './supa.js';
 import {
   FIELDS, METHODS, DEFAULTS, TASTE, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
   headline, summary, targetOf, nextAdvice, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
+  freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from './model.js';
+import { radar, ratedCount } from './radar.js';
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate, releaseNotes } from './update.js';
 import * as ocr from './ocr.js';
@@ -84,6 +86,24 @@ const measureMode = () => {
   const m = D().profile?.measure_mode || 'chrono';
   return m === 'photo' && !ocr.available() ? 'manual' : m;
 };
+// Fraîcheur et reste du paquet, pour une méthode donnée (les repères de repos diffèrent entre espresso et filtre).
+const freshOf = (coffee, methodId) => freshness(coffee?.roast_date, methodId);
+const stockOf = (coffee, dose) => stockState(stockLeft(coffee, D().brews), dose);
+// Méthode et dose habituelles d'un café sur le poste actif (sa première recette, sinon la première méthode du poste).
+function usualOf(coffee) {
+  const setup = currentSetup();
+  const r = coffee?.id ? recipesHere(coffee, setup)[0] : null;
+  const methodId = r?.method_id || setupMethods(setup)[0]?.id || 'm-espresso';
+  return { methodId, dose: r?.params?.dose ?? DEFAULTS[methodId]?.dose };
+}
+function packLine(coffee, methodId = usualOf(coffee).methodId, dose = usualOf(coffee).dose) {
+  const f = freshOf(coffee, methodId);
+  const st = stockOf(coffee, dose);
+  const parts = [];
+  if (f) parts.push(`<span class="fr ${f.phase}">${E(freshLine(f))}</span>`);
+  if (st) parts.push(`<span class="${st.low ? 'low' : ''}">${st.empty ? 'paquet vide ?' : `reste ~${fr(st.left, 0)} g · ${st.cups} tasse${st.cups > 1 ? 's' : ''}`}</span>`);
+  return parts.join(' · ');
+}
 const setupMethods = (setup) => (setup?.methods?.length ? setup.methods : ['m-espresso']).map(methodOf).filter(Boolean);
 const grinderName = (setup) => setup?.grinder || 'Mouture';
 const recipeLabel = (r) => r.variant || `${methodOf(r.method_id)?.name || ''} ${fmtRatio(ratioOf(methodOf(r.method_id), r.params))}`.trim();
@@ -199,10 +219,15 @@ function matin() {
     body = `${methods.length > 1 ? `<div class="seg" role="tablist" aria-label="Méthode">${methods.map((x) => `<button role="tab" class="${x.id === mid ? 'on' : ''}" data-act="firstmethod" data-v="${x.id}">${E(x.name)}</button>`).join('')}</div>` : ''}
 <div class="recipe-big static"><span class="big">${E(headline(methodOf(mid), fp.params) || methodOf(mid).name)}</span><span class="sub">Première tasse de ce café ici${fp.note ? ' · ' + E(fp.note) : ''}</span></div>`;
   }
+  const mid0 = r?.method_id || U.firstMethod || setupMethods(setup)[0].id;
+  const pack = packLine(coffee, mid0, r?.params?.dose ?? DEFAULTS[mid0]?.dose);
+  const st = stockOf(coffee, r?.params?.dose ?? DEFAULTS[mid0]?.dose);
+  const alert = st?.empty ? `<button class="note warn tap" data-act="editcoffee" data-v="${coffee.id}">Le paquet devrait être vide : ouvre la fiche pour noter un nouveau paquet ou le terminer.</button>` : st?.low ? `<button class="note warn tap" data-act="editcoffee" data-v="${coffee.id}">Paquet bientôt fini : plus que ${st.cups} tasse${st.cups > 1 ? 's' : ''}. Pense à en racheter.</button>` : '';
   const last = d.brews.find((b) => b.coffee_id === coffee.id && b.setup_id === setup.id);
   const lastLine = last ? `${dayWord(last.brewed_at)} : ${E(summary(methodOf(last.method_id), last.params, grinderName(setup)))}${Object.keys(last.taste || {}).length ? ' · ' + E(tasteLine(last.taste)) : ''}` : '';
   return `${head}
-<button class="coffee-pick" data-act="sheet" data-v="coffees"><span class="over">Café en cours</span><span class="cname"><b>${E(coffee.name)}</b>${ic('down')}</span>${roaster ? `<span class="sm">${E(roaster)}</span>` : ''}</button>
+<button class="coffee-pick" data-act="sheet" data-v="coffees"><span class="over">Café en cours</span><span class="cname"><b>${E(coffee.name)}</b>${ic('down')}</span>${roaster || pack ? `<span class="sm">${[E(roaster), pack].filter(Boolean).join(' · ')}</span>` : ''}</button>
+${alert}
 ${body}
 <div class="grow"></div>
 ${launchButton()}
@@ -332,7 +357,10 @@ function done() {
   const setup = currentSetup();
   const line = [summary(m, brew.params, grinderName(setup)), tasteLine(brew.taste)].filter(Boolean).join(' · ');
   const g = num(recipe.params.grind);
-  return `<div class="donep"><div class="grow"></div><div class="okc">${ic('check')}</div><h1>Bonne dégustation</h1><p class="sm">${E(line)}</p>
+  const before = tasteAverage(D().brews.filter((b) => b.coffee_id === brew.coffee_id && b.id !== brew.id));
+  const web = ratedCount(brew.taste) >= 3 ? `<div class="card radarc">${radar([...(before.n ? [{ values: before.values, cls: 'avg' }] : []), { values: brew.taste, cls: 'cur' }])}<div class="legend"><span class="cur">Cette tasse</span>${before.n ? `<span class="avg">Moyenne des ${before.n} précédente${before.n > 1 ? 's' : ''}</span>` : ''}</div></div>` : '';
+  return `<div class="donep"><div class="okc">${ic('check')}</div><h1>Bonne dégustation</h1><p class="sm">${E(line)}</p>
+${web}
 ${advice.dir ? `<div class="card adv"><span class="over">Demain</span><b>${E(advice.title)}</b><span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">Demain</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? '<span class="sm">Si la tasse te plaît, valide la recette : elle sera proposée en premier.</span>' : ''}</div>`}
 <div class="grow"></div>
 ${advice.dir && advice.grind !== null ? `<button class="btn big" data-act="applyadv">Retenir ${fr(advice.grind, 2)} pour demain</button><button class="lnk" data-act="finish">Garder ${fr(g, 2)}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}Valider la recette</button><button class="lnk" data-act="finish">Plus tard</button>` : `<button class="btn big" data-act="finish">Terminer</button>`}</div>`;
@@ -343,7 +371,7 @@ function coffeesSheet() {
   const cur = currentCoffee();
   return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="Choisir le café"><span class="grab"></span><h2>Quel café ce matin ?</h2>
 <div class="sheet-list">${activeCoffees()
-    .map((c) => `<button class="crow ${c.id === cur?.id ? 'on' : ''}" data-act="pickcoffee" data-v="${c.id}"><span class="grow2"><b>${E(c.name)}</b><span class="sm">${E(find('roasters', c.roaster_id)?.name || '')}</span></span>${c.id === cur?.id ? ic('check') : ''}</button>`)
+    .map((c) => `<button class="crow ${c.id === cur?.id ? 'on' : ''}" data-act="pickcoffee" data-v="${c.id}"><span class="grow2"><b>${E(c.name)}</b><span class="sm">${[E(find('roasters', c.roaster_id)?.name || ''), packLine(c)].filter(Boolean).join(' · ')}</span></span>${c.id === cur?.id ? ic('check') : ''}</button>`)
     .join('')}</div>
 ${ocr.available() ? `<button class="crow dash" data-act="scanphoto">${ic('camera')}Photographier un nouveau paquet</button>` : ''}<button class="crow dash" data-act="newcoffee">${ic('plus')}Nouveau paquet</button>
 ${cur ? `<button class="lnk" data-act="editcoffee" data-v="${cur.id}">Fiche de ${E(cur.name)}</button>` : ''}</div>`;
@@ -367,8 +395,11 @@ function history() {
       return `${h}<div class="hrow"><span class="tag">${E(methodTag(m?.name))}</span><span class="grow2">${U.hist.scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}${mine ? `<button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="Supprimer cette tasse">${ic('trash')}</button>` : ''}</span></div>`;
     })
     .join('');
+  const avg = U.hist.scope === 'coffee' ? tasteAverage(list) : { n: 0 };
+  const prof = avg.n && ratedCount(avg.values) >= 3 ? `<div class="card radarc">${radar([{ values: avg.values, cls: 'avg' }], 'Profil moyen')}<div class="legend"><span class="avg">Profil moyen · ${avg.n} tasse${avg.n > 1 ? 's' : ''} notée${avg.n > 1 ? 's' : ''}</span></div></div>` : '';
   return `${topBack(U.hist.scope === 'coffee' && coffee ? coffee.name : 'Historique')}
 <div class="chips"><button class="chip ${U.hist.scope === 'coffee' ? 'on' : ''}" data-act="hscope" data-v="coffee">Ce café</button><button class="chip ${U.hist.scope === 'all' ? 'on' : ''}" data-act="hscope" data-v="all">Tous les cafés</button>${many ? `<span class="vsep"></span><button class="chip ${U.hist.who === 'me' ? 'on' : ''}" data-act="hwho" data-v="me">Moi</button><button class="chip ${U.hist.who === 'all' ? 'on' : ''}" data-act="hwho" data-v="all">Foyer</button>` : ''}</div>
+${prof}
 ${rows || '<div class="card empty"><b>Pas encore de tasse</b><span class="sm">Chaque tasse enregistrée apparaît ici.</span></div>'}`;
 }
 
@@ -414,6 +445,10 @@ ${F.id ? '' : scanBtn}
 ${F.scanned?.length ? `<div class="note ok">${ic('check')}<span>Lu sur l’étiquette : vérifie les champs en vert avant d’enregistrer.</span></div>` : ''}
 ${field('Nom du café', 'c.name', F.name, { wide: true, ph: 'Burundi Kayanza Shikankoni' })}
 ${field('Torréfacteur', 'c.roaster', F.roaster, { wide: true, list: 'roasters', ph: 'Les Cafés Félix' })}<datalist id="roasters">${d.roasters.map((r) => `<option value="${E(r.name)}">`).join('')}</datalist>
+<div class="sec">Paquet<span class="sm">facultatif</span></div>
+<div class="grid2">${field('Torréfié le', 'c.roast_date', F.roast_date, { type: 'date' })}${field('Poids du paquet', 'c.bag_weight', F.bag_weight, { mode: 'numeric', unit: 'g', ph: '250' })}</div>
+${(() => { const f = freshOf(F, usualOf(F).methodId); return f ? `<span class="sm fr ${f.phase}">Torréfié il y a ${E(freshLine(f).replace(/^J\+(\d+) · /, '$1 j · '))}</span>` : ''; })()}
+${F.id ? `<div class="grid2">${field('Il reste', 'c.left', F.left, { mode: 'numeric', unit: 'g', ph: 'non suivi' })}<button class="btn sec" data-act="newbag">${ic('plus')}Nouveau paquet</button></div><span class="sm">Le reste baisse tout seul de la dose de chaque tasse ; corrige-le si besoin.</span>` : ''}
 ${
   F.more || F.id
     ? `<div class="grid2">${field('Pays', 'c.country', F.country)}${field('Région', 'c.region', F.region)}</div>
@@ -684,7 +719,7 @@ const ACT = {
       const params = cleanParams(m, R.params);
       const brew = await data.save('brews', { coffee_id: R.coffeeId, setup_id: currentSetup().id, recipe_id: recipe.id, method_id: m.id, params, taste: cleanTaste(R.taste), notes: R.notes.trim() });
       if (D().profile.current_coffee_id !== R.coffeeId || D().profile.current_recipe_id !== recipe.id) await data.setProfile({ current_coffee_id: R.coffeeId, current_recipe_id: recipe.id });
-      U.done = { brew, recipe, advice: nextAdvice(m, params, brew.taste, R.target, currentSetup()) };
+      U.done = { brew, recipe, advice: nextAdvice(m, params, brew.taste, R.target, currentSetup(), freshOf(find('coffees', R.coffeeId), m.id)) };
       U.run = null;
       U.stack = [];
       U.screen = 'done';
@@ -714,7 +749,7 @@ const ACT = {
 
   // cafés
   newcoffee: () => {
-    U.form = { id: null, name: '', roaster: '', country: '', region: '', process: '', altitude: '', sca: '', variety: '', roast: '', species: '', profile: '', notes: '', decaf: false, status: 'active', more: false, scanned: [] };
+    U.form = { id: null, name: '', roaster: '', country: '', region: '', process: '', altitude: '', sca: '', variety: '', roast: '', species: '', profile: '', notes: '', decaf: false, roast_date: '', bag_weight: '', status: 'active', more: false, scanned: [] };
     go('coffee');
   },
   // Photo du paquet → champs pré-remplis (sur une fiche existante, seuls les champs vides sont complétés).
@@ -743,10 +778,20 @@ const ACT = {
     }),
   editcoffee: (v) => {
     const c = find('coffees', v);
-    U.form = { ...c, roaster: find('roasters', c.roaster_id)?.name || '', scanned: [] };
+    const left = stockLeft(c, D().brews);
+    U.form = { ...c, roaster: find('roasters', c.roaster_id)?.name || '', roast_date: c.roast_date || '', bag_weight: c.bag_weight ?? '', left: left === null ? '' : fr(left, 0), left0: left === null ? '' : fr(left, 0), scanned: [] };
     go('coffee');
   },
   cmore: () => (U.form.more = true),
+  // Nouveau paquet du même café : on ajoute un paquet au reste et on redemande la date de torréfaction.
+  newbag: () => {
+    const F = U.form;
+    const w = num(F.bag_weight);
+    if (!w) throw new Error('Indique d’abord le poids du paquet');
+    F.left = fr((num(F.left) || 0) + w, 0);
+    F.roast_date = '';
+    flash('Paquet ajouté : indique sa date de torréfaction, puis enregistre');
+  },
   savecoffee: () =>
     busy(async () => {
       const F = U.form;
@@ -765,6 +810,17 @@ const ACT = {
       const keys = ['name', 'country', 'region', 'process', 'altitude', 'sca', 'variety', 'roast', 'species', 'profile', 'notes'];
       const row = { ...(F.id ? { id: F.id } : {}), roaster_id, decaf: !!F.decaf };
       for (const k of keys) row[k] = String(F[k] || '').trim();
+      row.roast_date = /^\d{4}-\d{2}-\d{2}$/.test(F.roast_date || '') ? F.roast_date : null;
+      const bw = num(F.bag_weight);
+      if (bw !== null && !(bw > 0 && bw <= 10000)) throw new Error('Poids du paquet : entre 1 g et 10 kg');
+      row.bag_weight = bw;
+      // Stock : un nouveau café part d'un paquet plein ; ensuite seule une correction du reste le remet à jour.
+      if (!F.id) {
+        if (bw) Object.assign(row, { stock_g: bw, stock_at: new Date().toISOString() });
+      } else if (String(F.left ?? '') !== String(F.left0 ?? '')) {
+        const l = num(F.left);
+        Object.assign(row, l === null ? { stock_g: null, stock_at: null } : { stock_g: Math.max(0, l), stock_at: new Date().toISOString() });
+      } else if (bw && F.stock_g === null && F.left0 === '') Object.assign(row, { stock_g: bw, stock_at: new Date().toISOString() });
       const saved = await data.save('coffees', row);
       if (!F.id) {
         await data.setProfile({ current_coffee_id: saved.id, current_recipe_id: null });
@@ -974,7 +1030,7 @@ async function onChange(el) {
     return flash('Nom du foyer mis à jour');
   }
   onInput(el);
-  if (el.type === 'checkbox') render();
+  if (el.type === 'checkbox' || el.type === 'date') render();
 }
 
 /* ---------- démarrage ---------- */

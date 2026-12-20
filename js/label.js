@@ -141,7 +141,7 @@ function altitude(flat) {
   return '';
 }
 
-export function parseLabel(text, roasters = []) {
+export function parseLabel(text, roasters = [], now = new Date()) {
   const raw = String(text || '');
   const lines = raw
     .split(/\r?\n/)
@@ -240,12 +240,68 @@ export function parseLabel(text, roasters = []) {
     const l = lines.find((x) => /\b(blend|assemblage|melange)\b/.test(strip(x)) && x.length <= 40 && !/[:,]/.test(x));
     out.name = l ? cap(l.toLowerCase()) : 'Assemblage';
   } else {
-    const l = lines.find((x, i) => x.length >= 4 && x.length <= 32 && /^[\p{L}\s'’-]+$/u.test(x) && !ROASTER_WORDS.test(low[i]) && !LABELS.some(([, re]) => re.test(low[i])));
+    const l = lines.find((x, i) => x.length >= 4 && x.length <= 32 && /^[\p{L}\s'’-]+$/u.test(x) && !ROASTER_WORDS.test(low[i]) && !/torref|roast|best|poids|weight|ddm|dluo|consommer/.test(low[i]) && !LABELS.some(([, re]) => re.test(low[i])));
     if (l) out.name = cap(l.toLowerCase());
   }
   if (out.decaf && out.name && !/deca/i.test(strip(out.name))) out.name = `Décaféiné ${out.name}`;
+
+  // 8) date de torréfaction et poids du paquet
+  const rd = roastDate(low, now);
+  if (rd) out.roast_date = rd;
+  const w = bagWeight(flat);
+  if (w) out.bag_weight = w;
   for (const k of Object.keys(out)) if (out[k] === '' || out[k] === undefined) delete out[k];
   return out;
 }
 
-export const LABEL_KEYS = ['name', 'roaster', 'country', 'region', 'process', 'altitude', 'sca', 'variety', 'roast', 'species', 'profile', 'decaf'];
+export const LABEL_KEYS = ['name', 'roaster', 'country', 'region', 'process', 'altitude', 'sca', 'variety', 'roast', 'species', 'profile', 'decaf', 'roast_date', 'bag_weight'];
+
+/* ---------- date de torréfaction ---------- */
+const MONTHS = [[/^jan/, 1], [/^fe[vb]/, 2], [/^mar/, 3], [/^(avr|apr)/, 4], [/^(mai|may)/, 5], [/^(juin|jun)/, 6], [/^(juil|jul)/, 7], [/^(aou|aug)/, 8], [/^sep/, 9], [/^oct/, 10], [/^nov/, 11], [/^dec/, 12]];
+const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+// Toutes les dates d'une ligne : 12/12/2026, 12.12.26, 12-12-2026, 2026-12-12, 12 déc. 2026, 12 december 2026.
+function datesIn(l) {
+  const out = [];
+  for (const m of l.matchAll(/\b(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})\b/g)) out.push([+m[1], +m[2], +m[3], m.index]);
+  for (const m of l.matchAll(/\b(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(\d{2}|\d{4})\b/g)) out.push([m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[2], +m[1], m.index]);
+  for (const m of l.matchAll(/\b(\d{1,2})(?:er)?\s+([a-z]{3,9})\.?\s+(\d{4})\b/g)) {
+    const mo = (MONTHS.find(([re]) => re.test(m[2])) || [, 0])[1] - 1;
+    if (mo >= 0) out.push([+m[3], mo + 1, +m[1], m.index]);
+  }
+  return out.filter(([y, mo, d]) => mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 2000 && y <= 2100);
+}
+// La date proche de « torréfié / roasted » ; à défaut, une date passée récente qui n'est pas une date limite.
+export function roastDate(lines, now = new Date()) {
+  const valid = ([y, m, d]) => {
+    const t = new Date(`${iso(y, m, d)}T12:00:00`);
+    return t.getMonth() + 1 === m && t <= new Date(+now + 86400000) && now - t < 400 * 86400000;
+  };
+  const ROAST = /torref|roast|tostad|geroest/;
+  const LIMIT = /\b(ddm|dluo|dlc|avant|before|exp|best|bbe|a consommer|use by|lot)\b/;
+  for (let i = 0; i < lines.length; i++) {
+    if (!ROAST.test(lines[i])) continue;
+    const here = datesIn(lines[i]).filter(valid);
+    const next = i + 1 < lines.length && !LIMIT.test(lines[i + 1]) ? datesIn(lines[i + 1]).filter(valid) : [];
+    const d = here[0] || next[0];
+    if (d) return iso(d[0], d[1], d[2]);
+  }
+  const loose = lines.filter((l) => !LIMIT.test(l)).flatMap(datesIn).filter(valid);
+  return loose.length === 1 ? iso(loose[0][0], loose[0][1], loose[0][2]) : null;
+}
+
+/* ---------- poids du paquet ---------- */
+// « 250 g », « 250g », « 1 kg », « 0,5 kg », « 12 oz » ; un paquet pèse entre 100 g et 5 kg.
+export function bagWeight(flat) {
+  const c = [];
+  for (const m of flat.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(kg|kgs|g|gr|grammes|grams|oz)\b/g)) {
+    const v = parseFloat(m[1].replace(',', '.'));
+    const g = m[2].startsWith('k') ? v * 1000 : m[2] === 'oz' ? Math.round((v * 28.35) / 10) * 10 : v;
+    if (g >= 100 && g <= 5000) c.push(Math.round(g));
+  }
+  const net = flat.match(/\b(?:poids net|net weight|net wt|contenance|poids)\s*:?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|gr)\b/);
+  if (net) {
+    const v = parseFloat(net[1].replace(',', '.'));
+    return Math.round(net[2] === 'kg' ? v * 1000 : v);
+  }
+  return c.length ? c[0] : null;
+}

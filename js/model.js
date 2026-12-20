@@ -124,7 +124,20 @@ export const targetOf = (recipe, method) => (recipe?.target_lo && recipe?.target
 
 // D'après la dégustation d'abord (amertume / astringence → ouvrir ; acidité → affiner), puis d'après le temps
 // quand la méthode a une plage cible. Renvoie { dir: 'coarser' | 'finer' | null, grind, text }.
-export function nextAdvice(method, params, taste, target, setup) {
+export function nextAdvice(method, params, taste, target, setup, fresh = null) {
+  const a = baseAdvice(method, params, taste, target, setup);
+  const hint = freshHint(fresh, method, a.dir);
+  if (hint) a.text = `${a.text} ${hint}`;
+  return a;
+}
+// Ce que l'âge du café change au réglage : trop frais il dégaze (tasses irrégulières), en vieillissant il coule plus vite.
+function freshHint(fresh, method, dir) {
+  if (!fresh) return '';
+  if (fresh.phase === 'rest') return `Café torréfié il y a ${fresh.days} j : il dégaze encore et les tasses varient d’un jour à l’autre, corrige par petites touches.`;
+  if (fresh.phase === 'old' && (dir === 'finer' || (method?.clock === 'time' && dir === null))) return `À ${fresh.days} j, le café coule plus vite en vieillissant : affiner peu à peu est normal.`;
+  return '';
+}
+function baseAdvice(method, params, taste, target, setup) {
   const t = num(params?.[method?.clock]);
   const g = num(params?.grind);
   const up = setup?.coarser_up !== false;
@@ -234,4 +247,63 @@ export function cleanParams(method, f = {}) {
     } else if (String(v ?? '').trim()) out[k] = String(v).trim();
   }
   return out;
+}
+
+/* ---------- fraîcheur et stock ---------- */
+
+// Âge du café depuis la torréfaction, en jours ; repères différents pour l'espresso (repos plus long) et les filtres.
+//   rest : trop frais, peak : au meilleur, ok : encore bon, old : vieillit
+const FRESH = { espresso: [7, 35, 60], filter: [3, 28, 50] };
+export function freshness(roastDate, methodId, now = new Date()) {
+  if (!roastDate) return null;
+  const d = new Date(`${String(roastDate).slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(+d)) return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  const days = Math.max(0, Math.round((today - d) / 86400000)); // en jours calendaires
+  const [rest, peak, ok] = FRESH[methodId === 'm-espresso' || methodId === 'm-moka' ? 'espresso' : 'filter'];
+  const phase = days < rest ? 'rest' : days <= peak ? 'peak' : days <= ok ? 'ok' : 'old';
+  const label = { rest: 'au repos', peak: 'au top', ok: 'encore bon', old: 'vieillit' }[phase];
+  return { days, phase, label, readyIn: phase === 'rest' ? rest - days : 0 };
+}
+export const freshLine = (f) => (f ? `J+${f.days} · ${f.label}${f.readyIn ? ` (prêt dans ${f.readyIn} j)` : ''}` : '');
+
+// Grammes restants : le stock noté à stock_at, moins les doses des tasses de ce café depuis.
+export function stockLeft(coffee, brews) {
+  const s = num(coffee?.stock_g);
+  if (s === null) return null;
+  const from = coffee.stock_at ? Date.parse(coffee.stock_at) : 0;
+  let used = 0;
+  for (const b of brews) if (b.coffee_id === coffee.id && Date.parse(b.brewed_at) >= from) used += num(b.params?.dose) || 0;
+  return Math.max(0, Math.round((s - used) * 10) / 10);
+}
+// État du paquet pour l'écran du matin : bientôt fini quand il reste moins de 3 tasses.
+export function stockState(left, dose) {
+  if (left === null || left === undefined) return null;
+  const d = num(dose) || 18;
+  const cups = Math.floor(left / d);
+  return { left, cups, low: cups < 3, empty: left < d * 0.5 };
+}
+
+/* ---------- profil de dégustation (toile d'araignée) ---------- */
+
+// Moyenne par critère des tasses notées ; n = nombre de tasses ayant au moins une note.
+export function tasteAverage(brews) {
+  const sum = {};
+  const cnt = {};
+  let n = 0;
+  for (const b of brews) {
+    const t = b.taste || {};
+    let any = false;
+    for (const [k] of TASTE) {
+      if (Number.isFinite(t[k])) {
+        sum[k] = (sum[k] || 0) + t[k];
+        cnt[k] = (cnt[k] || 0) + 1;
+        any = true;
+      }
+    }
+    if (any) n++;
+  }
+  const values = {};
+  for (const k of Object.keys(sum)) values[k] = Math.round((sum[k] / cnt[k]) * 10) / 10;
+  return { values, n };
 }

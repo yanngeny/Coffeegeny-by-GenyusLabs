@@ -5,8 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, nextAdvice, startingPoint,
-  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE,
+  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
+import { radar, ratedCount } from '../js/radar.js';
 import { isNewer, releaseNotes } from '../js/update.js';
 import { parseLabel } from '../js/label.js';
 import { parseScale } from '../js/scale.js';
@@ -215,6 +216,65 @@ t('notes de version lisibles', () => {
 t('isNewer (mises à jour)', () => {
   assert.equal(isNewer('2.0.1', '2.0.0'), true);
   assert.equal(isNewer('v1.0.0', '2.0.0'), false);
+});
+
+t('fraîcheur : repos, pic, vieillissement selon la méthode', () => {
+  const now = new Date('2026-12-20T10:00:00');
+  assert.equal(freshness(null, 'm-espresso', now), null);
+  const f = freshness('2026-12-17', 'm-espresso', now);
+  assert.deepEqual([f.days, f.phase, f.readyIn], [3, 'rest', 4]);
+  assert.equal(freshness('2026-12-17', 'm-pourover', now).phase, 'peak');
+  assert.equal(freshness('2026-11-01', 'm-espresso', now).phase, 'ok');
+  assert.equal(freshness('2026-09-01', 'm-espresso', now).phase, 'old');
+  assert.equal(freshLine(f), 'J+3 · au repos (prêt dans 4 j)');
+});
+
+t('stock : reste = stock noté moins les doses depuis', () => {
+  const c = { id: 'c1', stock_g: 250, stock_at: '2026-12-10T08:00:00Z' };
+  const brews = [
+    { coffee_id: 'c1', brewed_at: '2026-12-09T08:00:00Z', params: { dose: 18 } }, // avant le paquet
+    { coffee_id: 'c1', brewed_at: '2026-12-11T08:00:00Z', params: { dose: 18 } },
+    { coffee_id: 'c1', brewed_at: '2026-12-12T08:00:00Z', params: { dose: 18.5 } },
+    { coffee_id: 'c2', brewed_at: '2026-12-12T08:00:00Z', params: { dose: 30 } },
+  ];
+  assert.equal(stockLeft(c, brews), 213.5);
+  assert.equal(stockLeft({ id: 'c1', stock_g: null }, brews), null);
+  assert.equal(stockLeft({ id: 'c1', stock_g: 20, stock_at: '2026-12-10T00:00:00Z' }, brews), 0);
+  assert.deepEqual(stockState(50, 18), { left: 50, cups: 2, low: true, empty: false });
+  assert.equal(stockState(5, 18).empty, true);
+  assert.equal(stockState(null, 18), null);
+});
+
+t('conseil : tient compte de la fraîcheur', () => {
+  const m = methodOf('m-espresso');
+  const a = nextAdvice(m, { grind: 18, time: 20 }, {}, [25, 33], {}, { days: 70, phase: 'old' });
+  assert.equal(a.dir, 'finer');
+  assert.match(a.text, /70 j.*plus vite/);
+  assert.match(nextAdvice(m, { grind: 18, time: 28 }, {}, [25, 33], {}, { days: 2, phase: 'rest' }).text, /dégaze/);
+  assert.doesNotMatch(nextAdvice(m, { grind: 18, time: 28 }, {}, [25, 33], {}, { days: 12, phase: 'peak' }).text, /dégaze|vieilli/);
+});
+
+t('toile d’araignée : moyenne et dessin', () => {
+  const avg = tasteAverage([{ taste: { acidity: 2, body: 4 } }, { taste: { acidity: 3 } }, { taste: {} }]);
+  assert.deepEqual(avg, { values: { acidity: 2.5, body: 4 }, n: 2 });
+  assert.equal(ratedCount({ acidity: 1, body: 2, sweetness: 0 }), 3);
+  const svg = radar([{ values: { acidity: 5, bitterness: 0, body: 3 }, cls: 'cur' }]);
+  assert.match(svg, /^<svg class="radar"/);
+  assert.equal((svg.match(/<circle/g) || []).length, 3);
+  assert.match(svg, /class="rl off"[^>]*>Douceur/);
+  assert.doesNotMatch(svg, /NaN/);
+});
+
+t('étiquette : date de torréfaction et poids', () => {
+  const now = new Date('2026-12-20T10:00:00');
+  const a = parseLabel('Éthiopie Guji\nTorréfié le 08/12/2026\nÀ consommer avant le 08/06/2027\n250 g', [], now);
+  assert.equal(a.roast_date, '2026-12-08');
+  assert.equal(a.bag_weight, 250);
+  const b = parseLabel('Roast date\n14.12.26\nBest before 14.06.27\nPoids net : 1 kg', [], now);
+  assert.deepEqual([b.roast_date, b.bag_weight, b.name], ['2026-12-14', 1000, undefined]);
+  assert.equal(parseLabel('Roasted on 3 déc. 2026', [], now).roast_date, '2026-12-03');
+  assert.equal(parseLabel('DDM 12/06/2027\nAltitude 1800 m', [], now).roast_date, undefined);
+  assert.equal(parseLabel('Altitude 1800 m\nDose 18 g', [], now).bag_weight, undefined);
 });
 
 console.log(`\n${n} tests OK`);

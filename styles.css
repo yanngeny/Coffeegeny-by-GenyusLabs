@@ -197,3 +197,26 @@ label.chk.left input{margin-top:2px;flex:none}
 .upd-head{display:flex;gap:14px;align-items:center}
 .upd-head svg{border-radius:12px;flex:none}
 .upd-notes{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.4}
+
+/* fraîcheur, stock, toile d'araignée */
+.fr.rest{color:var(--other-ink)}
+.fr.peak{color:var(--ok);font-weight:600}
+.fr.old,.low{color:var(--warn);font-weight:600}
+.note.warn{background:var(--warn-soft);color:var(--warn);font-weight:550;border:0;width:100%}
+.note.tap{cursor:pointer}
+.radarc{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 8px}
+.radar{width:100%;max-width:340px;height:auto}
+.radar .rg{fill:none;stroke:var(--line);stroke-width:1}
+.radar .rg.out{stroke:var(--muted);stroke-opacity:.45}
+.radar .ra{stroke:var(--line);stroke-width:1}
+.radar .rl{font-size:12px;font-weight:600;fill:var(--text)}
+.radar .rl.off{fill:var(--muted);font-weight:400}
+.radar .rs polygon{stroke-width:2;stroke-linejoin:round}
+.radar .rs.cur polygon{fill:var(--brand);fill-opacity:.22;stroke:var(--brand)}
+.radar .rs.cur circle{fill:var(--brand)}
+.radar .rs.avg polygon{fill:var(--other-ink);fill-opacity:.10;stroke:var(--other-ink);stroke-dasharray:5 4}
+.radar .rs.avg circle{fill:var(--other-ink)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:13px;color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend .cur::before{background:var(--brand)}
+.legend .avg::before{background:var(--other-ink)}
