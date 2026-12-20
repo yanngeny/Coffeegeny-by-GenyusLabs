@@ -5,10 +5,10 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, startingPoint,
-  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, freshness, freshLine, stockLeft, stockState, tasteAverage,
+  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearLabel, splitGear, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
-import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart } from '../js/advice.js';
+import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart } from '../js/advice.js';
 import { searchCoffees, searchBrews } from '../js/search.js';
 import { setLang, t as tr, tn, lang } from '../js/i18n.js';
 import EN from '../js/lang/en.js';
@@ -352,6 +352,25 @@ t('méthodes : nouvelles méthodes et méthodes perso sur un modèle', () => {
   } finally {
     setCustomMethods([]);
   }
+});
+
+t('communauté : catalogue et réglages de départ', () => {
+  const cat = [{ kind: 'grinder', brand: 'DF', model: 'DF54' }, { kind: 'grinder', brand: 'Niche', model: 'Zero' }, { kind: 'machine', brand: 'Lelit', model: 'Anna PL41EM' }];
+  assert.equal(findGear(cat, 'grinder', 'df54').model, 'DF54');
+  assert.equal(findGear(cat, 'grinder', ' DF  DF54 ').model, 'DF54');
+  assert.equal(findGear(cat, 'grinder', 'niche zero').brand, 'Niche');
+  assert.equal(findGear(cat, 'machine', 'DF54'), null);
+  assert.equal(gearLabel(cat[2]), 'Lelit Anna PL41EM');
+  assert.deepEqual(splitGear(' Eureka  Mignon Specialità '), { brand: 'Eureka', model: 'Mignon Specialità' });
+  assert.deepEqual(splitGear('Kingrinder'), { brand: 'Kingrinder', model: 'Kingrinder' });
+  const esp = methodOf('m-espresso');
+  const rows = [{ scope: 'grinder', grind: '17.83', ratio: '2.15', secs: 29, households: 7 }, { scope: 'coffee', grind: '18.2', ratio: '2', secs: 28, households: 3 }];
+  const cs = communityStart(rows, esp, { grind_stepless: true }, { dose: 18, out: 36 });
+  assert.deepEqual([cs.scope, cs.params.grind, cs.params.out], ['coffee', 18.2, 36]);
+  assert.match(cs.note, /3 foyers avec ce moulin et ce café/);
+  const g = communityStart([rows[0]], esp, { grind_step: 0.5 }, { dose: 18, out: 36 });
+  assert.deepEqual([g.params.grind, g.params.out], [18, 39]);
+  assert.equal(communityStart([], esp, {}, {}), null);
 });
 
 t('isNewer (mises à jour)', () => {

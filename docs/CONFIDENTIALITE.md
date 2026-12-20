@@ -18,6 +18,10 @@ Uniquement pour faire fonctionner l’appli : te connecter, retrouver tes régla
 
 Toi, et les membres du foyer que tu rejoins ou que tu invites avec ton code : ils voient les cafés, recettes, postes et tasses du foyer, ainsi que ton prénom. Aucune donnée n’est vendue ni cédée.
 
+## Partage avec la communauté (facultatif)
+
+Si le propriétaire du foyer l’active dans Réglages › Communauté, les recettes validées du foyer (moulin, méthode, nom du café et du torréfacteur, mouture, ratio, temps) servent à calculer des réglages médians proposés aux autres utilisateurs. Ils ne sont jamais montrés foyer par foyer : seulement des médianes d’au moins 3 foyers, sans prénom, e-mail ni notes. Désactiver le partage les retire aussitôt des calculs. Les modèles de moulin ou de machine que tu ajoutes au catalogue commun sont visibles de tous, sans ton nom.
+
 ## Où elles sont stockées
 
 Chez Supabase (sous-traitant), dans un centre de données situé en Irlande (Union européenne). La connexion avec Google passe par Google. Les photos d’étiquettes sont lues sur ton téléphone et effacées aussitôt : elles ne sont jamais envoyées.

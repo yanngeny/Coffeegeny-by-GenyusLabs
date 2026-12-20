@@ -41,10 +41,9 @@ jobs:
       - name: Migrations relancées à la main (doivent rester sans effet)
         run: |
           for f in supabase/migrations/*.sql; do psql "$TEST_DB" -v ON_ERROR_STOP=1 -q -f "$f" > /dev/null; done
-      - name: Tests de sécurité
+      - name: Tests de sécurité et de la partie communautaire
         run: |
-          psql "$TEST_DB" -v ON_ERROR_STOP=1 -q -f supabase/tests/10_security_test.sql > /dev/null
-          echo "Tests de sécurité : OK"
+          for f in supabase/tests/[1-9]*.sql; do psql "$TEST_DB" -v ON_ERROR_STOP=1 -q -f "$f" > /dev/null; echo "$f : OK"; done
 
   deploy:
     name: Appliquer à la base Supabase

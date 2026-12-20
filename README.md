@@ -35,6 +35,7 @@ Ensuite, Coffeegeny propose le réglage de demain, d’après la dégustation, l
 - **Postes café** : une machine, un moulin, un panier, une eau, une balance, des méthodes. Une recette réglée sur un poste sert de point de départ sur un autre.
 - **Fraîcheur et stock** : l’âge du café (au repos, au top, encore bon, vieillit, avec des repères différents pour l’espresso et les filtres) et ce qu’il reste dans le paquet, déduit de chaque tasse. L’appli prévient quand le paquet est presque fini, et le conseil tient compte de l’âge du café.
 - **Profil en toile d’araignée** : après chaque tasse notée, son profil comparé à la moyenne des précédentes ; dans l’historique, le profil moyen du café.
+- **Communauté** (facultatif) : un catalogue commun de moulins et de machines, et des réglages de départ tirés des recettes validées d’autres foyers avec le même moulin — seulement des médianes d’au moins 3 foyers, sans rien qui permette de les reconnaître.
 - **Historique** de toutes les tasses, par café ou pour tout le foyer.
 - **Foyer partagé** : on partage cafés et recettes avec les personnes qui utilisent la même machine ; chacun signe ses tasses. On rejoint un foyer avec un code d’invitation.
 - **Français ou anglais**, selon la langue du téléphone ou au choix dans les réglages (retenu sur le compte) ; dates et nombres au format du pays.
@@ -83,7 +84,6 @@ La configuration (secrets, connexion Google, base) est décrite dans [`docs/CONF
 ## Feuille de route
 
 - D’autres langues (le français et l’anglais sont en place ; ajouter une langue = un fichier dans `js/lang/`).
-- Partie communautaire : catalogue de machines et de moulins, réglages recommandés à partir de ceux des personnes qui ont le même équipement.
 - Balances Bluetooth (selon les marques).
 - Version iPhone.
 

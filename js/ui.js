@@ -5,10 +5,10 @@ import * as supa from './supa.js';
 import {
   FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
   headline, summary, targetOf, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
-  freshness, freshLine, stockLeft, stockState, tasteAverage,
+  freshness, freshLine, stockLeft, stockState, tasteAverage, gearLabel, findGear, splitGear,
 } from './model.js';
 import { radar, ratedCount } from './radar.js';
-import { nextAdvice, grindScale, learnedStart } from './advice.js';
+import { nextAdvice, grindScale, learnedStart, communityStart } from './advice.js';
 import { searchBrews, searchCoffees } from './search.js';
 import { ic, logo, methodTag } from './icons.js';
 import { checkUpdate } from './update.js';
@@ -32,6 +32,7 @@ const U = {
   form: null, // formulaire ouvert (café, recette, poste)
   hist: { scope: 'coffee', who: 'all', q: '', method: '' },
   cq: '', // recherche dans la liste des cafés (réglages et choix du café)
+  comm: {}, // réglages de la communauté déjà demandés : clé moulin|méthode|café → lignes
   busy: false,
   flash: '',
   upd: null,
@@ -117,6 +118,21 @@ const grinderName = (setup) => setup?.grinder || t('Mouture');
 const recipeLabel = (r) => r.variant || `${mName(methodOf(r.method_id))} ${fmtRatio(ratioOf(methodOf(r.method_id), r.params))}`.trim();
 
 // Paramètres de départ pour un café sur ce poste quand il n'a pas encore de recette.
+// Réglages de la communauté : demandés une fois par moulin, méthode et café, puis gardés le temps de la session.
+const commKey = (coffee, methodId, setup) => `${setup?.grinder_id || ''}|${methodId}|${coffee?.id || ''}`;
+function wantCommunity(coffee, methodId, setup) {
+  if (!setup?.grinder_id || !coffee || !/^m-/.test(methodId)) return;
+  const k = commKey(coffee, methodId, setup);
+  if (k in U.comm) return;
+  U.comm[k] = null;
+  data
+    .communitySettings(setup.grinder_id, methodId, find('roasters', coffee.roaster_id)?.name || '', coffee.name)
+    .then((rows) => {
+      U.comm[k] = rows;
+      if (rows.length) render();
+    })
+    .catch(() => {});
+}
 function firstParams(coffee, methodId, setup) {
   const sp = startingPoint(D(), coffee.id, methodId, setup);
   if (!sp) {
@@ -126,6 +142,10 @@ function firstParams(coffee, methodId, setup) {
   if (sp && !sp.sameGrinder) {
     const ls = learnedStart(D(), setup, methodId, coffee.id);
     if (ls) sp.params = { ...sp.params, grind: ls.grind };
+  }
+  if (!sp) {
+    const cs = communityStart(U.comm[commKey(coffee, methodId, setup)], methodOf(methodId), setup, defaultsOf(methodId));
+    if (cs) return { params: cs.params, note: cs.note };
   }
   return sp ? { params: sp.params, note: `${t('Repris du poste « {name} ».', { name: sp.from?.name || '?' })} ${t(sp.sameGrinder ? 'Même moulin : mouture à vérifier.' : 'Moulin différent : mouture à trouver.')}` } : { params: defaultsOf(methodId), note: '' };
 }
@@ -232,6 +252,7 @@ function matin() {
   } else {
     const methods = setupMethods(setup);
     const mid = U.firstMethod && methods.some((x) => x.id === U.firstMethod) ? U.firstMethod : methods[0].id;
+    wantCommunity(coffee, mid, setup);
     const fp = firstParams(coffee, mid, setup);
     body = `${methods.length > 1 ? `<div class="seg" role="tablist" aria-label="${t('Méthode')}">${methods.map((x) => `<button role="tab" class="${x.id === mid ? 'on' : ''}" data-act="firstmethod" data-v="${x.id}">${E(mName(x))}</button>`).join('')}</div>` : ''}
 <div class="recipe-big static"><span class="big">${E(headline(methodOf(mid), fp.params) || mName(methodOf(mid)))}</span><span class="sub">${num(fp.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(fp.params.grind), 2)}</b> · ` : ''}${t('Première tasse de ce café ici')}${fp.note ? ' · ' + E(fp.note) : ''}</span></div>`;
@@ -455,6 +476,9 @@ ${data.isOwner() ? `<button class="chip" data-act="newcode">${t('Changer le code
     .map((p) => `<div class="row"><span class="who ${p.user_id === me() ? 'me' : ''}">${E((p.display_name || '?')[0].toUpperCase())}</span><span class="grow2"><span class="t1">${E(p.display_name || t('sans prénom'))}${p.user_id === me() ? ` ${t('(toi)')}` : ''}</span><span class="sm">${t(p.role === 'owner' ? 'propriétaire' : 'membre')}</span></span>${data.isOwner() && p.user_id !== me() ? `<button class="chip" data-act="removemember" data-v="${p.user_id}">${t('Retirer')}</button>` : ''}</div>`)
     .join('')}</div>
 <button class="chip" data-act="leavehouse">${t('Quitter ce foyer')}</button>`)}
+${card('globe', t('Communauté'), `<span class="sm">${t('Partager anonymement les recettes validées du foyer (moulin, méthode, café et torréfacteur, mouture, ratio, temps) pour que d’autres partent d’un bon réglage. Ni prénom, ni e-mail, ni notes : seules des médianes d’au moins 3 foyers sont montrées.')}</span>
+${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share" ${d.household?.share_community ? 'checked' : ''}> ${t('Partager nos réglages avec la communauté')}</label>` : `<b>${t(d.household?.share_community ? 'Ce foyer partage ses réglages.' : 'Ce foyer ne partage pas ses réglages.')}</b><span class="sm">${t('Seul le propriétaire du foyer peut changer ce choix.')}</span>`}
+<span class="sm">${t('Les réglages de la communauté te sont proposés dans tous les cas, si ton moulin est dans le catalogue commun.')}</span>`)}
 ${card('shield', t('Mes données'), `<span class="sm">${t('Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.')}</span>
 <div class="chips"><button class="chip" data-act="exportdata">${t('Exporter mes données')}</button><button class="chip" data-act="go" data-v="privacy">${t('Confidentialité')}</button></div>
 <button class="btn dng" data-act="deleteaccount">${ic('trash')}${t('Supprimer mon compte')}</button>`)}
@@ -498,8 +522,16 @@ function recipeForm() {
   const F = U.form;
   const setup = find('setups', F.setup_id) || currentSetup();
   const m = methodOf(F.method_id);
+  const coffee = find('coffees', F.coffee_id);
+  wantCommunity(coffee, m.id, setup);
+  const rows = U.comm[commKey(coffee, m.id, setup)] || [];
+  const cr = rows.find((x) => x.scope === 'coffee') || rows.find((x) => x.scope === 'grinder');
+  const comm = cr
+    ? `<div class="note comm">${ic('users')}<span><b>${t(cr.scope === 'coffee' ? 'La communauté, pour ce café' : 'La communauté, avec ce moulin')}</b> · ${[`${E(grinderName(setup))} ${fr(Number(cr.grind), 2)}`, cr.ratio ? `1:${fr(Number(cr.ratio), 1)}` : '', cr.secs ? fmtTime(Math.round(Number(cr.secs))) : ''].filter(Boolean).join(' · ')} <span class="sm">(${tn(cr.households, '{n} foyer', '{n} foyers')})</span></span></div>`
+    : '';
   return `${topBack(t(F.id ? 'Recette' : 'Nouvelle recette'))}
-<span class="sm">${E(find('coffees', F.coffee_id)?.name || '')} · ${E(setup?.name || '')}</span>
+<span class="sm">${E(coffee?.name || '')} · ${E(setup?.name || '')}</span>
+${comm}
 ${F.id ? '' : `<div class="chips">${setupMethods(setup).map((x) => `<button class="chip ${x.id === m.id ? 'on' : ''}" data-act="rmethod" data-v="${x.id}">${E(mName(x))}</button>`).join('')}</div>`}
 ${field(t('Nom'), 'f.variant', F.variant, { wide: true, ph: `${mName(m)} ${fmtRatio(ratioOf(m, cleanParams(m, F.params)))}` })}
 <div class="chips">${Object.entries(STATUS).map(([k, l]) => `<button class="chip ${F.status === k ? 'on' : ''}" data-act="rstatus" data-v="${k}">${t(l)}</button>`).join('')}</div>
@@ -517,12 +549,20 @@ ${m.clock === 'time' ? `<div class="grid2">${field(t('Temps cible mini'), 'f.tar
 ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic('trash')}${t('Supprimer la recette')}</button>` : ''}`;
 }
 
+// Modèles du catalogue commun proposés à la saisie ; un modèle inconnu peut y être ajouté à l'enregistrement.
+const gearList = (kind, id) => `<datalist id="${id}">${D().catalog.filter((g) => g.kind === kind).map((g) => `<option value="${E(gearLabel(g))}">`).join('')}</datalist>`;
+function gearNote(F) {
+  const unknown = [['grinder', F.grinder], ['machine', F.machine]].filter(([k, v]) => String(v || '').trim() && !findGear(D().catalog, k, v));
+  if (!unknown.length) return F.grinder && findGear(D().catalog, 'grinder', F.grinder) ? `<span class="sm">${ic('check')} ${t('Moulin du catalogue commun : ses réglages pourront être comparés à ceux de la communauté.')}</span>` : '';
+  return `<label class="chk"><input type="checkbox" data-in="s.addcat" ${F.addcat !== false ? 'checked' : ''}> ${t('Ajouter {x} au catalogue commun', { x: unknown.map(([, v]) => `« ${E(String(v).trim())} »`).join(t(' et ')) })}</label>`;
+}
 function setupForm() {
   const F = U.form;
   return `${topBack(t(F.id ? 'Poste café' : 'Nouveau poste'))}
 ${field(t('Nom du poste'), 's.name', F.name, { wide: true, ph: t('Cuisine') })}
-${field(t('Machine'), 's.machine', F.machine, { wide: true, ph: 'Lelit PL41EM' })}
-${field(t('Moulin'), 's.grinder', F.grinder, { wide: true, ph: 'DF54' })}
+${field(t('Machine'), 's.machine', F.machine, { wide: true, ph: 'Lelit Anna PL41EM', list: 'machines' })}${gearList('machine', 'machines')}
+${field(t('Moulin'), 's.grinder', F.grinder, { wide: true, ph: 'DF DF54', list: 'grinders' })}${gearList('grinder', 'grinders')}
+${gearNote(F)}
 <div class="chips"><button class="chip ${F.grind_stepless ? '' : 'on'}" data-act="stepless" data-v="">${t('À crans')}</button><button class="chip ${F.grind_stepless ? 'on' : ''}" data-act="stepless" data-v="1">${t('Sans cran (stepless)')}</button></div>
 ${F.grind_stepless ? `<span class="sm">${t('Réglage continu : précision au dixième.')}</span>` : field(t('Taille d’un cran'), 's.grind_step', F.grind_step, { wide: true, mode: 'decimal', ph: '0,5' })}
 <div class="grid2">${field(t('Graduation mini'), 's.grind_min', F.grind_min, { mode: 'decimal', ph: '0' })}${field(t('Graduation maxi'), 's.grind_max', F.grind_max, { mode: 'decimal', ph: '90' })}</div>
@@ -1017,7 +1057,22 @@ const ACT = {
       const step = F.grind_stepless ? num(F.grind_step) || 0.5 : num(F.grind_step);
       if (!(step > 0)) throw new Error(t('Indique la taille d’un cran du moulin.'));
       if ((lo === null) !== (hi === null) || (lo !== null && !(hi > lo))) throw new Error(t('Graduation du moulin : indique le mini et le maxi (le maxi plus grand).'));
-      const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(F.grinder || '').trim(), basket: String(F.basket || '').trim(), water: String(F.water || '').trim(), scale: String(F.scale || '').trim(), grind_stepless: !!F.grind_stepless, grind_step: step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
+      // Moulin et machine reliés au catalogue commun (ajoutés s'ils n'y sont pas et que la case est cochée).
+      const link = async (kind, text, specs) => {
+        const v = String(text || '').trim();
+        if (!v) return null;
+        const g = findGear(D().catalog, kind, v);
+        if (g) return g.id;
+        if (F.addcat === false) return null;
+        try {
+          return (await data.addCatalog({ kind, ...splitGear(v), ...specs })).id;
+        } catch {
+          return null; // catalogue indisponible : le poste s'enregistre quand même
+        }
+      };
+      const grinder_id = await link('grinder', F.grinder, { stepless: !!F.grind_stepless, grind_step: F.grind_stepless ? null : step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up });
+      const machine_id = await link('machine', F.machine, {});
+      const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), grinder_id, machine_id, name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(F.grinder || '').trim(), basket: String(F.basket || '').trim(), water: String(F.water || '').trim(), scale: String(F.scale || '').trim(), grind_stepless: !!F.grind_stepless, grind_step: step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
       if (!F.id && !find('setups', D().profile.current_setup_id)) await data.setProfile({ current_setup_id: saved.id });
       back();
       flash(t('Poste enregistré'));
@@ -1146,6 +1201,10 @@ async function onChange(el) {
     await data.setProfile({ display_name: v });
     return flash(t('Prénom mis à jour'));
   }
+  if (k === 'hh.share') {
+    await data.setShareCommunity(el.checked);
+    return flash(t(el.checked ? 'Vos réglages sont partagés, merci !' : 'Vos réglages ne sont plus partagés'));
+  }
   if (k === 'hh.rename') {
     const v = el.value.trim();
     if (!v) {
@@ -1157,6 +1216,18 @@ async function onChange(el) {
     return flash(t('Nom du foyer mis à jour'));
   }
   onInput(el);
+  // Moulin choisi dans le catalogue : ses caractéristiques connues remplissent la graduation laissée vide.
+  if (k === 's.grinder' || k === 's.machine') {
+    const F = U.form;
+    const g = k === 's.grinder' && findGear(D().catalog, 'grinder', el.value);
+    if (g) {
+      if (g.stepless !== null && g.stepless !== undefined) F.grind_stepless = g.stepless;
+      if (!g.stepless && g.grind_step) F.grind_step = fr(Number(g.grind_step), 2);
+      if (g.grind_min !== null && g.grind_max !== null && F.grind_min === '' && F.grind_max === '') Object.assign(F, { grind_min: fr(Number(g.grind_min), 2), grind_max: fr(Number(g.grind_max), 2) });
+      if (g.coarser_up !== null && g.coarser_up !== undefined) F.coarser_up = g.coarser_up;
+    }
+    return render();
+  }
   if (el.type === 'checkbox' || el.type === 'date') render();
 }
 

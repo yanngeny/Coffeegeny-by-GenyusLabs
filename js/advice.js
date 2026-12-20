@@ -247,3 +247,17 @@ export function learnedStart(d, setup, methodId, coffeeId) {
   if (g === null) return null;
   return { grind: roundTo(g, grindScale(setup).res), n };
 }
+
+// Réglages de départ proposés par la communauté (lignes de community_settings) : le même café en priorité, sinon
+// le même moulin tous cafés confondus. Renvoie { params, note, scope, households } ou null.
+export function communityStart(rows, method, setup, base = {}) {
+  const r = (rows || []).find((x) => x.scope === 'coffee') || (rows || []).find((x) => x.scope === 'grinder');
+  if (!r || r.grind === null || r.grind === undefined) return null;
+  const sc = grindScale(setup);
+  const params = { ...base, grind: roundTo(Number(r.grind), sc.res) };
+  const dose = num(params.dose);
+  const ratio = Number(r.ratio);
+  if (dose && ratio > 0) params[method.ratio === 'out' ? 'out' : 'water'] = Math.round(dose * ratio);
+  const note = r.scope === 'coffee' ? t('Réglage de la communauté : {n} foyers avec ce moulin et ce café.', { n: r.households }) : t('Réglage de la communauté : {n} foyers avec ce moulin.', { n: r.households });
+  return { params, note, scope: r.scope, households: r.households };
+}

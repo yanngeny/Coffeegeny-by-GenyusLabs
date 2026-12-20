@@ -5,7 +5,7 @@ import { t } from './i18n.js';
 import { setCustomMethods } from './model.js';
 
 const COLLS = ['setups', 'roasters', 'coffees', 'recipes', 'brews', 'custom_methods'];
-const empty = () => ({ user: null, profile: null, household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [] });
+const empty = () => ({ user: null, profile: null, household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [], catalog: [] });
 let D = empty();
 const listeners = new Set();
 export const get = () => D;
@@ -72,7 +72,7 @@ export async function refresh(user = D.user) {
     emit();
     return D;
   }
-  const [household, people, setups, roasters, coffees, recipes, brews, customMethods] = await Promise.all([
+  const [household, people, setups, roasters, coffees, recipes, brews, customMethods, catalog] = await Promise.all([
     sb.from('households').select('*').eq('id', hid).single().then(ok),
     sb.rpc('household_people', { p_id: hid }).then(ok),
     sb.from('setups').select('*').eq('household_id', hid).order('created_at').then(ok),
@@ -82,8 +82,9 @@ export async function refresh(user = D.user) {
     sb.from('brews').select('*').eq('household_id', hid).order('brewed_at', { ascending: false }).limit(1000).then(ok),
     // Base pas encore migrée : pas de méthodes perso plutôt qu'une erreur.
     sb.from('custom_methods').select('*').eq('household_id', hid).order('created_at').then((r) => (r.error ? [] : r.data)),
+    sb.from('catalog_gear').select('*').order('brand').limit(3000).then((r) => (r.error ? [] : r.data)),
   ]);
-  Object.assign(D, { household, people, setups, roasters, coffees, recipes, brews, custom_methods: customMethods });
+  Object.assign(D, { household, people, setups, roasters, coffees, recipes, brews, custom_methods: customMethods, catalog });
   saveCache();
   emit();
   return D;
@@ -137,6 +138,29 @@ export async function setProfile(patch) {
   saveCache();
   emit();
   return D.profile;
+}
+
+// Partage anonyme des réglages avec la communauté (propriétaire du foyer).
+export async function setShareCommunity(on) {
+  D.household = ok(await sb.from('households').update({ share_community: !!on }).eq('id', hid()).select().single());
+  saveCache();
+  emit();
+}
+
+// Modèle ajouté au catalogue commun (moulin ou machine) ; renvoie la ligne créée.
+export async function addCatalog(row) {
+  const out = ok(await sb.from('catalog_gear').insert(row).select().single());
+  D.catalog = [...D.catalog, out];
+  saveCache();
+  return out;
+}
+
+// Médianes de la communauté pour ce moulin et cette méthode (et ce café s'il est connu ailleurs).
+// Sans réseau ou base pas encore migrée : aucune suggestion, sans erreur.
+export async function communitySettings(grinderId, methodId, roaster = '', coffee = '') {
+  if (!grinderId || !/^m-/.test(methodId)) return [];
+  const { data, error } = await sb.rpc('community_settings', { p_grinder: grinderId, p_method: methodId, p_roaster: roaster, p_coffee: coffee });
+  return error ? [] : data || [];
 }
 
 export async function renameHousehold(name) {

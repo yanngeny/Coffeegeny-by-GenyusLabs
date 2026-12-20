@@ -289,3 +289,20 @@ export function tasteAverage(brews) {
   for (const k of Object.keys(sum)) values[k] = Math.round((sum[k] / cnt[k]) * 10) / 10;
   return { values, n };
 }
+
+/* ---------- catalogue commun de matériel ---------- */
+
+export const gearLabel = (g) => (g ? `${g.brand} ${g.model}`.trim() : '');
+// Modèle du catalogue écrit dans un champ (« df54 », « DF DF54 », « Niche Zero »…), ou null.
+export function findGear(catalog, kind, text) {
+  const n = norm(text);
+  if (!n) return null;
+  const list = catalog.filter((g) => g.kind === kind);
+  return list.find((g) => norm(gearLabel(g)) === n) || list.find((g) => norm(g.model) === n) || null;
+}
+// « Eureka Mignon Specialità » → marque « Eureka », modèle « Mignon Specialità » ; un seul mot : les deux.
+export function splitGear(text) {
+  const s = String(text || '').trim().replace(/\s+/g, ' ');
+  const i = s.indexOf(' ');
+  return i < 0 ? { brand: s, model: s } : { brand: s.slice(0, i), model: s.slice(i + 1) };
+}
