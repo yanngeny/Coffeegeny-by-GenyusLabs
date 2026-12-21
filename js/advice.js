@@ -7,9 +7,14 @@
 // peu de tasses. Le réglage idéal est celui qui ramène chacune des dernières tasses au milieu de la cible ; on
 // fait la moyenne de ces estimations, les plus récentes comptant le plus.
 //
+// Âge du paquet. Un café coule plus vite en vieillissant : on mesure, sur les tasses chronométrées hors repos,
+// de combien la mouture idéale se déplace par jour (régression dans chaque paquet, mise en commun). Chaque tasse
+// passée est recalée à l'âge d'aujourd'hui avant de servir, et la recette du jour est décalée d'avance. Un nouveau
+// paquet repart de ses propres tasses : l'ancien, plus vieux, ne sert que recalé.
+//
 // Ratio. Quand le temps est bon, c'est la dégustation qui décide : acide → tasse plus longue, amer ou plate →
 // plus courte. Acide et amer à la fois : extraction inégale, on garde les réglages et on soigne la préparation.
-import { num, fr, fmtTime, fmtRatio, ratioOf, methodOf, extraction } from './model.js';
+import { num, fr, fmtTime, fmtRatio, ratioOf, methodOf, extraction, restDays } from './model.js';
 import { t } from './i18n.js';
 
 // Graduation du moulin : plage (mini, maxi) si connue, précision d'un réglage et sens.
@@ -75,7 +80,8 @@ export function learnSlope(brews, sc) {
 }
 
 // Réglage qui ramène les dernières tasses (la plus récente en premier) au milieu de la cible.
-export function idealGrind(history, target, k, sc, out) {
+// age = { drift, now } : chaque tasse est recalée de drift × (âge d'aujourd'hui − âge de la tasse).
+export function idealGrind(history, target, k, sc, out, age = null) {
   const T = (target[0] + target[1]) / 2;
   let sw = 0;
   let sc2 = 0;
@@ -85,12 +91,103 @@ export function idealGrind(history, target, k, sc, out) {
     const tm = timeAt(b, out);
     if (g === null || tm === null) return;
     const w = 0.6 ** i;
-    sc2 += w * (coarse(g, sc) + (tm - T) / k);
+    const a = brewAge(b);
+    const shift = age?.drift && a !== null && age.now !== null ? age.drift * (age.now - a) : 0;
+    sc2 += w * (coarse(g, sc) + (tm - T) / k + shift);
     sw += w;
     used++;
   });
   if (!sw) return null;
   return { c: sc2 / sw, used };
+}
+
+// Date de torréfaction du paquet utilisé, notée sur la tasse (params.roasted, AAAA-MM-JJ).
+const dayOf = (s) => {
+  const d = new Date(`${String(s).slice(0, 10)}T12:00:00`);
+  return Number.isNaN(+d) ? null : Math.round(+d / 86400000);
+};
+// Âge du paquet le jour de la tasse, en jours ; null si la tasse ne dit pas de quel paquet elle vient.
+export function brewAge(b) {
+  if (!b?.params?.roasted || !b.brewed_at) return null;
+  const r = dayOf(b.params.roasted);
+  const d = dayOf(String(new Date(b.brewed_at).toISOString()));
+  return r === null || d === null ? null : Math.max(0, d - r);
+}
+// Âge aujourd'hui d'un paquet torréfié le roastDate.
+export function ageNow(roastDate, now = new Date()) {
+  if (!roastDate) return null;
+  const r = dayOf(roastDate);
+  const d = dayOf(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+  return r === null || d === null ? null : Math.max(0, d - r);
+}
+// Tasses du même paquet que la plus récente (même date de torréfaction). Une tasse d'avant le suivi des paquets
+// (sans date notée) compte si elle a été faite après la torréfaction de ce paquet. Sans date du tout : toutes.
+export function sameBag(history) {
+  const r = history[0]?.params?.roasted;
+  if (!r) return history;
+  const from = dayOf(r);
+  return history.filter((b) => (b.params?.roasted ? b.params.roasted === r : b.brewed_at && dayOf(new Date(b.brewed_at).toISOString()) >= from));
+}
+
+// Dérive de la mouture idéale avec l'âge du café (unités de « grosseur » par jour, négative : plus fin en
+// vieillissant). Mesurée sur les tasses chronométrées hors repos, paquet par paquet ; il faut au moins 4 tasses
+// étalées sur une semaine. Renvoie { drift, n } ou { drift: 0, n: 0 } si on ne sait pas encore.
+export function learnDrift(brews, sc, k, target) {
+  if (!target) return { drift: 0, n: 0 };
+  const T = (target[0] + target[1]) / 2;
+  const groups = {};
+  for (const b of brews) {
+    const g = num(b.params?.grind);
+    const tm = num(b.params?.time);
+    const a = brewAge(b);
+    if (g === null || tm === null || tm <= 0 || a === null || a < restDays(b.method_id)) continue;
+    (groups[`${b.coffee_id}|${b.params.roasted}`] ||= []).push({ a, b });
+  }
+  let sxy = 0;
+  let sxx = 0;
+  let n = 0;
+  let span = 0;
+  for (const pts0 of Object.values(groups)) {
+    if (pts0.length < 2) continue;
+    const ref = num(pts0[0].b.params?.out);
+    const pts = pts0.map(({ a, b }) => ({ a, c: coarse(num(b.params.grind), sc) + (timeAt(b, ref) - T) / k }));
+    const ma = pts.reduce((s, p) => s + p.a, 0) / pts.length;
+    const mc = pts.reduce((s, p) => s + p.c, 0) / pts.length;
+    for (const p of pts) {
+      sxy += (p.a - ma) * (p.c - mc);
+      sxx += (p.a - ma) ** 2;
+    }
+    n += pts.length;
+    span = Math.max(span, Math.max(...pts.map((p) => p.a)) - Math.min(...pts.map((p) => p.a)));
+  }
+  if (!sxx || n < 4 || span < 7) return { drift: 0, n: 0 };
+  // Au plus 2 pas par semaine, et jamais « plus gros en vieillissant » : ce serait du bruit.
+  const max = (sc.range ? sc.range * 0.02 : sc.unit * 2) / 7;
+  return { drift: clamp(sxy / sxx, -max, 0), n };
+}
+
+// Mouture du jour recalée sur l'âge du paquet : la recette a été trouvée sur la dernière tasse (à l'âge de
+// celle-ci) ; aujourd'hui le café a vieilli, ou c'est un paquet plus frais. Le repos compte comme sa fin
+// (un café qui dégaze n'est pas « plus frais » au sens de la mouture). Renvoie { grind, delta, why } ou null.
+export function ageAdjust(grind, pool, coffee, methodId, setup, target, now = new Date()) {
+  const g = num(grind);
+  const today = ageNow(coffee?.roast_date, now);
+  if (g === null || today === null || !target || methodOf(methodId)?.clock !== 'time') return null;
+  const last = pool.find((b) => b.coffee_id === coffee.id && num(b.params?.grind) !== null && brewAge(b) !== null);
+  const then = brewAge(last);
+  if (then === null) return null;
+  const sc = grindScale(setup);
+  const { k } = learnSlope(pool, sc);
+  const { drift } = learnDrift(pool, sc, k, target);
+  if (!drift) return null;
+  const rest = restDays(methodId);
+  const cap = sc.range ? sc.range * 0.06 : sc.unit * 4;
+  const move = clamp(drift * (Math.max(today, rest) - Math.max(then, rest)), -cap, cap);
+  let out = roundTo(fromCoarse(coarse(g, sc) + move, sc), sc.res);
+  if (sc.min !== null) out = clamp(out, sc.min, sc.max);
+  if (Math.abs(out - g) < sc.res / 2) return null;
+  const fresher = last.params.roasted !== coffee.roast_date && today < then;
+  return { grind: out, delta: Math.round((out - g) * 1000) / 1000, why: fresher ? 'fresher' : 'older' };
 }
 
 const RATIO = { out: { step: 0.25, min: 1.5, max: 3.5 }, water: { step: 1, min: 12, max: 18 } };
@@ -113,7 +210,7 @@ function shiftRatio(method, params, sign) {
 //           pool: tasses de cette méthode sur ce poste, tous cafés }.
 // Renvoie { kind: 'grind' | 'ratio' | 'prep' | null, grind, change: { key, value }, title, text, basis }.
 export function nextAdvice(method, params, taste, target, setup, fresh = null, learn = {}) {
-  const a = baseAdvice(method, params, taste || {}, target, setup, learn);
+  const a = baseAdvice(method, params, taste || {}, target, setup, { ...learn, fresh });
   const hint = freshHint(fresh, method, a);
   if (hint) a.text = `${a.text} ${hint}`;
   return a;
@@ -184,14 +281,17 @@ function grindMove(dir, why, method, params, target, sc, learn) {
   const effect = t(dir === 'coarser' ? 'une mouture plus grosse adoucit la tasse' : 'une mouture plus fine donne plus de corps et de douceur');
   if (g === null) return { kind: 'grind', dir, grind: null, title: t(dir === 'coarser' ? 'Ouvre la mouture d’un cran' : 'Affine la mouture d’un cran'), text: t('{why} : {effect}.', { why, effect }) };
   // Écart maximal d'une fois sur l'autre : 5 % de la plage du moulin (ou 4 pas), pour ne jamais sur-corriger.
-  const maxMove = Math.max(sc.res, sc.range ? sc.range * 0.05 : sc.unit * 4);
+  // Café au repos : il dégaze, les tasses varient d'un jour à l'autre ; on corrige deux fois moins fort.
+  const resting = learn.fresh?.phase === 'rest';
+  const maxMove = Math.max(sc.res, (sc.range ? sc.range * 0.05 : sc.unit * 4) * (resting ? 0.5 : 1));
   let c = coarse(g, sc);
   let basis = 0;
   const timed = target && method?.clock === 'time' && num(params?.time) !== null;
   if (timed) {
     const { k, n } = learnSlope(learn.pool || [], sc);
-    const hist = learn.history?.length ? learn.history : [{ params }];
-    const ideal = idealGrind(hist, target, k, sc, num(params.out));
+    const hist = learn.history?.length ? sameBag(learn.history) : [{ params }];
+    const { drift } = learnDrift(learn.pool || [], sc, k, target);
+    const ideal = idealGrind(hist, target, k, sc, num(params.out), { drift, now: brewAge(hist[0]) });
     if (ideal) {
       c = coarse(g, sc) + clamp(ideal.c - coarse(g, sc), -maxMove, maxMove);
       basis = ideal.used;
@@ -204,14 +304,15 @@ function grindMove(dir, why, method, params, target, sc, learn) {
     learn.n = n;
   } else {
     // Sans chrono : un pas mesuré, plus large pour les méthodes douces (piston, filtre) que pour l'espresso.
-    const step = sc.range ? Math.max(sc.res, sc.range * ((method?.base || method?.id) === 'm-espresso' ? 0.01 : 0.03)) : sc.unit;
+    const full = sc.range ? sc.range * ((method?.base || method?.id) === 'm-espresso' ? 0.01 : 0.03) : sc.unit;
+    const step = Math.max(sc.res, resting ? full / 2 : full);
     c += dir === 'coarser' ? step : -step;
   }
   let grind = roundTo(fromCoarse(c, sc), sc.res);
   if (sc.min !== null) grind = clamp(grind, sc.min, sc.max);
   if (grind === g) return { kind: null, grind: g, title: '', text: t('Rien à changer.') };
   const title = dir === 'coarser' ? t('Ouvre la mouture à {g}', { g: fr(grind, 2) }) : t('Affine la mouture à {g}', { g: fr(grind, 2) });
-  const text = timed && basis > 1 ? `${t('{why} : {effect}.', { why, effect })} ${t('Calculé sur tes {n} dernières tasses de ce café.', { n: basis })}` : t('{why} : {effect}.', { why, effect });
+  const text = timed && basis > 1 ? `${t('{why} : {effect}.', { why, effect })} ${t('Calculé sur tes {n} dernières tasses de ce paquet.', { n: basis })}` : t('{why} : {effect}.', { why, effect });
   return { kind: 'grind', dir, grind, title, text, basis };
 }
 
@@ -231,7 +332,7 @@ function ratioMove(r, method, why, effect) {
 // Ce que l'âge du café change au réglage : trop frais il dégaze (tasses irrégulières), en vieillissant il coule plus vite.
 function freshHint(fresh, method, a) {
   if (!fresh) return '';
-  if (fresh.phase === 'rest') return t('Café torréfié il y a {n} j : il dégaze encore et les tasses varient d’un jour à l’autre, corrige par petites touches.', { n: fresh.days });
+  if (fresh.phase === 'rest') return t('Café torréfié il y a {n} j : il dégaze encore et les tasses varient d’un jour à l’autre, la correction est donc réduite de moitié.', { n: fresh.days });
   if (fresh.phase === 'old' && (a.dir === 'finer' || (method?.clock === 'time' && a.kind === null))) return t('À {n} j, le café coule plus vite en vieillissant : affiner peu à peu est normal.', { n: fresh.days });
   return '';
 }

@@ -8,7 +8,7 @@ import {
   freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
 } from './model.js';
 import { radar, ratedCount } from './radar.js';
-import { nextAdvice, grindScale, learnedStart, communityStart } from './advice.js';
+import { nextAdvice, grindScale, learnedStart, communityStart, ageAdjust } from './advice.js';
 import { searchBrews, searchCoffees } from './search.js';
 import { evolution } from './charts.js';
 import { brewsCsv, coffeesCsv, journalPdf, cupImage } from './export.js';
@@ -111,6 +111,14 @@ const measureMode = () => {
 };
 // Fraîcheur et reste du paquet, pour une méthode donnée (les repères de repos diffèrent entre espresso et filtre).
 const freshOf = (coffee, methodId) => freshness(coffee?.roast_date, methodId);
+// Mouture du jour d'une recette, recalée sur l'âge du paquet (voir ageAdjust) ; null si rien à changer.
+function dayGrind(r, coffee, setup) {
+  if (!r || !coffee || !setup) return null;
+  const byDate = (a, b) => String(b.brewed_at).localeCompare(String(a.brewed_at));
+  const pool = D().brews.filter((b) => b.setup_id === setup.id && b.method_id === r.method_id).sort(byDate);
+  return ageAdjust(r.params?.grind, pool, coffee, r.method_id, setup, targetOf(r, methodOf(r.method_id)));
+}
+const dayGrindNote = (adj) => (adj.why === 'fresher' ? t('Mouture du jour recalée : nouveau paquet plus frais.') : t('Mouture du jour recalée : le paquet a vieilli.'));
 const stockOf = (coffee, dose) => stockState(stockLeft(coffee, D().brews), dose);
 // Méthode et dose habituelles d'un café sur le poste actif (sa première recette, sinon la première méthode du poste).
 function usualOf(coffee) {
@@ -357,9 +365,10 @@ function matin() {
   if (r) {
     const m = methodOf(r.method_id);
     const tgt = targetOf(r, m);
-    const sub = [num(r.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(r.params.grind), 2)}</b>` : '', m.clock === 'time' && tgt ? `${t('cible')} <b>${tgt[0]}–${tgt[1]} s</b>` : '', m.clock === 'steep' && r.params.steep ? `${t('infusion')} <b>${fmtTime(r.params.steep)}</b>` : ''].filter(Boolean).join(' · ');
+    const adj = dayGrind(r, coffee, setup);
+    const sub = [num(r.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(adj ? adj.grind : num(r.params.grind), 2)}</b>${adj ? ` <span class="sm">(${t('recette')} ${fr(num(r.params.grind), 2)})</span>` : ''}` : '', m.clock === 'time' && tgt ? `${t('cible')} <b>${tgt[0]}–${tgt[1]} s</b>` : '', m.clock === 'steep' && r.params.steep ? `${t('infusion')} <b>${fmtTime(r.params.steep)}</b>` : ''].filter(Boolean).join(' · ');
     body = `${recs.length > 1 || true ? `<div class="seg" role="tablist" aria-label="${t('Recette')}">${recs.map((x) => `<button role="tab" class="${x.id === r.id ? 'on' : ''}" data-act="pickrecipe" data-v="${x.id}">${E(recipeLabel(x))}</button>`).join('')}<button class="segadd" data-act="newrecipe" aria-label="${t('Nouvelle recette')}">${ic('plus')}</button></div>` : ''}
-<button class="recipe-big" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(m, U.doseToday ? scaleParams(m, r.params, U.doseToday) : r.params) || mName(m))}</span><span class="sub">${sub || E(mName(m))}</span>${r.status !== 'ok' ? `<span class="hint">${pill(r.status)}</span>` : ''}</button>
+<button class="recipe-big" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(m, U.doseToday ? scaleParams(m, r.params, U.doseToday) : r.params) || mName(m))}</span><span class="sub">${sub || E(mName(m))}</span>${adj ? `<span class="hint sm">${dayGrindNote(adj)}</span>` : ''}${r.status !== 'ok' ? `<span class="hint">${pill(r.status)}</span>` : ''}</button>
 ${doseChips(m, r.params)}`;
   } else {
     const methods = setupMethods(setup);
@@ -1300,9 +1309,16 @@ const ACT = {
     let base;
     let methodId;
     let note = '';
+    let aged = false;
     if (r) {
       base = { ...r.params };
       methodId = r.method_id;
+      const adj = dayGrind(r, coffee, setup);
+      if (adj) {
+        base.grind = adj.grind;
+        note = dayGrindNote(adj);
+        aged = true;
+      }
     } else {
       const methods = setupMethods(setup);
       methodId = U.firstMethod && methods.some((x) => x.id === U.firstMethod) ? U.firstMethod : methods[0].id;
@@ -1316,7 +1332,7 @@ const ACT = {
     const params = { ...base };
     const mode = measureMode();
     if (m.clock && mode === 'chrono') params[m.clock] = 0;
-    U.run = { recipeId: r?.id || null, coffeeId: coffee.id, methodId, base, params, taste: {}, notes: '', note, target: targetOf(r, m), started: 0, elapsed: 0, steps: m.clock && mode === 'chrono' ? stepsOf(m, base) : [], scaled: !!U.doseToday };
+    U.run = { recipeId: r?.id || null, coffeeId: coffee.id, methodId, base, params, taste: {}, notes: '', note, target: targetOf(r, m), started: 0, elapsed: 0, steps: m.clock && mode === 'chrono' ? stepsOf(m, base) : [], scaled: !!U.doseToday, aged };
     U.doseToday = null;
     unlockAudio();
     U.more = false;
@@ -1452,6 +1468,9 @@ const ACT = {
       // Coût figé au prix du paquet d'aujourd'hui : un prochain paquet plus cher ne change pas les anciennes tasses.
       const cost = costPerCup(find('coffees', R.coffeeId), params.dose);
       if (cost !== null) params.cost = cost;
+      // Paquet utilisé (date de torréfaction) : sert à suivre l'âge du café et à séparer les paquets.
+      const rd = find('coffees', R.coffeeId)?.roast_date;
+      if (/^\d{4}-\d{2}-\d{2}/.test(rd || '')) params.roasted = String(rd).slice(0, 10);
       const brew = await data.save('brews', { coffee_id: R.coffeeId, setup_id: currentSetup().id, recipe_id: recipe.id, method_id: m.id, params, taste: cleanTaste(R.taste), notes: R.notes.trim(), ...(R.rating ? { rating: R.rating } : {}), ...(R.flavors?.length ? { flavors: cleanFlavors(R.flavors) } : {}) });
       if (D().profile.current_coffee_id !== R.coffeeId || D().profile.current_recipe_id !== recipe.id) await data.setProfile({ current_coffee_id: R.coffeeId, current_recipe_id: recipe.id });
       const setup = currentSetup();
@@ -1459,7 +1478,11 @@ const ACT = {
       const pool = D().brews.filter((b) => b.setup_id === setup.id && b.method_id === m.id).sort(byDate);
       const learn = { pool, history: pool.filter((b) => b.coffee_id === R.coffeeId) };
       health.logBrew(brew, find('coffees', R.coffeeId));
-      U.done = { brew, recipe, advice: nextAdvice(m, params, brew.taste, R.target, setup, freshOf(find('coffees', R.coffeeId), m.id), learn) };
+      const advice = nextAdvice(m, params, brew.taste, R.target, setup, freshOf(find('coffees', R.coffeeId), m.id), learn);
+      // Mouture recalée sur l'âge et pas de nouvelle mouture conseillée : la recette suit la mouture du jour.
+      let rec = recipe;
+      if (R.aged && advice.kind !== 'grind' && num(params.grind) !== null && num(params.grind) !== num(recipe.params?.grind)) rec = await data.save('recipes', { id: recipe.id, params: { ...recipe.params, grind: num(params.grind) } });
+      U.done = { brew, recipe: rec || recipe, advice };
       U.run = null;
       U.stack = [];
       U.screen = 'done';

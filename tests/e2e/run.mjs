@@ -175,6 +175,30 @@ await scenario('mouture apprise : tasse trop lente', async (p) => {
   check(/Ouvre la mouture à 1[89],\d/.test(adv) && /dernières tasses/.test(adv), `conseil : ${adv}`);
 });
 
+await scenario('âge du paquet : mouture du jour recalée', async (p) => {
+  // Paquet torréfié il y a 30 jours ; quatre tasses (10 à 22 jours) montrent qu'il faut affiner de 0,1 par jour.
+  await p.evaluate(() => {
+    const DB = window.__DB;
+    const day = 86400000;
+    const now = new Date();
+    const roast = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30, 12);
+    const rd = `${roast.getFullYear()}-${String(roast.getMonth() + 1).padStart(2, '0')}-${String(roast.getDate()).padStart(2, '0')}`;
+    DB.coffees.find((c) => c.id === 'c1').roast_date = rd;
+    const hid = DB.households[0].id;
+    [[22, 18.8], [18, 19.2], [14, 19.6], [10, 20]].forEach(([age, grind]) => DB.brews.push({ id: `ag${age}`, household_id: hid, coffee_id: 'c1', setup_id: 's1', recipe_id: 'rc1', method_id: 'm-espresso', brewed_at: new Date(+roast + age * day).toISOString(), params: { dose: 18, out: 36, grind, time: 29, roasted: rd }, taste: {}, notes: '', created_by: 'u-yann' }));
+    DB.recipes.find((r) => r.id === 'rc1').params.grind = 18.8;
+  });
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.clock.runFor(1500);
+  const big = (await text(p, '.recipe-big')).replace(/\n/g, ' | ');
+  check(/18 \(recette 18,8\)/.test(big) && /recalée : le paquet a vieilli/.test(big), `écran du matin : ${big}`);
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/age-paquet.png` });
+  await brew(p, 29);
+  const last = await db(p, () => window.__DB.brews.at(-1).params);
+  check(last.grind === 18 && /^\d{4}-\d{2}-\d{2}$/.test(last.roasted), `tasse : ${JSON.stringify(last)}`);
+  check((await db(p, () => window.__DB.recipes.find((x) => x.id === 'rc1').params.grind)) === 18, 'la recette suit la mouture du jour');
+});
+
 await scenario('minuteur guidé du piston, dose du jour, notifications', async (p) => {
   await p.click('[data-act="sheet"][data-v="coffees"]');
   await p.click('[data-act="pickcoffee"][data-v="c3"]');

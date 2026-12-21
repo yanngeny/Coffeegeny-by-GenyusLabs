@@ -9,7 +9,7 @@ import {
   costPerCup, money, cleanBlend, blendLine, blendTotal, stars, ratingAverage, extraction, extractionLine, tdsRange, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
-import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart } from '../js/advice.js';
+import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart, learnDrift, ageAdjust, brewAge, sameBag } from '../js/advice.js';
 import { searchCoffees, searchBrews } from '../js/search.js';
 import { evolution } from '../js/charts.js';
 import { readBackup, planRestore } from '../js/backup.js';
@@ -72,6 +72,56 @@ t('ratio et titres de recette', () => {
   assert.equal(headline(pis, { dose: 30, water: 480 }), '30 g · 480 g d’eau');
   assert.equal(summary(esp, { dose: 18, out: 36, grind: 18.5, time: 32 }, 'DF54'), '18 → 36 g · DF54 18,5 · 32 s');
   assert.equal(summary(pis, { dose: 30, water: 480, steep: 240 }, 'DF54'), '30 g / 480 g · 4:00');
+});
+
+t('âge du café : dérive mesurée, nouveau paquet, repos', () => {
+  const esp = methodOf('m-espresso');
+  const setup = { id: 'S', grind_stepless: true, grind_min: 0, grind_max: 90, coarser_up: true };
+  const sc = grindScale(setup);
+  const tgt = [25, 33];
+  const day = (d) => new Date(Date.UTC(2026, 10, 1 + d, 8)).toISOString();
+  const b = (age, grind, time, roasted = '2026-11-01', coffee = 'A') => ({ id: `${roasted}-${age}`, coffee_id: coffee, method_id: 'm-espresso', setup_id: 'S', brewed_at: new Date(Date.parse(`${roasted}T08:00:00Z`) + age * 86400000).toISOString(), params: { dose: 18, out: 36, grind, time, roasted } });
+  // Paquet 1 : toujours dans la cible, mais il faut affiner de 0,1 par jour en vieillissant.
+  const pool = [b(22, 18.8, 29), b(18, 19.2, 29), b(14, 19.6, 29), b(10, 20, 29)];
+  assert.equal(brewAge(pool[0]), 22);
+  assert.equal(brewAge({ params: { grind: 1 }, brewed_at: day(3) }), null); // ancienne tasse : paquet inconnu
+  const { k } = learnSlope(pool, sc);
+  const dr = learnDrift(pool, sc, k, tgt);
+  assert.equal(dr.n, 4);
+  assert.ok(Math.abs(dr.drift + 0.1) < 1e-9, `dérive ${dr.drift}`);
+  // Trop peu de recul (moins d'une semaine) : on ne devine pas.
+  assert.equal(learnDrift(pool.slice(0, 2), sc, k, tgt).drift, 0);
+  // Les tasses du repos ne comptent pas : elles dégazent.
+  assert.equal(learnDrift([b(6, 25, 29), b(4, 30, 29), b(2, 35, 29), b(1, 40, 29)], sc, k, tgt).drift, 0);
+  // Le café a vieilli de 6 jours depuis la dernière tasse : la recette est affinée d'avance.
+  const coffee = { id: 'A', roast_date: '2026-11-01' };
+  const old = ageAdjust(18.8, pool, coffee, 'm-espresso', setup, tgt, new Date(2026, 10, 29, 9));
+  assert.deepEqual([old.grind, old.why], [18.2, 'older']);
+  // Même jour que la dernière tasse : rien à recaler.
+  assert.equal(ageAdjust(18.8, pool, coffee, 'm-espresso', setup, tgt, new Date(2026, 10, 23, 9)), null);
+  // Piston (temps d'infusion fixé, pas de chrono d'écoulement) : pas de recalage.
+  assert.equal(ageAdjust(18.8, pool, coffee, 'm-piston', setup, tgt, new Date(2026, 10, 29, 9)), null);
+  // Nouveau paquet, torréfié le 25 : on repart plus gros. Le repos compte comme sa fin (7 j).
+  const fresh = { id: 'A', roast_date: '2026-11-25' };
+  const nb = ageAdjust(18.8, pool, fresh, 'm-espresso', setup, tgt, new Date(2026, 10, 27, 9));
+  assert.deepEqual([nb.grind, nb.why], [20.3, 'fresher']);
+  // Première tasse du nouveau paquet : l'apprentissage ne repart que de ce paquet.
+  const first = b(2, 20.3, 38, '2026-11-25');
+  const hist = [first, ...pool];
+  assert.deepEqual(sameBag(hist), [first]);
+  // Tasse d'avant le suivi des paquets, faite après la torréfaction du paquet en cours : elle en fait partie.
+  const legacy = { ...pool[0], params: { ...pool[0].params, roasted: undefined }, brewed_at: '2026-11-26T08:00:00Z' };
+  assert.deepEqual(sameBag([first, legacy, pool[1]]), [first, legacy]);
+  const both = nextAdvice(esp, first.params, {}, tgt, setup, null, { pool: hist, history: hist });
+  const alone = nextAdvice(esp, first.params, {}, tgt, setup, null, { pool: hist, history: [first] });
+  assert.equal(both.grind, alone.grind);
+  assert.equal(both.dir, 'coarser');
+  // Café au repos : la correction est réduite de moitié, et le message le dit.
+  const normal = nextAdvice(esp, { dose: 18, out: 36, time: 60, grind: 20 }, {}, tgt, setup);
+  const resting = nextAdvice(esp, { dose: 18, out: 36, time: 60, grind: 20 }, {}, tgt, setup, { phase: 'rest', days: 3 });
+  assert.equal(normal.grind, 24.5);
+  assert.equal(resting.grind, 22.3);
+  assert.match(resting.text, /réduite de moitié/);
 });
 
 t('conseil : le temps d’abord, puis la dégustation choisit entre ratio et mouture', () => {

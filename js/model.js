@@ -200,7 +200,8 @@ export const HELP = {
     title: 'Fraîcheur du café',
     body: [
       'Juste après la torréfaction, le café dégaze : trop frais, il gonfle, s’extrait de façon irrégulière et a un goût vif, parfois piquant. On le laisse reposer, environ une semaine pour l’espresso et quelques jours pour le filtre.',
-      'Il est ensuite au mieux pendant plusieurs semaines, puis perd peu à peu ses arômes. En vieillissant, il s’écoule plus vite : on moud un peu plus fin au fil du paquet, et l’appli en tient compte.',
+      'Il est ensuite au mieux pendant plusieurs semaines, puis perd peu à peu ses arômes. En vieillissant, il s’écoule plus vite : on moud un peu plus fin au fil du paquet.',
+      'L’appli mesure sur tes tasses de combien ton café se décale avec l’âge, et recale d’avance la mouture du jour. À chaque nouveau paquet, elle repart de ses tasses à lui, et pendant le repos elle corrige deux fois moins fort.',
       'Garde le paquet bien fermé, à l’abri de l’air, de la lumière et de la chaleur.',
     ],
     see: ['grind', 'bloom'],
@@ -406,14 +407,19 @@ export function cleanParams(method, f = {}) {
 // Âge du café depuis la torréfaction, en jours ; repères différents pour l'espresso (repos plus long) et les filtres.
 //   rest : trop frais, peak : au meilleur, ok : encore bon, old : vieillit
 const FRESH = { espresso: [7, 35, 60], filter: [3, 28, 50] };
+const freshKind = (methodId) => {
+  const base = methodOf(methodId)?.base || methodId;
+  return base === 'm-espresso' || base === 'm-moka' ? 'espresso' : 'filter';
+};
+// Jours de repos après torréfaction : avant, le café dégaze et les tasses ne disent pas grand-chose.
+export const restDays = (methodId) => FRESH[freshKind(methodId)][0];
 export function freshness(roastDate, methodId, now = new Date()) {
   if (!roastDate) return null;
   const d = new Date(`${String(roastDate).slice(0, 10)}T12:00:00`);
   if (Number.isNaN(+d)) return null;
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
   const days = Math.max(0, Math.round((today - d) / 86400000)); // en jours calendaires
-  const base = methodOf(methodId)?.base || methodId;
-  const [rest, peak, ok] = FRESH[base === 'm-espresso' || base === 'm-moka' ? 'espresso' : 'filter'];
+  const [rest, peak, ok] = FRESH[freshKind(methodId)];
   const phase = days < rest ? 'rest' : days <= peak ? 'peak' : days <= ok ? 'ok' : 'old';
   const label = t({ rest: 'au repos', peak: 'au top', ok: 'encore bon', old: 'vieillit' }[phase]);
   return { days, phase, label, readyIn: phase === 'rest' ? rest - days : 0 };
