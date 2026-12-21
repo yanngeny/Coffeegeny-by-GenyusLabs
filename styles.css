@@ -338,3 +338,11 @@ label.chk.left input{margin-top:2px;flex:none}
 /* Importer une photo de la balance (sous le bouton Lancer) */
 .lnk.gallery { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px auto 0; }
 .lnk.gallery svg { width: 18px; height: 18px; }
+
+/* Aide des mots de la dégustation : petit « ? » discret, fenêtre d'explication */
+.qhelp { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: 6px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 12px/1 inherit; vertical-align: 1px; cursor: pointer; }
+.qhelp:active { background: var(--brand-soft); }
+.thelp { display: flex; flex-direction: column; gap: 12px; margin: 12px 0 16px; padding: 3px; max-height: 55vh; overflow-y: auto; }
+.thelp-item { padding: 10px 12px; border-radius: 12px; background: var(--card2); }
+.thelp-item.on { outline: 2px solid var(--brand); }
+.thelp-item p { margin: 4px 0 0; }

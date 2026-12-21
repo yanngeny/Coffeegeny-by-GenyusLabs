@@ -3,9 +3,9 @@
 import * as data from './data.js';
 import * as supa from './supa.js';
 import {
-  FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
+  FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, TASTE_HELP, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
   headline, summary, targetOf, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
-  freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, splitGear, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
+  freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
 } from './model.js';
 import { radar, ratedCount } from './radar.js';
 import { nextAdvice, grindScale, learnedStart, communityStart } from './advice.js';
@@ -467,6 +467,13 @@ function sourceSheet() {
   return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Choisir une photo')}"><span class="grab"></span><h2>${t('Quelle photo ?')}</h2>
 <div class="sheet-list"><button class="crow" data-act="${act}" data-v="camera">${ic('camera')}<span class="grow2"><b>${t('Prendre une photo')}</b></span></button><button class="crow" data-act="${act}" data-v="gallery">${ic('image')}<span class="grow2"><b>${t('Choisir dans la photothèque')}</b></span></button></div></div>`;
 }
+// Petite aide sur les mots de la dégustation, ouverte par le « ? » à côté de chaque critère.
+function tasteHelpSheet() {
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Les mots de la dégustation')}"><span class="grab"></span><h2>${t('Les mots de la dégustation')}</h2>
+<p class="sm">${t('De 0 (pas du tout) à 5 (beaucoup). Note ce que tu ressens, sans chercher la bonne réponse : l’appli s’en sert pour te conseiller.')}</p>
+<div class="thelp">${TASTE.map(([k, l]) => `<div class="thelp-item ${U.tasteKey === k ? 'on' : ''}" id="thelp-${k}"><b>${t(l)}</b><p>${t(TASTE_HELP[k][0])}</p><p class="sm">${t(TASTE_HELP[k][1])}</p></div>`).join('')}</div>
+<button class="btn" data-act="closesheet">${t('Compris')}</button></div>`;
+}
 function measureSheet() {
   const cur = D().profile?.measure_mode || 'chrono';
   const modes = Object.entries(MEASURE_MODES).filter(([k]) => k !== 'photo' || scalePhotoOk());
@@ -621,7 +628,7 @@ ${TASTE.map(([k, lf]) => {
   const l = t(lf);
   const v = R.taste[k];
   const set = v !== undefined && v !== null;
-  return `<div class="taste ${set ? '' : 'unset'}" data-k="${k}"><div class="line"><b>${l}</b><span class="tv">${set ? `<span class="val">${v} / 5</span><button class="ib x" data-act="tclear" data-v="${k}" aria-label="${t('Effacer {x}', { x: l })}">${ic('x')}</button>` : `<span class="sm">${t('non noté')}</span>`}</span></div><input type="range" min="0" max="5" step="1" value="${set ? v : 0}" data-in="t.${k}" aria-label="${l}"></div>`;
+  return `<div class="taste ${set ? '' : 'unset'}" data-k="${k}"><div class="line"><b>${l}<button class="qhelp" data-act="tastehelp" data-v="${k}" aria-label="${t('C’est quoi, {x} ?', { x: l.toLowerCase() })}">?</button></b><span class="tv">${set ? `<span class="val">${v} / 5</span><button class="ib x" data-act="tclear" data-v="${k}" aria-label="${t('Effacer {x}', { x: l })}">${ic('x')}</button>` : `<span class="sm">${t('non noté')}</span>`}</span></div><input type="range" min="0" max="5" step="1" value="${set ? v : 0}" data-in="t.${k}" aria-label="${l}"></div>`;
 }).join('')}
 ${flavorPicker(R)}
 <div class="sec">${t('Note globale')}<span class="sm">${t('facultatif')}</span></div>
@@ -873,13 +880,13 @@ ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic
 }
 
 // Modèles du catalogue commun proposés à la saisie ; un modèle inconnu peut y être ajouté à l'enregistrement.
-const gearList = (kind, id) => `<datalist id="${id}">${D().catalog.filter((g) => g.kind === kind).map((g) => `<option value="${E(gearLabel(g))}">`).join('')}</datalist>`;
+const gearList = (kind, id) => `<datalist id="${id}">${D().catalog.filter((g) => g.kind === kind && g.verified !== false).map((g) => `<option value="${E(gearLabel(g))}">`).join('')}</datalist>`;
 // Nom du moulin saisi dans le formulaire de poste : celui de la machine quand le moulin y est intégré.
 const formGrinder = (F) => (F.grinder_builtin ? F.machine : F.grinder);
 function gearNote(F) {
   const unknown = [['grinder', formGrinder(F)], ['machine', F.machine]].filter(([k, v], i, all) => String(v || '').trim() && !findGear(D().catalog, k, v) && !(i === 1 && F.grinder_builtin && all[0][1] === v));
   if (!unknown.length) return formGrinder(F) && findGear(D().catalog, 'grinder', formGrinder(F)) ? `<span class="sm">${ic('check')} ${t('Moulin du catalogue commun : ses réglages pourront être comparés à ceux de la communauté.')}</span>` : '';
-  return `<label class="chk"><input type="checkbox" data-in="s.addcat" ${F.addcat !== false ? 'checked' : ''}> ${t('Ajouter {x} au catalogue commun', { x: unknown.map(([, v]) => `« ${E(String(v).trim())} »`).join(t(' et ')) })}</label>`;
+  return `<span class="sm">${t('{x} n’est pas encore dans notre catalogue : on le vérifie et on l’ajoute. En attendant, ce poste marche normalement, seuls les réglages de la communauté ne sont pas proposés.', { x: unknown.map(([, v]) => `« ${E(String(v).trim())} »`).join(t(' et ')) })}</span>`;
 }
 function setupForm() {
   const F = U.form;
@@ -1093,7 +1100,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (focus) {
@@ -1494,6 +1501,11 @@ const ACT = {
   },
   // Photo du paquet → champs pré-remplis (sur une fiche existante, seuls les champs vides sont complétés).
   photosrc: (v) => Object.assign(U, { sheet: 'src', srcAct: v }),
+  tastehelp: (v) => {
+    Object.assign(U, { sheet: 'tastehelp', tasteKey: v });
+    // Une fois la fenêtre affichée, on amène le critère touché en vue.
+    requestAnimationFrame(() => document.getElementById(`thelp-${v}`)?.scrollIntoView({ block: 'nearest' }));
+  },
   scanphoto: async (v) => {
     U.sheet = '';
     ACT.newcoffee();
@@ -1713,22 +1725,18 @@ const ACT = {
       const step = F.grind_stepless ? num(F.grind_step) || 0.5 : num(F.grind_step);
       if (!(step > 0)) throw new Error(t('Indique la taille d’un cran du moulin.'));
       if ((lo === null) !== (hi === null) || (lo !== null && !(hi > lo))) throw new Error(t('Graduation du moulin : indique le mini et le maxi (le maxi plus grand).'));
-      // Moulin et machine reliés au catalogue commun (ajoutés s'ils n'y sont pas et que la case est cochée).
-      const link = async (kind, text, specs) => {
+      // Moulin et machine reliés au catalogue commun, tenu par l'équipe ; un modèle inconnu devient une demande d'ajout.
+      const link = async (kind, text) => {
         const v = String(text || '').trim();
         if (!v) return null;
         const g = findGear(D().catalog, kind, v);
         if (g) return g.id;
-        if (F.addcat === false) return null;
-        try {
-          return (await data.addCatalog({ kind, ...splitGear(v), ...specs })).id;
-        } catch {
-          return null; // catalogue indisponible : le poste s'enregistre quand même
-        }
+        data.requestGear(kind, v);
+        return null;
       };
       if (F.grinder_builtin && !String(F.machine || '').trim()) throw new Error(t('Indique la machine : son moulin intégré porte son nom.'));
-      const grinder_id = await link('grinder', formGrinder(F), { stepless: !!F.grind_stepless, grind_step: F.grind_stepless ? null : step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up });
-      const machine_id = await link('machine', F.machine, {});
+      const grinder_id = await link('grinder', formGrinder(F));
+      const machine_id = await link('machine', F.machine);
       const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), grinder_id, machine_id, name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(formGrinder(F) || '').trim(), grinder_builtin: !!F.grinder_builtin, basket: String(F.basket || '').trim(), water: String(F.water || '').trim(), scale: String(F.scale || '').trim(), refractometer: !!F.refractometer, grind_stepless: !!F.grind_stepless, grind_step: step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
       if (!F.id && !find('setups', D().profile.current_setup_id)) await data.setProfile({ current_setup_id: saved.id });
       back();

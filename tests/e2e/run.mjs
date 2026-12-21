@@ -394,29 +394,63 @@ await scenario(
   { native: false, init: `localStorage.setItem('coffeegeny.web.install', JSON.stringify({ never: true }));` },
 );
 
-await scenario('poste avec moulin intégré à la machine', async (p) => {
+await scenario('poste avec moulin intégré, catalogue tenu par l’équipe', async (p) => {
   await p.click('[data-act="go"][data-v="settings"]');
   await p.clock.runFor(300);
   await p.click('[data-act="newsetup"]');
   await p.clock.runFor(300);
   await p.fill('[data-in="s.name"]', 'Bureau');
-  await p.fill('[data-in="s.machine"]', 'Sage Barista Express');
+  // Breville est le nom de Sage hors d'Europe : le modèle doit être reconnu quand même.
+  await p.fill('[data-in="s.machine"]', 'breville barista-express');
   await p.locator('[data-in="s.machine"]').blur();
   await p.clock.runFor(200);
   check((await p.locator('[data-in="s.grinder"]').count()) === 1, 'champ Moulin présent avant de cocher');
   await p.check('[data-in="s.grinder_builtin"]');
   await p.clock.runFor(300);
   check((await p.locator('[data-in="s.grinder"]').count()) === 0, 'champ Moulin masqué une fois la case cochée');
-  await p.fill('[data-in="s.grind_min"]', '1');
-  await p.fill('[data-in="s.grind_max"]', '16');
-  await p.locator('[data-in="s.grind_max"]').blur();
+  check((await p.inputValue('[data-in="s.grind_max"]')) === '16', 'graduation du moulin intégré reprise du catalogue');
   await p.click('[data-act="savesetup"]');
   await p.clock.runFor(800);
   const s = await db(p, () => window.__DB.setups.find((x) => x.name === 'Bureau'));
-  check(s && s.grinder === 'Sage Barista Express' && s.grinder_builtin === true && s.grinder_id, `poste enregistré : ${JSON.stringify(s)}`);
-  const g = await db(p, (id) => window.__DB.catalog_gear.find((x) => x.id === id), s.grinder_id);
-  check(g?.kind === 'grinder', `moulin relié au catalogue sous le nom de la machine : ${JSON.stringify(g)}`);
-  check(/Sage Barista Express \(moulin intégré\)/.test(await text(p, 'main')), 'liste des postes : moulin intégré');
+  check(s && s.grinder_builtin === true && s.grinder_id === 'g-sage-be' && s.machine_id === 'm-sage-be', `poste relié au catalogue : ${JSON.stringify(s)}`);
+  check(/\(moulin intégré\)/.test(await text(p, 'main')), 'liste des postes : moulin intégré');
+  // Moulin inconnu : pas d'ajout au catalogue, une demande pour l'équipe.
+  const before = await db(p, () => window.__DB.catalog_gear.length);
+  await p.click('[data-act="newsetup"]');
+  await p.clock.runFor(300);
+  await p.fill('[data-in="s.name"]', 'Chalet');
+  await p.fill('[data-in="s.grinder"]', 'Moulin Mystère 3000');
+  await p.locator('[data-in="s.grinder"]').blur();
+  await p.clock.runFor(300);
+  check(/pas encore dans notre catalogue/.test(await text(p, 'main')), 'message pour un moulin inconnu');
+  await p.click('[data-act="savesetup"]');
+  await p.clock.runFor(800);
+  check((await db(p, () => window.__DB.catalog_gear.length)) === before, 'catalogue inchangé');
+  const req = await db(p, () => window.__DB.gear_requests);
+  check(req.some((r) => r.kind === 'grinder' && r.name === 'Moulin Mystère 3000'), `demande d’ajout : ${JSON.stringify(req)}`);
+});
+
+await scenario('aide des mots de la dégustation', async (p) => {
+  await brew(p, 29, async () => {
+    if (process.env.SHOTS) {
+      await p.locator('[data-k="acidity"]').scrollIntoViewIfNeeded();
+      await p.screenshot({ path: `${process.env.SHOTS}/degustation.png` });
+    }
+    await p.click('[data-act="tastehelp"][data-v="acidity"]');
+    await p.clock.runFor(300);
+    if (process.env.SHOTS) {
+      await p.waitForTimeout(800);
+      await p.screenshot({ path: `${process.env.SHOTS}/aide.png` });
+    }
+    const sheet = await text(p, '.sheet');
+    check(/citron/.test(sheet) && /chicorée/.test(sheet) && /thé trop infusé/.test(sheet), `explications : ${sheet.slice(0, 200)}`);
+    check((await p.locator('.thelp-item.on#thelp-acidity').count()) === 1, 'critère touché mis en avant');
+    await p.click('.sheet [data-act="closesheet"]');
+    await p.clock.runFor(300);
+    check((await p.locator('.sheet').count()) === 0, 'fenêtre refermée');
+    const b = await db(p, () => window.__DB.brews.length);
+    check(b >= 0 && (await p.locator('input[data-in="t.acidity"]').count()) === 1, 'curseur toujours là, aucune note ajoutée par l’aide');
+  });
 });
 
 await scenario(

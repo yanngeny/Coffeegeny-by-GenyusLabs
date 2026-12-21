@@ -60,16 +60,16 @@ set request.jwt.claim.sub = 'a0000000-0000-0000-0000-000000000005';
 select public.t_assert((select households from public.community_settings(:'df54', 'm-espresso', 'les cafés félix', 'KENYA AA') where scope = 'coffee') = 3, 'même café, 3 foyers');
 select public.t_assert((select grind from public.community_settings(:'df54', 'm-espresso', 'les cafés félix', 'KENYA AA') where scope = 'coffee') = 18, 'médiane du café');
 
--- Catalogue : lecture pour tous, ajout à son nom, modification de ses seuls modèles.
-select public.t_assert((select count(*) from public.catalog_gear where kind = 'grinder') >= 5, 'catalogue lisible');
-insert into public.catalog_gear (kind, brand, model, stepless) values ('grinder', 'Kingrinder', 'K6', false);
-select public.t_refused($q$insert into public.catalog_gear (kind, brand, model, created_by) values ('grinder', 'X', 'Y', 'a0000000-0000-0000-0000-000000000001')$q$, 'ajout au nom d’un autre');
-select public.t_refused($q$insert into public.catalog_gear (kind, brand, model) values ('grinder', 'kingrinder', 'k6')$q$, 'doublon');
-update public.catalog_gear set grind_max = 999 where model = 'DF54';
-select public.t_assert((select grind_max from public.catalog_gear where model = 'DF54') = 90, 'modèle de départ non modifiable');
+-- Catalogue : lecture pour tous, tenu par l'équipe (aucun ajout ni modification par les utilisateurs).
+select public.t_assert((select count(*) from public.catalog_gear where kind = 'grinder' and verified) >= 30, 'catalogue vérifié lisible');
+select public.t_refused($q$insert into public.catalog_gear (kind, brand, model) values ('grinder', 'X', 'Y')$q$, 'ajout au catalogue par un utilisateur');
+select public.t_refused($q$update public.catalog_gear set grind_max = 999 where model = 'DF54'$q$, 'catalogue modifié par un utilisateur');
+-- Matériel inconnu : une demande à son nom, visible de soi seul, une fois par modèle.
+insert into public.gear_requests (kind, name) values ('grinder', 'Moulin Mystère 3000');
+select public.t_refused($q$insert into public.gear_requests (kind, name) values ('grinder', ' moulin mystère 3000 ')$q$, 'même demande deux fois');
+select public.t_refused($q$insert into public.gear_requests (kind, name, created_by) values ('grinder', 'Autre', 'a0000000-0000-0000-0000-000000000001')$q$, 'demande au nom d’un autre');
 set request.jwt.claim.sub = 'a0000000-0000-0000-0000-000000000001';
-delete from public.catalog_gear where model = 'K6';
-select public.t_assert((select count(*) from public.catalog_gear where model = 'K6') = 1, 'modèle d’un autre non supprimable');
+select public.t_assert((select count(*) from public.gear_requests) = 0, 'demandes des autres invisibles');
 -- Partager : seulement le propriétaire du foyer (règle existante sur households).
 reset role;
 drop function public.t_assert(boolean, text);

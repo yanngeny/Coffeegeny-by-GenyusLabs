@@ -2,7 +2,7 @@
 // fixes passés à t() au moment de l'affichage (méthodes, champs, critères, procédés, pays…).
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { METHODS, FIELDS, TASTE, STATUS, PROCESSES, BASKETS, WATERS } from '../js/model.js';
+import { METHODS, FIELDS, TASTE, TASTE_HELP, STATUS, PROCESSES, BASKETS, WATERS } from '../js/model.js';
 import { MEASURE_MODES } from '../js/scale.js';
 import { LABEL_VALUES } from '../js/label.js';
 import { STEP_TEXTS } from '../js/steps.js';
@@ -47,6 +47,7 @@ export function allKeys() {
   for (const m of METHODS) keys.add(m.name);
   for (const f of Object.values(FIELDS)) keys.add(f.label);
   for (const [, l] of TASTE) keys.add(l);
+  for (const texts of Object.values(TASTE_HELP)) texts.forEach((x) => keys.add(x));
   for (const l of Object.values(STATUS)) keys.add(l);
   for (const p of [...PROCESSES, ...BASKETS, ...WATERS]) keys.add(p);
   for (const m of Object.values(MEASURE_MODES)) keys.add(m.label), keys.add(m.hint);

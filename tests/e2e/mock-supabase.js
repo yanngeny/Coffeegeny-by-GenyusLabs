@@ -3,7 +3,7 @@
 (function () {
   const uid = () => crypto.randomUUID();
   const now = () => new Date().toISOString();
-  const DB = { profiles: [], households: [], household_members: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [], coffee_photos: [], catalog_gear: [{ id: 'g-df54', kind: 'grinder', brand: 'DF', model: 'DF54', stepless: true, grind_min: 0, grind_max: 90, coarser_up: true }, { id: 'g-encore', kind: 'grinder', brand: 'Baratza', model: 'Encore', stepless: false, grind_step: 1, grind_min: 1, grind_max: 40, coarser_up: true }, { id: 'm-lelit', kind: 'machine', brand: 'Lelit', model: 'Anna PL41EM' }] };
+  const DB = { profiles: [], households: [], household_members: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [], coffee_photos: [], gear_requests: [], catalog_gear: [{ id: 'g-df54', kind: 'grinder', brand: 'DF', model: 'DF54', stepless: true, grind_min: 0, grind_max: 90, coarser_up: true, verified: true }, { id: 'g-encore', kind: 'grinder', brand: 'Baratza', model: 'Encore', stepless: false, grind_step: 1, grind_min: 1, grind_max: 40, coarser_up: true, verified: true }, { id: 'g-sage-be', kind: 'grinder', brand: 'Sage', model: 'Barista Express', stepless: false, grind_step: 1, grind_min: 1, grind_max: 16, coarser_up: true, verified: true }, { id: 'm-lelit', kind: 'machine', brand: 'Lelit', model: 'Anna PL41EM', verified: true }, { id: 'm-sage-be', kind: 'machine', brand: 'Sage', model: 'Barista Express', verified: true }] };
   let session = null;
   let listeners = [];
   const USER = { id: 'u-yann', email: 'yann@example.com', user_metadata: { display_name: 'Yann' } };

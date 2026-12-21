@@ -326,12 +326,16 @@ export async function setShareCommunity(on) {
   emit();
 }
 
-// Modèle ajouté au catalogue commun (moulin ou machine) ; renvoie la ligne créée.
-export async function addCatalog(row) {
-  const out = ok(await sb.from('catalog_gear').insert(row).select().single());
-  D.catalog = [...D.catalog, out];
-  saveCache();
-  return out;
+// Matériel absent du catalogue : demande d'ajout pour l'équipe, qui vérifie le nom avant de l'ajouter.
+// Sans réseau ou déjà demandé : rien de grave, on n'insiste pas.
+export async function requestGear(kind, name) {
+  const v = String(name || '').trim().slice(0, 80);
+  if (!v || navigator.onLine === false) return;
+  try {
+    await sb.from('gear_requests').insert({ kind, name: v });
+  } catch {
+    /* demande facultative */
+  }
 }
 
 // Médianes de la communauté pour ce moulin et cette méthode (et ce café s'il est connu ailleurs).

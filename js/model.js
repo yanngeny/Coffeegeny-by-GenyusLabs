@@ -79,6 +79,15 @@ export const TASTE = [
   ['astringency', 'Astringence'],
 ];
 
+// Explication de chaque critère de dégustation, avec des repères du quotidien (traduite à l'affichage).
+export const TASTE_HELP = {
+  acidity: ['Une sensation vive qui fait saliver, sur les côtés de la langue. Comme le citron, la pomme verte ou le kiwi.', 'Un peu, c’est vif et fruité. Trop, ça pique et c’est aigre.'],
+  bitterness: ['Le goût du café très torréfié, de la chicorée ou du chocolat noir, plutôt au fond de la langue.', 'Un peu, ça donne de la profondeur. Trop, c’est âpre, comme brûlé.'],
+  body: ['L’épaisseur du café en bouche : léger comme de l’eau ou un thé, ou épais et rond comme du lait entier.', 'Ni bon ni mauvais en soi : c’est une question de goût.'],
+  sweetness: ['Une impression sucrée sans sucre ajouté : caramel, miel, chocolat au lait, fruits bien mûrs.', 'Plus il y en a, plus la tasse est agréable et équilibrée.'],
+  astringency: ['Ça assèche la bouche et accroche les dents, comme un thé trop infusé, une banane pas mûre ou un vin rouge tannique.', 'Mieux vaut qu’il n’y en ait pas ou très peu.'],
+};
+
 // Suggestions de matériel (traduites à l'affichage ; texte libre accepté).
 export const BASKETS = ['Simple 7 g', 'Double 18 g', 'Double 20 g', 'Triple 21 g', 'IMS 18 g', 'VST 18 g', 'Porte-filtre sans fond'];
 export const WATERS = ['Robinet', 'Filtrée', 'Minérale', 'Eau de recette (minéralisée)'];
@@ -293,12 +302,20 @@ export function tasteAverage(brews) {
 /* ---------- catalogue commun de matériel ---------- */
 
 export const gearLabel = (g) => (g ? `${g.brand} ${g.model}`.trim() : '');
-// Modèle du catalogue écrit dans un champ (« df54 », « DF DF54 », « Niche Zero »…), ou null.
+// Clé de comparaison d'un nom de matériel : sans accents, espaces ni ponctuation, et avec les marques
+// vendues sous un autre nom ramenées à celui du catalogue (Breville = Sage, Turin = DF).
+const BRAND_ALIASES = [
+  [/^breville/, 'sage'],
+  [/^turin/, 'df'],
+];
+const gearKey = (s) => BRAND_ALIASES.reduce((k, [re, to]) => k.replace(re, to), norm(s).replace(/ /g, ''));
+// Modèle du catalogue écrit dans un champ (« df54 », « DF DF54 », « Breville Barista Express »…), ou null.
+// Les modèles vérifiés par l'équipe passent devant les anciens ajouts d'utilisateurs.
 export function findGear(catalog, kind, text) {
-  const n = norm(text);
-  if (!n) return null;
-  const list = catalog.filter((g) => g.kind === kind);
-  return list.find((g) => norm(gearLabel(g)) === n) || list.find((g) => norm(g.model) === n) || null;
+  const k = gearKey(text);
+  if (!k) return null;
+  const list = catalog.filter((g) => g.kind === kind).sort((a, b) => (b.verified === true) - (a.verified === true));
+  return list.find((g) => gearKey(gearLabel(g)) === k) || list.find((g) => gearKey(g.model) === k) || null;
 }
 // « Eureka Mignon Specialità » → marque « Eureka », modèle « Mignon Specialità » ; un seul mot : les deux.
 export function splitGear(text) {
