@@ -453,6 +453,44 @@ await scenario('aide des mots de la dégustation', async (p) => {
   });
 });
 
+await scenario('aides : ratio, temps, mouture, conseil', async (p) => {
+  // Fiche recette : ratio affiché et mis à jour pendant la saisie, « ? » sur les champs.
+  await p.click('.recipe-big[data-act="editrecipe"]');
+  await p.clock.runFor(300);
+  const before = await text(p, '#rratio');
+  await p.fill('[data-in="fp.out"]', '45');
+  await p.clock.runFor(100);
+  const after = await text(p, '#rratio');
+  check(before !== after && /1:2[,.]5/.test(after), `ratio en direct : ${before} → ${after}`);
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/recette.png`, fullPage: true });
+  check((await p.locator('[data-act="help"][data-v="time"], [data-act="help"][data-v="dose"]').count()) >= 2, '« ? » sur les champs de la recette');
+  await p.click('[data-act="help"][data-v="ratio"]');
+  await p.clock.runFor(300);
+  let sheet = await text(p, '.sheet');
+  check(/18 g de café pour 36 g/.test(sheet) && /Voir aussi/.test(sheet), `explication du ratio : ${sheet.slice(0, 120)}`);
+  // « Voir aussi » mène à une autre notion dans la même fenêtre.
+  await p.click('.sheet [data-act="help"][data-v="dose"]');
+  await p.clock.runFor(300);
+  sheet = await text(p, '.sheet');
+  check(/dixième de gramme/.test(sheet), 'notion liée ouverte');
+  await p.click('.sheet .btn[data-act="closesheet"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  // Écran du résultat et conseil du lendemain.
+  await brew(p, 29, async () => {
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/resultat.png` });
+    check((await p.locator('.card.step [data-act="help"][data-v="time"]').count()) === 1, '« ? » sur le temps');
+    check((await p.locator('.card.step [data-act="help"][data-v="grind"]').count()) === 1, '« ? » sur la mouture');
+    await p.click('.card.step [data-act="help"][data-v="time"]');
+    await p.clock.runFor(300);
+    check(/25 à 33 s/.test(await text(p, '.sheet')), 'explication du temps');
+    await p.click('.sheet .btn[data-act="closesheet"]');
+    await p.clock.runFor(300);
+  });
+  check((await p.locator('.card.adv [data-act="help"][data-v="advice"]').count()) === 1, '« ? » sur le conseil du lendemain');
+});
+
 await scenario(
   'anglais',
   async (p) => {

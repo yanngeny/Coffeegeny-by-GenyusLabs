@@ -3,7 +3,7 @@
 import * as data from './data.js';
 import * as supa from './supa.js';
 import {
-  FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, TASTE_HELP, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
+  FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, TASTE_HELP, HELP, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
   headline, summary, targetOf, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
   freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
 } from './model.js';
@@ -296,11 +296,13 @@ ${installSteps()}
 <div class="chips"><button class="chip on" data-act="installlater">${t('Plus tard')}</button><button class="chip" data-act="installnever">${t('Ne plus afficher')}</button></div></div>`;
 }
 const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>${['history', 'settings'].includes(U.screen) ? offlineBar() : ''}`;
+// Petit « ? » qui ouvre l'explication d'une notion (HELP) ; rien si la notion n'est pas expliquée.
+const helpBtn = (k, label) => (HELP[k] ? `<button class="qhelp" data-act="help" data-v="${k}" aria-label="${t('C’est quoi, {x} ?', { x: String(label || t(HELP[k].title)).toLowerCase() })}">?</button>` : '');
 const field = (label, key, val, opts = {}) =>
-  `<label class="fld${opts.wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}"><span>${E(label)}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
+  `<label class="fld${opts.wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}"><span>${E(label)}${opts.help ? helpBtn(opts.help, label) : ''}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
 const pill = (status) => `<span class="pill ${status}">${STATUS[status] ? t(STATUS[status]) : ''}</span>`;
-const stepper = (label, key, value, unit) =>
-  `<div class="card step${U.run?.scanned?.includes(key) ? ' scanned' : ''}"><span class="lbl">${E(label)}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="${t('Moins')}">−</button><b>${E(value)}</b><button class="sb" data-act="step" data-v="${key}:1" aria-label="${t('Plus')}">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
+const stepper = (label, key, value, unit, help) =>
+  `<div class="card step${U.run?.scanned?.includes(key) ? ' scanned' : ''}"><span class="lbl">${E(label)}${help ? helpBtn(help, label) : ''}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="${t('Moins')}">−</button><b>${E(value)}</b><button class="sb" data-act="step" data-v="${key}:1" aria-label="${t('Plus')}">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
 
 /* ---------- connexion ---------- */
 function authScreen() {
@@ -476,6 +478,15 @@ function tasteHelpSheet() {
 }
 // Sources à citer (licences des données reprises dans l'appli).
 const credits = () => `<span class="sm credits">${t('Catalogue de matériel : en partie d’après coffee-review.com (licence CC BY 4.0).')}</span>`;
+// Explication d'une notion (HELP), avec les notions liées pour continuer à lire.
+function helpSheet() {
+  const h = HELP[U.helpKey];
+  if (!h) return '';
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${E(t(h.title))}"><span class="grab"></span><h2>${E(t(h.title))}</h2>
+<div class="thelp">${h.body.map((p) => `<p>${E(t(p))}</p>`).join('')}</div>
+${h.see?.length ? `<span class="sm">${t('Voir aussi')}</span><div class="chips">${h.see.filter((k) => HELP[k]).map((k) => `<button class="chip" data-act="help" data-v="${k}">${E(t(HELP[k].title))}</button>`).join('')}</div>` : ''}
+<button class="btn" data-act="closesheet">${t('Compris')}</button></div>`;
+}
 function measureSheet() {
   const cur = D().profile?.measure_mode || 'chrono';
   const modes = Object.entries(MEASURE_MODES).filter(([k]) => k !== 'photo' || scalePhotoOk());
@@ -589,7 +600,7 @@ function stopClock() {
 function tdsBlock(R, m) {
   const x = extraction(m, { ...cleanParams(m, R.params), tds: num(R.params.tds) });
   const [lo, hi] = tdsRange(m);
-  return `<div class="grid2"><label class="fld"><span>TDS</span><span class="fv"><input type="text" inputmode="decimal" data-in="rp.tds" value="${E(R.params.tds ?? '')}" placeholder="${fr(lo, 2)}–${fr(hi, 2)}"><i>%</i></span></label><div class="cost"><span class="sm">${t('Extraction')}</span><b id="eyv" class="${x ? `ey-${x.status}` : ''}">${x ? `${x.estimated ? '≈ ' : ''}${fr(x.ey, 1)} %` : '–'}</b></div></div>
+  return `<div class="grid2"><label class="fld"><span>TDS${helpBtn('tds', 'TDS')}</span><span class="fv"><input type="text" inputmode="decimal" data-in="rp.tds" value="${E(R.params.tds ?? '')}" placeholder="${fr(lo, 2)}–${fr(hi, 2)}"><i>%</i></span></label><div class="cost"><span class="sm">${t('Extraction')}</span><b id="eyv" class="${x ? `ey-${x.status}` : ''}">${x ? `${x.estimated ? '≈ ' : ''}${fr(x.ey, 1)} %` : '–'}</b></div></div>
 <span class="sm">${t('Repère : {lo}–{hi} % d’extraction.', { lo: EY_RANGE[0], hi: EY_RANGE[1] })}${x?.estimated ? ` ${t('Boisson estimée : l’eau moins 2 g par gramme de café.')}` : ''}</span>`;
 }
 // Roue des arômes : les notes choisies en haut, puis une famille à déplier pour en toucher d'autres.
@@ -606,11 +617,11 @@ function result() {
   const m = methodOf(R.methodId);
   const setup = currentSetup();
   const tiles = [];
-  if (m.clock) tiles.push(stepper(t(m.clock === 'time' ? 'Temps' : 'Infusion'), m.clock, fmtTime(R.params[m.clock] ?? 0)));
-  if (m.ratio === 'out') tiles.push(stepper(t('En tasse'), 'out', fr(num(R.params.out) ?? 0), t('grammes')));
+  if (m.clock) tiles.push(stepper(t(m.clock === 'time' ? 'Temps' : 'Infusion'), m.clock, fmtTime(R.params[m.clock] ?? 0), '', m.clock));
+  if (m.ratio === 'out') tiles.push(stepper(t('En tasse'), 'out', fr(num(R.params.out) ?? 0), t('grammes'), 'out'));
   if (m.fields.includes('grind')) {
     // Mouture déjà connue : + / − d'un cran ; première tasse : on la saisit.
-    tiles.push(num(R.params.grind) !== null ? stepper(grinderName(setup), 'grind', fr(num(R.params.grind), 2), t('mouture')) : `<label class="card step"><span class="lbl">${E(grinderName(setup))}</span><input class="gin" type="text" inputmode="decimal" data-in="rp.grind" placeholder="${t('réglage')}" aria-label="${t('Mouture utilisée')}"><span class="lbl">${t('mouture utilisée')}</span></label>`);
+    tiles.push(num(R.params.grind) !== null ? stepper(grinderName(setup), 'grind', fr(num(R.params.grind), 2), t('mouture'), 'grind') : `<label class="card step"><span class="lbl">${E(grinderName(setup))}</span><input class="gin" type="text" inputmode="decimal" data-in="rp.grind" placeholder="${t('réglage')}" aria-label="${t('Mouture utilisée')}"><span class="lbl">${t('mouture utilisée')}</span></label>`);
   }
   const tgt = R.target;
   const secs = num(R.params[m.clock]);
@@ -653,7 +664,7 @@ function done() {
   return `<div class="donep"><div class="okc">${ic('check')}</div><h1>${t('Bonne dégustation')}</h1><p class="sm">${E(line)}</p>${extra ? `<p class="sm">${E(extra)}</p>` : ''}
 <button class="chip" data-act="sharecup" data-v="${brew.id}">${ic('share')}${t('Partager cette tasse')}</button>
 ${web}
-${advice.kind ? `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.title)}</b><span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Demain')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
+${advice.kind ? `<div class="card adv"><span class="over">${t('Demain')}${helpBtn('advice')}</span><b>${E(advice.title)}</b><span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Demain')}${helpBtn('advice')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
 <div class="grow"></div>
 ${advice.kind === 'grind' && advice.grind !== null ? `<button class="btn big" data-act="applyadv">${t('Retenir {g} pour demain', { g: fr(advice.grind, 2) })}</button><button class="lnk" data-act="finish">${t('Garder {g}', { g: fr(g, 2) })}</button>` : advice.kind === 'ratio' ? `<button class="btn big" data-act="applyadv">${t('Retenir {r} pour demain', { r: `1:${fr(advice.ratio, 2)}` })}</button><button class="lnk" data-act="finish">${t('Garder {r}', { r: fmtRatio(ratioOf(m, recipe.params)) })}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}${t('Valider la recette')}</button><button class="lnk" data-act="finish">${t('Plus tard')}</button>` : `<button class="btn big" data-act="finish">${t('Terminer')}</button>`}</div>`;
 }
@@ -813,7 +824,7 @@ ${field(t('Torréfacteur'), 'c.roaster', F.roaster, { wide: true, list: 'roaster
 ${photoBlock(F)}
 <div class="grid2">${field(t('Torréfié le'), 'c.roast_date', F.roast_date, { type: 'date' })}${field(t('Poids du paquet'), 'c.bag_weight', F.bag_weight, { mode: 'numeric', unit: 'g', ph: '250' })}</div>
 <div class="grid2">${field(t('Prix du paquet'), 'c.price', F.price, { mode: 'decimal', unit: '€', ph: '14,50' })}${(() => { const c = costPerCup({ price: num(F.price), bag_weight: num(F.bag_weight) }, usualOf(F).dose); return c !== null ? `<div class="cost"><span class="sm">${t('La tasse')}</span><b>${E(money(c))}</b></div>` : '<span></span>'; })()}</div>
-${(() => { const f = freshOf(F, usualOf(F).methodId); return f ? `<span class="sm fr ${f.phase}">${tn(f.days, 'Torréfié il y a {n} jour', 'Torréfié il y a {n} jours')} · ${E(freshLine(f).split(' · ').slice(1).join(' · '))}</span>` : ''; })()}
+${(() => { const f = freshOf(F, usualOf(F).methodId); return f ? `<span class="sm fr ${f.phase}">${tn(f.days, 'Torréfié il y a {n} jour', 'Torréfié il y a {n} jours')} · ${E(freshLine(f).split(' · ').slice(1).join(' · '))}${helpBtn('fresh')}</span>` : ''; })()}
 ${F.id ? `<div class="grid2">${field(t('Il reste'), 'c.left', F.left, { mode: 'numeric', unit: 'g', ph: t('non suivi') })}<button class="btn sec" data-act="newbag">${ic('plus')}${t('Nouveau paquet')}</button></div><span class="sm">${t('Le reste baisse tout seul de la dose de chaque tasse ; corrige-le si besoin.')}</span>` : ''}
 ${
   F.more || F.id
@@ -870,10 +881,11 @@ ${field(t('Nom'), 'f.variant', F.variant, { wide: true, ph: `${mName(m)} ${fmtRa
       const f = FIELDS[k];
       const label = k === 'grind' ? grinderName(setup) : t(f.label);
       if (f.type === 'bool') return `<label class="fld chkf"><span>${E(label)}</span><input type="checkbox" data-in="fp.${k}" ${F.params[k] ? 'checked' : ''}></label>`;
-      return field(label, 'fp.' + k, F.params[k], { mode: f.type === 'text' ? 'text' : 'decimal', unit: f.type === 'time' ? (k === 'steep' ? 'min:s' : 's') : f.unit });
+      return field(label, 'fp.' + k, F.params[k], { mode: f.type === 'text' ? 'text' : 'decimal', unit: f.type === 'time' ? (k === 'steep' ? 'min:s' : 's') : f.unit, help: HELP[k] ? k : null });
     })
     .join('')}</div>
-${m.clock === 'time' ? `<div class="grid2">${field(t('Temps cible mini'), 'f.target_lo', F.target_lo, { mode: 'numeric', unit: 's', ph: String(m.target?.[0] ?? '') })}${field(t('Temps cible maxi'), 'f.target_hi', F.target_hi, { mode: 'numeric', unit: 's', ph: String(m.target?.[1] ?? '') })}</div>` : ''}
+<p class="sm ratio-line">${t('Ratio')} <b id="rratio">${E(fmtRatio(ratioOf(m, cleanParams(m, F.params))) || '–')}</b>${helpBtn('ratio')}</p>
+${m.clock === 'time' ? `<div class="grid2">${field(t('Temps cible mini'), 'f.target_lo', F.target_lo, { mode: 'numeric', unit: 's', ph: String(m.target?.[0] ?? ''), help: 'target' })}${field(t('Temps cible maxi'), 'f.target_hi', F.target_hi, { mode: 'numeric', unit: 's', ph: String(m.target?.[1] ?? '') })}</div>` : ''}
 ${m.clock ? stepsEditor(F, m) : ''}
 <label class="fld wide"><span>${t('Notes')}</span><textarea rows="3" data-in="f.notes">${E(F.notes)}</textarea></label>
 <button class="btn big" data-act="saverecipe" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>
@@ -899,8 +911,8 @@ ${field(t('Machine'), 's.machine', F.machine, { wide: true, ph: 'Lelit Anna PL41
 ${F.grinder_builtin ? `<span class="sm">${t('Le moulin de la machine se règle comme un moulin à part : indique ses crans et sa graduation ci-dessous.')}</span>` : `${field(t('Moulin'), 's.grinder', F.grinder, { wide: true, ph: 'DF DF54', list: 'grinders' })}${gearList('grinder', 'grinders')}`}
 ${gearNote(F)}
 <div class="chips"><button class="chip ${F.grind_stepless ? '' : 'on'}" data-act="stepless" data-v="">${t('À crans')}</button><button class="chip ${F.grind_stepless ? 'on' : ''}" data-act="stepless" data-v="1">${t('Sans cran (stepless)')}</button></div>
-${F.grind_stepless ? `<span class="sm">${t('Réglage continu : précision au dixième.')}</span>` : field(t('Taille d’un cran'), 's.grind_step', F.grind_step, { wide: true, mode: 'decimal', ph: '0,5' })}
-<div class="grid2">${field(t('Graduation mini'), 's.grind_min', F.grind_min, { mode: 'decimal', ph: '0' })}${field(t('Graduation maxi'), 's.grind_max', F.grind_max, { mode: 'decimal', ph: '90' })}</div>
+${F.grind_stepless ? `<span class="sm">${t('Réglage continu : précision au dixième.')}${helpBtn('grinder')}</span>` : field(t('Taille d’un cran'), 's.grind_step', F.grind_step, { wide: true, mode: 'decimal', ph: '0,5', help: 'grinder' })}
+<div class="grid2">${field(t('Graduation mini'), 's.grind_min', F.grind_min, { mode: 'decimal', ph: '0', help: 'grind_range' })}${field(t('Graduation maxi'), 's.grind_max', F.grind_max, { mode: 'decimal', ph: '90' })}</div>
 <span class="sm">${t('Les chiffres extrêmes du moulin : ils fixent l’ampleur des corrections. L’appli apprend ensuite, tasse après tasse, combien de secondes fait gagner un réglage.')}</span>
 <label class="chk"><input type="checkbox" data-in="s.coarser_up" ${F.coarser_up ? 'checked' : ''}> ${t('Un chiffre plus haut donne une mouture plus grosse')}</label>
 <div class="sec">${t('Matériel')}<span class="sm">${t('facultatif')}</span></div>
@@ -1102,7 +1114,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (focus) {
@@ -1503,6 +1515,7 @@ const ACT = {
   },
   // Photo du paquet → champs pré-remplis (sur une fiche existante, seuls les champs vides sont complétés).
   photosrc: (v) => Object.assign(U, { sheet: 'src', srcAct: v }),
+  help: (v) => Object.assign(U, { sheet: 'help', helpKey: v }),
   tastehelp: (v) => {
     Object.assign(U, { sheet: 'tastehelp', tasteKey: v });
     // Une fois la fenêtre affichée, on amène le critère touché en vue.
@@ -1908,7 +1921,15 @@ function onInput(el) {
     }
   }
   else if (ns === 'c' || ns === 's' || ns === 'f') U.form[key] = v;
-  else if (ns === 'fp') U.form.params[key] = v;
+  else if (ns === 'fp') {
+    U.form.params[key] = v;
+    // Ratio de la recette mis à jour pendant la saisie de la dose, de l'eau ou du poids en tasse.
+    const rr = document.getElementById('rratio');
+    if (rr && ['dose', 'out', 'water'].includes(key)) {
+      const m = methodOf(U.form.method_id);
+      rr.textContent = fmtRatio(ratioOf(m, cleanParams(m, U.form.params))) || '–';
+    }
+  }
   else if (ns === 'nm') U.form.newm[key] = v;
   else if (ns === 'st') {
     const [i, f] = key.split('.');

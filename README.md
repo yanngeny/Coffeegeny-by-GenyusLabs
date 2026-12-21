@@ -39,6 +39,7 @@ Ensuite, Coffeegeny propose le réglage de demain, appris sur tes dernières tas
 - **Dose du jour** : « pour 2 tasses » ou un paquet presque fini, la recette suit (eau, poids en tasse, étapes), la mouture ne bouge pas.
 - **Toutes les méthodes** (espresso, piston, pour-over, Chemex, Kalita, AeroPress, Clever, siphon, moka, café turc, filtre, cold brew), chacune avec ses propres champs, le ratio calculé automatiquement, et tes **méthodes perso** sur le modèle d’une autre.
 - **Recherche** : un café ou une tasse par torréfacteur, pays, procédé, arôme ou méthode.
+- **Aide intégrée** : un petit « ? » à côté de chaque notion (ratio, dose, mouture, temps d’extraction, température, préinfusion, bloom, fraîcheur, TDS, crans du moulin, conseil) explique à quoi elle sert et comment la régler.
 - **Postes café** : une machine, un moulin (séparé ou intégré à la machine), un panier, une eau, une balance, des méthodes. Plus de 750 machines et moulins au catalogue, tenu par l’équipe : un modèle absent devient une demande d’ajout. Une recette réglée sur un poste sert de point de départ sur un autre.
 - **Fraîcheur et stock** : l’âge du café (au repos, au top, encore bon, vieillit, avec des repères différents pour l’espresso et les filtres) et ce qu’il reste dans le paquet, déduit de chaque tasse. L’appli prévient quand le paquet est presque fini, et le conseil tient compte de l’âge du café.
 - **Profil en toile d’araignée** : après chaque tasse notée, son profil comparé à la moyenne des précédentes ; dans l’historique, le profil moyen du café.

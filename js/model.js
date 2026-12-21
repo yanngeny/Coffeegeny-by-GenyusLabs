@@ -79,6 +79,168 @@ export const TASTE = [
   ['astringency', 'Astringence'],
 ];
 
+// Petites explications ouvertes par les « ? » de l'appli : à quoi sert chaque notion et comment la régler.
+// title : nom de la notion ; body : paragraphes courts ; see : autres notions liées (traduits à l'affichage).
+export const HELP = {
+  ratio: {
+    title: 'Ratio',
+    body: [
+      'Le ratio, c’est la quantité de boisson (ou d’eau) pour 1 g de café. 1:2, c’est par exemple 18 g de café pour 36 g d’espresso.',
+      'C’est lui qui décide de la force et de l’équilibre : court (1:1,5), la tasse est dense et intense ; long (1:2,5 et plus), elle est plus légère et plus claire, parfois plus amère.',
+      'Repères : espresso 1:2 (de 1:1,5 à 1:2,5) ; pour-over et filtre 1:15 à 1:17 ; piston 1:14 à 1:16 ; AeroPress 1:12 à 1:16 ; moka environ 1:8 ; cold brew environ 1:8, à diluer à ton goût.',
+      'Si le temps est bon mais la tasse acide, allonger un peu le ratio aide souvent ; amère ou plate, le raccourcir. C’est ce que l’appli te propose.',
+    ],
+    see: ['dose', 'out', 'water'],
+  },
+  dose: {
+    title: 'Dose de café',
+    body: [
+      'La quantité de café moulu. Pèse-la au dixième de gramme : 1 g d’écart sur 18 g, c’est plus de 5 %, et le goût change.',
+      'En espresso, elle dépend du panier : environ 7 à 10 g en simple, 14 à 20 g en double. Un panier trop rempli touche la douche et s’extrait mal.',
+      'La dose sert à faire plus ou moins de café. Pour corriger le goût, joue plutôt sur la mouture et le ratio.',
+    ],
+    see: ['ratio', 'grind'],
+  },
+  out: {
+    title: 'Poids en tasse',
+    body: [
+      'Le poids de l’espresso dans la tasse, pesé sur la balance pendant l’extraction. C’est plus fiable que le volume : la crème fausse les millilitres.',
+      'Avec la dose, il donne le ratio : 18 g de café et 36 g en tasse, c’est un 1:2.',
+    ],
+    see: ['ratio', 'time'],
+  },
+  water: {
+    title: 'Eau',
+    body: [
+      'L’eau versée sur le café. Avec la dose, elle donne le ratio.',
+      'Une eau filtrée ou peu minéralisée donne un goût plus net. Une eau très calcaire écrase les arômes et entartre le matériel.',
+    ],
+    see: ['ratio', 'temp'],
+  },
+  grind: {
+    title: 'Mouture',
+    body: [
+      'La finesse de mouture règle la vitesse à laquelle l’eau traverse le café, et donc ce qu’elle en extrait.',
+      'Plus fin : l’eau passe plus lentement et extrait plus (plus corsé, risque d’amertume). Plus gros : elle passe plus vite et extrait moins (plus léger, risque d’acidité).',
+      'C’est le premier réglage à toucher quand le temps sort de la cible. Change une seule chose à la fois, pour savoir ce qui a marché.',
+      'Les chiffres ne valent que pour ton moulin : 15 sur un moulin, ce n’est pas 15 sur un autre.',
+    ],
+    see: ['time', 'grinder', 'fresh'],
+  },
+  time: {
+    title: 'Temps d’extraction',
+    body: [
+      'En espresso, on compte du lancement de la pompe jusqu’à l’arrêt, préinfusion comprise. Repère : 25 à 33 s pour un ratio de 1:2.',
+      'Trop court (moins de 20 s environ), la tasse est souvent acide et creuse : moud plus fin. Trop long (plus de 35 s environ), elle est souvent amère et sèche : moud plus gros.',
+      'Le temps est un indice, pas un but : si c’est bon en tasse à 22 s ou à 36 s, c’est bon.',
+      'En pour-over, le temps total, bloom compris, tourne autour de 2 min 30 à 4 min selon la dose.',
+    ],
+    see: ['grind', 'target', 'preinf'],
+  },
+  target: {
+    title: 'Temps cible',
+    body: [
+      'La fourchette de temps où tu veux tomber. Après chaque tasse, l’appli compare ton temps à cette cible pour te dire de moudre plus fin ou plus gros.',
+      'Change-la si ton café ou ton goût le demande : une torréfaction très claire aime souvent un peu plus long.',
+    ],
+    see: ['time', 'advice'],
+  },
+  temp: {
+    title: 'Température de l’eau',
+    body: [
+      'Repères : 90 à 96 °C pour l’espresso et le filtre. Plus chaud pour les torréfactions claires, un peu moins pour les foncées, qui deviennent vite amères.',
+      'Trop froide, l’eau extrait moins (tasse acide) ; trop chaude, elle extrait plus (tasse amère).',
+      'Sans thermomètre, laisse reposer 30 secondes l’eau qui vient de bouillir.',
+    ],
+    see: ['water', 'grind'],
+  },
+  preinf: {
+    title: 'Préinfusion',
+    body: [
+      'On mouille la galette à basse pression quelques secondes avant la pleine pression. Le café gonfle et l’eau passe plus régulièrement.',
+      'Ça limite la canalisation : des passages où l’eau file trop vite, qui donnent une tasse à la fois acide et amère.',
+      'Compte-la dans le temps total.',
+    ],
+    see: ['time'],
+  },
+  bloom: {
+    title: 'Bloom',
+    body: [
+      'On verse un peu d’eau, environ deux fois le poids du café, et on attend 30 à 45 secondes avant la suite.',
+      'Le café frais relâche son gaz carbonique et gonfle. Sans cette pause, l’eau glisse dessus et extrait mal.',
+      'Plus le café est frais, plus il gonfle.',
+    ],
+    see: ['pours', 'fresh'],
+  },
+  pours: {
+    title: 'Versements',
+    body: [
+      'Verser en plusieurs fois garde le café à une hauteur régulière et l’extraction homogène. De 2 à 5 versements, c’est courant.',
+      'Garder les mêmes d’une fois sur l’autre aide à comparer tes tasses.',
+    ],
+    see: ['bloom', 'time'],
+  },
+  steep: {
+    title: 'Temps d’infusion',
+    body: [
+      'Le temps où le café trempe dans l’eau (piston, AeroPress, Clever…). Plus long, il extrait plus.',
+      'Repères : piston environ 4 min ; AeroPress 1 à 2 min.',
+    ],
+    see: ['grind', 'ratio'],
+  },
+  steepH: {
+    title: 'Infusion du cold brew',
+    body: [
+      'Le café infuse à froid de 12 à 24 h, au frigo ou à température ambiante (plus court quand il fait chaud).',
+      'Au-delà, il devient boisé et amer. Filtre-le ensuite et garde-le au frais.',
+    ],
+    see: ['ratio'],
+  },
+  fresh: {
+    title: 'Fraîcheur du café',
+    body: [
+      'Juste après la torréfaction, le café dégaze : trop frais, il gonfle, s’extrait de façon irrégulière et a un goût vif, parfois piquant. On le laisse reposer, environ une semaine pour l’espresso et quelques jours pour le filtre.',
+      'Il est ensuite au mieux pendant plusieurs semaines, puis perd peu à peu ses arômes. En vieillissant, il s’écoule plus vite : on moud un peu plus fin au fil du paquet, et l’appli en tient compte.',
+      'Garde le paquet bien fermé, à l’abri de l’air, de la lumière et de la chaleur.',
+    ],
+    see: ['grind', 'bloom'],
+  },
+  tds: {
+    title: 'TDS et extraction',
+    body: [
+      'Le TDS, mesuré au réfractomètre, est la part de café dissous dans la boisson : environ 8 à 12 % pour un espresso, 1,2 à 1,5 % pour un filtre. Il dit la force de la tasse.',
+      'L’extraction est la part du café moulu passée dans la tasse : TDS × poids de la boisson ÷ dose. Repère : 18 à 22 %.',
+      'En dessous, le café est sous-extrait (acide, creux) ; au-dessus, sur-extrait (amer, sec).',
+    ],
+    see: ['ratio', 'grind'],
+  },
+  grinder: {
+    title: 'Crans ou sans cran',
+    body: [
+      'Un moulin à crans s’arrête sur des positions fixes : indique la taille d’un cran (souvent 1, parfois 0,5). Un moulin sans cran se règle en continu : l’appli propose alors des réglages au dixième.',
+      'Ça lui permet de te proposer des corrections que ton moulin sait vraiment faire.',
+    ],
+    see: ['grind_range', 'grind'],
+  },
+  grind_range: {
+    title: 'Graduation du moulin',
+    body: [
+      'Les chiffres extrêmes de ta molette. L’appli en déduit l’ampleur d’une correction : bouger de 2 sur une molette de 1 à 16, ce n’est pas comme sur une molette de 0 à 90.',
+      'Indique aussi dans quel sens tourner : sur la plupart des moulins, un chiffre plus haut donne une mouture plus grosse.',
+    ],
+    see: ['grinder', 'advice'],
+  },
+  advice: {
+    title: 'Comment marche le conseil',
+    body: [
+      'Après chaque tasse, l’appli compare ton temps à la cible et lit ta dégustation.',
+      'Temps hors cible : elle te propose de changer la mouture. Temps bon : la dégustation décide ; acide, on allonge le ratio ; amère ou plate, on le raccourcit. Acide et amère à la fois : c’est souvent la préparation (répartition, tassage).',
+      'Elle apprend sur tes dernières tasses de ce café et tient compte de sa fraîcheur. Un seul changement à la fois, pour savoir ce qui marche.',
+    ],
+    see: ['grind', 'ratio', 'time'],
+  },
+};
+
 // Explication de chaque critère de dégustation, avec des repères du quotidien (traduite à l'affichage).
 export const TASTE_HELP = {
   acidity: ['Une sensation vive qui fait saliver, sur les côtés de la langue. Comme le citron, la pomme verte ou le kiwi.', 'Un peu, c’est vif et fruité. Trop, ça pique et c’est aigre.'],
