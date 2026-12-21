@@ -805,4 +805,5 @@ export default {
   "Ça assèche la bouche et accroche les dents, comme un thé trop infusé, une banane pas mûre ou un vin rouge tannique.": "It dries your mouth and grips your teeth, like over-steeped tea, an unripe banana or a tannic red wine.",
   "Mieux vaut qu’il n’y en ait pas ou très peu.": "Best when there is none or very little.",
   "{x} n’est pas encore dans notre catalogue : on le vérifie et on l’ajoute. En attendant, ce poste marche normalement, seuls les réglages de la communauté ne sont pas proposés.": "{x} isn't in our catalog yet: we'll check it and add it. Meanwhile this station works normally, only community settings aren't offered.",
+  "Catalogue de matériel : en partie d’après coffee-review.com (licence CC BY 4.0).": "Gear catalog: partly based on coffee-review.com (CC BY 4.0 licence).",
 };

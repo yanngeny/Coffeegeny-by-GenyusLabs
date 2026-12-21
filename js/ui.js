@@ -474,6 +474,8 @@ function tasteHelpSheet() {
 <div class="thelp">${TASTE.map(([k, l]) => `<div class="thelp-item ${U.tasteKey === k ? 'on' : ''}" id="thelp-${k}"><b>${t(l)}</b><p>${t(TASTE_HELP[k][0])}</p><p class="sm">${t(TASTE_HELP[k][1])}</p></div>`).join('')}</div>
 <button class="btn" data-act="closesheet">${t('Compris')}</button></div>`;
 }
+// Sources à citer (licences des données reprises dans l'appli).
+const credits = () => `<span class="sm credits">${t('Catalogue de matériel : en partie d’après coffee-review.com (licence CC BY 4.0).')}</span>`;
 function measureSheet() {
   const cur = D().profile?.measure_mode || 'chrono';
   const modes = Object.entries(MEASURE_MODES).filter(([k]) => k !== 'photo' || scalePhotoOk());
@@ -768,7 +770,7 @@ ${card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imp
 ${card('shield', t('Mes données'), `<span class="sm">${t('Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.')}</span>
 <div class="chips"><button class="chip" data-act="exportdata">${t('Exporter mes données')}</button><label class="chip filechip">${t('Restaurer une sauvegarde')}<input type="file" accept="application/json,.json" data-in="x.backup" hidden></label><button class="chip" data-act="go" data-v="privacy">${t('Confidentialité')}</button></div>
 <button class="btn dng" data-act="deleteaccount">${ic('trash')}${t('Supprimer mon compte')}</button>`)}
-${supa.isWeb() ? card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : la version web se met à jour toute seule.')}</span>`) : card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? t('Vérifie s’il existe une nouvelle version.') : upd.state === 'checking' ? t('Vérification…') : upd.state === 'error' ? E(upd.msg) : upd.newer ? t('Version {v} disponible.', { v: E(upd.version) }) : t('Tu as la dernière version.')}</span><div class="chips"><button class="chip" data-act="checkupd">${t('Vérifier')}</button>${upd?.newer ? `<button class="chip on" data-act="getupd">${t('Télécharger')}</button>` : ''}</div>`)}
+${supa.isWeb() ? card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : la version web se met à jour toute seule.')}</span>${credits()}`) : card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? t('Vérifie s’il existe une nouvelle version.') : upd.state === 'checking' ? t('Vérification…') : upd.state === 'error' ? E(upd.msg) : upd.newer ? t('Version {v} disponible.', { v: E(upd.version) }) : t('Tu as la dernière version.')}</span><div class="chips"><button class="chip" data-act="checkupd">${t('Vérifier')}</button>${upd?.newer ? `<button class="chip on" data-act="getupd">${t('Télécharger')}</button>` : ''}</div>${credits()}`)}
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
 }
 
