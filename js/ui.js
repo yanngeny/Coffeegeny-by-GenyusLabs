@@ -1,4 +1,4 @@
-// Interface de Coffeegeny. Le matin : Lancer → Stop → Enregistrer (curseurs facultatifs) → conseil pour demain.
+// Interface de Coffeegeny. Le matin : Lancer → Stop → Enregistrer (curseurs facultatifs) → conseil pour la prochaine tasse.
 // Tout le reste (cafés, recettes, postes, foyer) se règle une fois, depuis la fiche ou les réglages.
 import * as data from './data.js';
 import * as supa from './supa.js';
@@ -659,6 +659,61 @@ ${U.more ? `<label class="fld wide"><span>${t('Note')}</span><textarea rows="2" 
 <button class="btn big" data-act="savebrew" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>`;
 }
 
+/* ---------- prochaine tasse : visuel du réglage à faire ---------- */
+// Règle zoomée autour des deux valeurs : à gauche « fin » (ou « plus serré »), à droite « gros » (ou « plus allongé »).
+// pos(v) place une valeur sur la règle (0 à 1) ; les deux repères sont reliés par une flèche.
+function nextRuler(cur, nxt, pos, lo, hi, ends, ticks) {
+  const pc = (x) => `${(Math.min(1, Math.max(0, x)) * 100).toFixed(1)}%`;
+  const a = pos(cur);
+  const b = pos(nxt);
+  const tk = ticks.map((x) => `<i style="left:${pc(x)}"></i>`).join('');
+  return `<div class="nxr" aria-hidden="true"><div class="nxr-track">${tk}<span class="nxr-move ${b < a ? 'left' : 'right'}" style="left:${pc(Math.min(a, b))};width:${pc(Math.abs(b - a))}"></span><span class="nxr-dot cur" style="left:${pc(a)}"></span><span class="nxr-dot nxt" style="left:${pc(b)}"></span></div><div class="nxr-ends"><span>${ends[0]}${lo !== '' ? ` · ${lo}` : ''}</span><span>${hi !== '' ? `${hi} · ` : ''}${ends[1]}</span></div></div>`;
+}
+function nextVisual(advice, brew, m, setup) {
+  if (advice.kind === 'grind' && advice.grind !== null) {
+    const cur = num(brew.params?.grind);
+    if (cur === null) return '';
+    const sc = grindScale(setup);
+    const c = (v) => (sc.up ? v : -v);
+    const d = Math.abs(advice.grind - cur);
+    const half = Math.max(d * 2.2, sc.unit * 3);
+    const mid = (c(cur) + c(advice.grind)) / 2;
+    let lo = mid - half;
+    let hi = mid + half;
+    if (sc.min !== null) {
+      const [a, b] = [c(sc.min), c(sc.max)].sort((x, y) => x - y);
+      if (lo < a) [lo, hi] = [a, Math.min(b, a + 2 * half)];
+      if (hi > b) [lo, hi] = [Math.max(a, b - 2 * half), b];
+    }
+    const pos = (v) => (c(v) - lo) / (hi - lo);
+    const ticks = [];
+    const step = sc.stepless ? (2 * half > 6 ? 1 : 0.5) : sc.res;
+    for (let x = Math.ceil(lo / step) * step; x <= hi + 1e-9 && ticks.length < 40; x += step) ticks.push((x - lo) / (hi - lo));
+    const shown = (x) => fr(Math.round((sc.up ? x : -x) * 10) / 10, 1);
+    const n = Math.round(d / sc.res);
+    const amount = sc.stepless ? fr(d, 2) : tn(n, '{n} cran', '{n} crans');
+    const way = advice.dir === 'coarser' ? t('plus gros') : t('plus fin');
+    return `<div class="nxv"><div class="nxv-row"><div class="nxv-v"><span class="sm">${t('Cette tasse')}</span><b>${fr(cur, 2)}</b></div><div class="nxv-arrow"><span>${E(amount)}</span>${ic('right')}<span>${E(way)}</span></div><div class="nxv-v nxt"><span class="sm">${t('Prochaine')}</span><b>${fr(advice.grind, 2)}</b></div></div>${nextRuler(cur, advice.grind, pos, shown(lo), shown(hi), [t('Fin'), t('Gros')], ticks)}<p class="sm nxv-g">${E(grinderName(setup))}</p></div>`;
+  }
+  if (advice.kind === 'ratio') {
+    const cur = ratioOf(m, brew.params);
+    if (cur === null) return '';
+    const half = Math.max(Math.abs(advice.ratio - cur) * 2.2, 0.5);
+    const mid = (cur + advice.ratio) / 2;
+    const lo = Math.max(0.5, mid - half);
+    const hi = lo + 2 * half;
+    const pos = (v) => (v - lo) / (hi - lo);
+    const ticks = [];
+    const step = 2 * half > 4 ? 1 : 0.25;
+    for (let x = Math.ceil(lo / step) * step; x <= hi + 1e-9 && ticks.length < 40; x += step) ticks.push((x - lo) / (hi - lo));
+    const key = advice.change?.key;
+    const was = key ? num(brew.params?.[key]) : null;
+    const gram = (v) => (key === 'out' ? t('{g} g en tasse', { g: fr(v, 0) }) : t('{g} g d’eau', { g: fr(v, 0) }));
+    return `<div class="nxv"><div class="nxv-row"><div class="nxv-v"><span class="sm">${t('Cette tasse')}</span><b>${fmtRatio(cur)}</b>${was !== null ? `<span class="sm">${E(gram(was))}</span>` : ''}</div><div class="nxv-arrow"><span>${E(advice.ratio > cur ? t('plus allongé') : t('plus serré'))}</span>${ic('right')}</div><div class="nxv-v nxt"><span class="sm">${t('Prochaine')}</span><b>1:${fr(advice.ratio, 2)}</b>${key ? `<span class="sm">${E(gram(advice.change.value))}</span>` : ''}</div></div>${nextRuler(cur, advice.ratio, pos, '', '', [t('Plus serré'), t('Plus allongé')], ticks)}</div>`;
+  }
+  return '';
+}
+
 function done() {
   const { brew, recipe, advice } = U.done;
   const m = methodOf(brew.method_id);
@@ -673,9 +728,9 @@ function done() {
   return `<div class="donep"><div class="okc">${ic('check')}</div><h1>${t('Bonne dégustation')}</h1><p class="sm">${E(line)}</p>${extra ? `<p class="sm">${E(extra)}</p>` : ''}
 <button class="chip" data-act="sharecup" data-v="${brew.id}">${ic('share')}${t('Partager cette tasse')}</button>
 ${web}
-${advice.kind ? `<div class="card adv"><span class="over">${t('Demain')}${helpBtn('advice')}</span><b>${E(advice.title)}</b><span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Demain')}${helpBtn('advice')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
+${advice.kind ? `<div class="card adv"><span class="over">${t('Prochaine tasse')}${helpBtn('advice')}</span><b>${E(advice.title)}</b>${nextVisual(advice, brew, m, setup)}<span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Prochaine tasse')}${helpBtn('advice')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
 <div class="grow"></div>
-${advice.kind === 'grind' && advice.grind !== null ? `<button class="btn big" data-act="applyadv">${t('Retenir {g} pour demain', { g: fr(advice.grind, 2) })}</button><button class="lnk" data-act="finish">${t('Garder {g}', { g: fr(g, 2) })}</button>` : advice.kind === 'ratio' ? `<button class="btn big" data-act="applyadv">${t('Retenir {r} pour demain', { r: `1:${fr(advice.ratio, 2)}` })}</button><button class="lnk" data-act="finish">${t('Garder {r}', { r: fmtRatio(ratioOf(m, recipe.params)) })}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}${t('Valider la recette')}</button><button class="lnk" data-act="finish">${t('Plus tard')}</button>` : `<button class="btn big" data-act="finish">${t('Terminer')}</button>`}</div>`;
+${advice.kind === 'grind' && advice.grind !== null ? `<button class="btn big" data-act="applyadv">${t('Retenir {g} pour la prochaine tasse', { g: fr(advice.grind, 2) })}</button><button class="lnk" data-act="finish">${t('Garder {g}', { g: fr(g, 2) })}</button>` : advice.kind === 'ratio' ? `<button class="btn big" data-act="applyadv">${t('Retenir {r} pour la prochaine tasse', { r: `1:${fr(advice.ratio, 2)}` })}</button><button class="lnk" data-act="finish">${t('Garder {r}', { r: fmtRatio(ratioOf(m, recipe.params)) })}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}${t('Valider la recette')}</button><button class="lnk" data-act="finish">${t('Plus tard')}</button>` : `<button class="btn big" data-act="finish">${t('Terminer')}</button>`}</div>`;
 }
 
 /* ---------- choix du café (panneau du bas) ---------- */

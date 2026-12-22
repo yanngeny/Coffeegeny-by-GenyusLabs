@@ -161,6 +161,9 @@ await scenario('tasse : chrono, dégustation, arômes, note, conseil de ratio', 
   check((await screen(p)) === 'done', 'écran de fin');
   const adv = await text(p, '.adv');
   check(/Passe au ratio 1:1,75/.test(adv), `conseil : ${adv}`);
+  check(/Prochaine tasse/i.test(adv) && /1:2[\s\S]*plus serré[\s\S]*1:1,75/.test(adv) && (await p.locator('.adv .nxr-dot').count()) === 2, `visuel du ratio : ${adv}`);
+  check(/pour la prochaine tasse/.test(await text(p, '[data-act="applyadv"]')), 'bouton « prochaine tasse »');
+  if (process.env.SHOTS) await p.locator('.card.adv').screenshot({ path: `${process.env.SHOTS}/prochaine-ratio.png` });
   const b = await db(p, () => window.__DB.brews.at(-1));
   check(b.params.time === 29 && b.rating === 4 && b.flavors[0] === 'peach', `tasse enregistrée : ${JSON.stringify(b)}`);
   await p.click('[data-act="applyadv"]');
@@ -173,6 +176,8 @@ await scenario('mouture apprise : tasse trop lente', async (p) => {
   await brew(p, 41);
   const adv = (await text(p, '.adv')).replace(/\n/g, ' | ');
   check(/Ouvre la mouture à 1[89],\d/.test(adv) && /dernières tasses/.test(adv), `conseil : ${adv}`);
+  check(/Cette tasse[\s\S]*plus gros[\s\S]*Prochaine/.test(adv) && (await p.locator('.adv .nxr-move.right').count()) === 1, `visuel de la mouture : ${adv}`);
+  if (process.env.SHOTS) await p.locator('.card.adv').screenshot({ path: `${process.env.SHOTS}/prochaine-mouture.png` });
 });
 
 await scenario('âge du paquet : mouture du jour recalée', async (p) => {

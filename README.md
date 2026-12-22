@@ -17,7 +17,7 @@ Coffeegeny remplace le carnet (ou le Google Doc) où l’on note ses réglages d
 2. **Mesurer**, à ta façon, et l’appli retient ton choix : le chrono intégré en plein écran (avec les **étapes guidées** pour le piston, le pour-over, l’AeroPress… et un bip à chacune, même écran verrouillé), une **photo de l’écran de ta balance** (poids et temps se remplissent tout seuls), ou une saisie directe.
 3. **Enregistrer** : temps et poids déjà remplis (+ / −), cinq curseurs facultatifs pour la dégustation (acidité, amertume, corps, douceur, astringence) et une note en étoiles. Un curseur que tu ne touches pas n’est pas noté. Avec un réfractomètre, tu ajoutes le TDS et l’appli calcule l’extraction.
 
-Ensuite, Coffeegeny propose le réglage de demain, appris sur tes dernières tasses : la mouture quand le temps n’y est pas (« Trop lent : ouvre la mouture à 18,5 »), le ratio quand c’est le goût qui cloche (« Amer : passe au ratio 1:1,75 »). Un geste pour le retenir, ou pour valider la recette.
+Ensuite, Coffeegeny propose le réglage de la prochaine tasse, avec un visuel du changement à faire (où tu es, où aller, dans quel sens tourner le moulin), appris sur tes dernières tasses : la mouture quand le temps n’y est pas (« Trop lent : ouvre la mouture à 18,5 »), le ratio quand c’est le goût qui cloche (« Amer : passe au ratio 1:1,75 »). Un geste pour le retenir, ou pour valider la recette.
 
 <p align="center">
   <img src="docs/captures/degustation.png" width="200" alt="Dégustation avec cinq curseurs facultatifs">
