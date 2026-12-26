@@ -370,7 +370,7 @@ function matin() {
     const adj = dayGrind(r, coffee, setup);
     const sub = [num(r.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(adj ? adj.grind : num(r.params.grind), 2)}</b>${adj ? ` <span class="sm">(${t('recette')} ${fr(num(r.params.grind), 2)})</span>` : ''}` : '', m.clock === 'time' && tgt ? `${t('cible')} <b>${tgt[0]}–${tgt[1]} s</b>` : '', m.clock === 'steep' && r.params.steep ? `${t('infusion')} <b>${fmtTime(r.params.steep)}</b>` : ''].filter(Boolean).join(' · ');
     body = `${recs.length > 1 || true ? `<div class="seg" role="tablist" aria-label="${t('Recette')}">${recs.map((x) => `<button role="tab" class="${x.id === r.id ? 'on' : ''}" data-act="pickrecipe" data-v="${x.id}">${E(recipeLabel(x))}</button>`).join('')}<button class="segadd" data-act="newrecipe" aria-label="${t('Nouvelle recette')}">${ic('plus')}</button></div>` : ''}
-<button class="recipe-big" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(m, U.doseToday ? scaleParams(m, r.params, U.doseToday) : r.params) || mName(m))}</span><span class="sub">${sub || E(mName(m))}</span>${adj ? `<span class="hint sm">${dayGrindNote(adj)}</span>` : ''}${r.status !== 'ok' ? `<span class="hint">${pill(r.status)}</span>` : ''}</button>
+<button class="recipe-big" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(m, U.doseToday ? scaleParams(m, r.params, U.doseToday) : r.params) || mName(m))}</span><span class="sub">${sub || E(mName(m))}</span>${adj ? `<span class="hint sm">${dayGrindNote(adj)}</span>` : ''}${r.status !== 'ok' ? `<span class="hint">${pill(r.status)}</span>` : ''}<span class="edithint">${ic('edit')}${t('modifier')}</span></button>
 ${doseChips(m, r.params)}`;
   } else {
     const methods = setupMethods(setup);
@@ -378,7 +378,7 @@ ${doseChips(m, r.params)}`;
     wantCommunity(coffee, mid, setup);
     const fp = firstParams(coffee, mid, setup);
     body = `${methods.length > 1 ? `<div class="seg" role="tablist" aria-label="${t('Méthode')}">${methods.map((x) => `<button role="tab" class="${x.id === mid ? 'on' : ''}" data-act="firstmethod" data-v="${x.id}">${E(mName(x))}</button>`).join('')}</div>` : ''}
-<div class="recipe-big static"><span class="big">${E(headline(methodOf(mid), fp.params) || mName(methodOf(mid)))}</span><span class="sub">${num(fp.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(fp.params.grind), 2)}</b> · ` : ''}${t('Première tasse de ce café ici')}${fp.note ? ' · ' + E(fp.note) : ''}</span></div>`;
+<button class="recipe-big" data-act="newrecipe" data-v="${mid}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(methodOf(mid), fp.params) || mName(methodOf(mid)))}</span><span class="sub">${num(fp.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(fp.params.grind), 2)}</b> · ` : ''}${t('Première tasse de ce café ici')}${fp.note ? ' · ' + E(fp.note) : ''}</span><span class="edithint">${ic('edit')}${t('modifier')}</span></button>`;
   }
   const mid0 = r?.method_id || U.firstMethod || setupMethods(setup)[0].id;
   const pack = packLine(coffee, mid0, r?.params?.dose ?? defaultsOf(mid0).dose);
@@ -1860,7 +1860,7 @@ const ACT = {
   },
 
   // recettes
-  newrecipe: () => newRecipeForm(),
+  newrecipe: (v) => newRecipeForm(v),
   editrecipe: (v) => openRecipeForm(find('recipes', v)),
   rmethod: (v) => newRecipeForm(v),
   rstatus: (v) => (U.form.status = v),

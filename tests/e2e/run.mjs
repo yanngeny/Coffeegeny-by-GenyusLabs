@@ -280,6 +280,43 @@ await scenario('chrono au bruit de la pompe : enregistrement, départ et arrêt 
   check((await db(p, () => window.__DB.brews.at(-1).params.time)) === 28, 'tasse enregistrée à 28 s');
 });
 
+await scenario('première tasse : régler la recette avant de faire une tasse', async (p) => {
+  // Café neuf, encore jamais fait sur ce poste : pas de recette.
+  await p.evaluate(() => {
+    const DB = window.__DB;
+    DB.coffees.push({ id: 'c9', household_id: DB.households[0].id, roaster_id: 'r1', name: 'Kenya Nyeri', status: 'active', blend: [], created_by: 'u-yann' });
+    Object.assign(DB.profiles.find((x) => x.id === 'u-yann'), { current_coffee_id: 'c9', current_recipe_id: null });
+  });
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.clock.runFor(1500);
+  const big = await text(p, '.recipe-big');
+  check(/Première tasse de ce café ici/.test(big) && /modifier/.test(big), `bloc de départ : ${big}`);
+  check((await p.locator('.recipe-big[data-act="newrecipe"][data-v="m-espresso"]').count()) === 1, 'bloc de départ cliquable');
+  await p.click('.recipe-big');
+  await p.clock.runFor(300);
+  check((await screen(p)) === 'recipe' && (await p.locator('[data-in="fp.dose"]').inputValue()) === '18', 'fiche recette remplie avec le point de départ');
+  await p.fill('[data-in="fp.dose"]', '10');
+  await p.fill('[data-in="fp.out"]', '20');
+  await p.clock.runFor(100);
+  check(/1:2\b/.test(await text(p, '#rratio')), 'ratio 1:2');
+  await p.click('[data-act="saverecipe"]');
+  await p.clock.runFor(1500);
+  const after = await text(p, '.recipe-big');
+  check((await screen(p)) === "matin" && /10 g → 20 g/.test(after), `écran du matin (${await screen(p)}) : ${after}`);
+  check(/1:2\b/.test(await text(p, '.seg')), `recette 1:2 : ${await text(p, '.seg')}`);
+  const rid = await db(p, () => window.__DB.profiles.find((x) => x.id === 'u-yann').current_recipe_id);
+  check(!!rid && rid !== 'rc1', 'recette en cours = la nouvelle');
+  await brew(p, 25);
+  const b = await db(p, () => window.__DB.brews.at(-1));
+  check(b.coffee_id === 'c9' && b.params.dose === 10 && b.params.out === 20 && b.recipe_id === rid, `tasse : ${JSON.stringify(b.params)}`);
+  // Le « + » des recettes existantes marche toujours.
+  await p.click('[data-act="finish"]');
+  await p.clock.runFor(500);
+  await p.click('.segadd');
+  await p.clock.runFor(300);
+  check((await screen(p)) === 'recipe', '« + » ouvre une nouvelle recette');
+});
+
 await scenario('minuteur guidé du piston, dose du jour, notifications', async (p) => {
   await p.click('[data-act="sheet"][data-v="coffees"]');
   await p.click('[data-act="pickcoffee"][data-v="c3"]');

@@ -270,6 +270,7 @@ export default {
   'Réessayer': 'Try again',
   'Terminé': 'Done',
   'Test : arrête et relance la pompe, l’indicateur doit suivre.': 'Test: stop and restart the pump, the indicator should follow.',
+  modifier: 'edit',
   'Prochaine tasse': 'Next cup',
   '{n} cran': '{n} step',
   '{n} crans': '{n} steps',
