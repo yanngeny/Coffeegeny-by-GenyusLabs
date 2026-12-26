@@ -111,7 +111,7 @@ async function scenario(name, run, { locale = 'fr-FR', native = true, start, ini
     if (errors.length) throw new Error(`erreur JavaScript : ${errors[0]}`);
     results.push([true, name, Date.now() - t0]);
   } catch (e) {
-    results.push([false, name, Date.now() - t0, e.message.split('\n')[0]]);
+    results.push([false, name, Date.now() - t0, e.message.split('\n')[0] + (errors.length && !/erreur JavaScript/.test(e.message) ? ` (erreur JavaScript : ${errors[0]})` : '')]);
   } finally {
     await ctx.close();
   }
@@ -121,6 +121,13 @@ const check = (ok, what) => {
   if (!ok) throw new Error(what);
 };
 const text = (p, sel) => p.innerText(sel);
+// Réglages, puis une de leurs sous-pages (set-<page>).
+async function settingsPage(p, page) {
+  await p.click('[data-act="go"][data-v="settings"]');
+  await p.clock.runFor(300);
+  await p.click(`[data-act="go"][data-v="set-${page}"]`);
+  await p.clock.runFor(300);
+}
 // Attend qu'une condition (évaluée dans la page) devienne vraie, en faisant avancer l'horloge simulée.
 async function until(p, fn, what, tries = 40) {
   for (let i = 0; i < tries; i++) {
@@ -239,8 +246,7 @@ await scenario('chrono au bruit de la pompe : enregistrement, départ et arrêt 
     window.__pumpFrames = () => (window.__pumpSound === 'pump' ? pump : amb).map((v) => v + (Math.random() - 0.5) * 4);
   });
   const sound = (s) => p.evaluate((x) => (window.__pumpSound = x), s);
-  await p.click('[data-act="go"][data-v="settings"]');
-  await p.clock.runFor(300);
+  await settingsPage(p, 'mesure');
   await p.click('[data-act="pumprec"]');
   await p.clock.runFor(200);
   await p.click('[data-act="pumpgo"]');
@@ -260,6 +266,9 @@ await scenario('chrono au bruit de la pompe : enregistrement, départ et arrêt 
   await p.click('[data-act="pumpdone"].btn');
   await p.clock.runFor(300);
   check(/Pompe de .* enregistrée/.test(await text(p, '.pumpc')), 'carte des réglages');
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  check(/Chrono intégré · pompe enregistrée/.test(await text(p, 'main')), 'accueil des réglages : état du chrono');
   // Tasse : le chrono attend la pompe, part seul, s'arrête seul.
   await p.click('[data-act="back"]');
   await p.clock.runFor(300);
@@ -315,6 +324,33 @@ await scenario('première tasse : régler la recette avant de faire une tasse', 
   await p.click('.segadd');
   await p.clock.runFor(300);
   check((await screen(p)) === 'recipe', '« + » ouvre une nouvelle recette');
+});
+
+await scenario('réglages : accueil en groupes et sous-pages', async (p) => {
+  await p.click('[data-act="go"][data-v="settings"]');
+  await p.clock.runFor(300);
+  const home = await text(p, 'main');
+  check(['MON CAFÉ', 'PARTAGE', 'SUR CE TÉLÉPHONE', 'MES DONNÉES'].every((g) => home.toUpperCase().includes(g)), `groupes : ${home.slice(0, 200)}`);
+  check(/Cuisine · Lelit · DF54/.test(home) && /3 en cours/.test(home) && /Chrono intégré/.test(home), `états affichés : ${home.slice(0, 300)}`);
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/reglages-accueil.png`, fullPage: true });
+  for (const [page, title] of [['compte', 'Mon compte'], ['postes', 'Postes café'], ['cafes', 'Cafés'], ['mesure', 'Mesure et chrono'], ['foyer', 'Foyer et membres'], ['communaute', 'Communauté'], ['recette', 'Recette reçue'], ['langue', 'Langue'], ['exports', 'Exports'], ['donnees', 'Données et confidentialité']]) {
+    await p.click(`[data-act="go"][data-v="set-${page}"]`);
+    await p.clock.runFor(200);
+    check((await text(p, '.hd-t')) === title, `titre de la sous-page ${page} : ${await text(p, '.hd-t')}`);
+    if (page === 'mesure' && process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/reglages-mesure.png`, fullPage: true });
+    if (page === 'donnees') check(/Zone sensible/i.test(await text(p, 'main')) && (await p.locator('[data-act="leavehouse"]').count()) === 1, 'zone sensible');
+    await p.click('[data-act="back"]');
+    await p.clock.runFor(200);
+    check((await screen(p)) === 'settings', `retour à l’accueil des réglages depuis ${page}`);
+  }
+  // Mesure : choisir la saisie directe met à jour l'état sur l'accueil.
+  await p.click('[data-act="go"][data-v="set-mesure"]');
+  await p.click('[data-act="setmode"][data-v="manual"]');
+  await p.clock.runFor(300);
+  check((await p.locator('.optc.on[data-v="manual"]').count()) === 1, 'option choisie');
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(200);
+  check(/Saisie directe/.test(await text(p, 'main')), 'état mis à jour');
 });
 
 await scenario('minuteur guidé du piston, dose du jour, notifications', async (p) => {
@@ -397,7 +433,7 @@ await scenario('partage : recette importée depuis un lien', async (p) => {
     const s = await import('/js/share.js');
     return s.shareLink(s.sharePayload({ coffee: { name: 'Gesha Panama', country: 'Panama' }, roaster: 'Ami', recipe: { method_id: 'm-espresso', params: { dose: 18, out: 40, grind: 16 } }, setup: { grinder: 'DF54' }, from: 'Claire' }));
   });
-  await p.click('[data-act="go"][data-v="settings"]');
+  await settingsPage(p, 'recette');
   await p.fill('[data-in="x.importtext"]', link);
   await p.dispatchEvent('[data-in="x.importtext"]', 'change');
   await p.click('[data-act="importpaste"]');
@@ -429,7 +465,7 @@ await scenario('sauvegarde : exporter, perdre un café, restaurer', async (p) =>
   });
   await p.clock.runFor(1500);
   const n = await db(p, () => window.__DB.coffees.length);
-  await p.click('[data-act="go"][data-v="settings"]');
+  await settingsPage(p, 'donnees');
   await p.setInputFiles('[data-in="x.backup"]', { name: 'sauvegarde.json', mimeType: 'application/json', buffer: Buffer.from(json) });
   await until(p, () => /restaurée/.test(document.querySelector('.toast')?.textContent || ''), 'restauration');
   const after = await db(p, () => ({ coffees: window.__DB.coffees.map((c) => c.name), recipes: window.__DB.recipes.length, piston: window.__DB.brews.filter((b) => b.method_id === 'm-piston').length }));
@@ -459,10 +495,14 @@ await scenario('raccourcis de l’icône et bouton du widget', async (p) => {
 await scenario('coût de la tasse, dépenses et caféine dans Santé Connect', async (p) => {
   await p.click('[data-act="go"][data-v="settings"]');
   await p.clock.runFor(300);
-  check((await text(p, 'main')).includes('Santé Connect'), 'carte Santé Connect');
+  check((await text(p, 'main')).includes('Santé Connect'), 'ligne Santé Connect');
+  await p.click('[data-act="go"][data-v="set-sante"]');
+  await p.clock.runFor(300);
   await p.check('[data-in="x.health"]');
   await p.clock.runFor(500);
   check(await db(p, () => window.__hc.granted), 'autorisation demandée');
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
   await p.click('[data-act="back"]');
   await p.clock.runFor(300);
   await brew(p, 29);
@@ -496,10 +536,11 @@ const BALANCE = new URL('./fixtures/balance-led.jpg', import.meta.url);
 // Texte de l'écran, plus les valeurs des champs (poids saisissables au clavier).
 const fieldValues = (p) => p.evaluate(() => `${document.querySelector('.screen')?.innerText} ${[...document.querySelectorAll('.screen input')].map((i) => i.value).join(' ')}`.replace(/\s+/g, ' '));
 async function scalePhotoFlow(p, pick) {
-  await p.click('[data-act="go"][data-v="settings"]');
-  await p.clock.runFor(300);
+  await settingsPage(p, 'mesure');
   await p.click('[data-act="setmode"][data-v="photo"]');
   await p.clock.runFor(500);
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
   await p.click('[data-act="back"]');
   await p.clock.runFor(300);
   await pick();
@@ -538,8 +579,7 @@ await scenario(
 );
 
 await scenario('poste avec moulin intégré, catalogue tenu par l’équipe', async (p) => {
-  await p.click('[data-act="go"][data-v="settings"]');
-  await p.clock.runFor(300);
+  await settingsPage(p, 'postes');
   await p.click('[data-act="newsetup"]');
   await p.clock.runFor(300);
   await p.fill('[data-in="s.name"]', 'Bureau');

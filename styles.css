@@ -390,3 +390,27 @@ label.chk.left input{margin-top:2px;flex:none}
 .pumplive{margin:12px 0;padding:14px;border-radius:12px;text-align:center;font-weight:700;background:var(--line);color:var(--muted)}
 .pumplive.on{background:var(--brand);color:#fff}
 .warn{color:#b4531f}
+
+/* réglages : accueil en groupes et sous-pages */
+.sprofile{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--text);text-align:left}
+.sprofile .who{width:52px;height:52px;font-size:22px;flex:none}
+.sprofile>.ic,.srow>.ic{color:var(--muted);flex:none;width:18px;height:18px}
+.sgroup{display:flex;flex-direction:column;gap:8px}
+.sg-t{font-size:12px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);padding-left:4px}
+.slist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:18px;background:var(--card);overflow:hidden}
+.srow{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--text);text-align:left}
+.srow:last-child{border-bottom:0}
+.srow:active,.sprofile:active,.optc:active{background:var(--brand-soft)}
+.stile{width:36px;height:36px;border-radius:10px;background:var(--brand-soft);color:var(--brand);display:flex;align-items:center;justify-content:center;flex:none}
+.stile .ic{width:19px;height:19px}
+.sr-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sr-t b{font-size:16px;font-weight:650}
+.optc{display:flex;align-items:center;gap:12px;width:100%;padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--text);text-align:left}
+.optc.on{border:2px solid var(--brand);padding:13px}
+.optm{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);flex:none;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.optc.on .optm{background:var(--brand);border-color:var(--brand);color:#fff}
+.optm .ic{width:15px;height:15px}
+.card.col>.pumpc{margin-top:0;padding-top:0;border-top:0}
+.dzone{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-top:14px;border-top:1px solid var(--line)}
+.dz-t{font-size:12px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:#a1351f}
+.btn.dng.light{background:transparent;color:#a1351f;border:1px solid #e7c3b8}

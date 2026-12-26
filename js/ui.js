@@ -6,6 +6,7 @@ import {
   FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, TASTE_HELP, HELP, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
   headline, summary, targetOf, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
   freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
+  SET_PAGES,
 } from './model.js';
 import { radar, ratedCount } from './radar.js';
 import { nextAdvice, grindScale, learnedStart, communityStart, ageAdjust } from './advice.js';
@@ -305,7 +306,7 @@ ${installSteps()}
 <p class="sm">${t('Sur le web, pas de lecture d’étiquette par photo, de widget, de raccourcis, de Santé Connect ni de rappels.')} ${inHouse ? `<button class="lnk inl" data-act="installdetail">${t('Voir le détail')}</button>` : t('Le détail est dans les réglages, carte « Version web ».')}</p>
 <div class="chips"><button class="chip on" data-act="installlater">${t('Plus tard')}</button><button class="chip" data-act="installnever">${t('Ne plus afficher')}</button></div></div>`;
 }
-const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>${['history', 'settings'].includes(U.screen) ? offlineBar() : ''}`;
+const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>${['history', 'settings'].includes(U.screen) || setPage() ? offlineBar() : ''}`;
 // Petit « ? » qui ouvre l'explication d'une notion (HELP) ; rien si la notion n'est pas expliquée.
 const helpBtn = (k, label) => (HELP[k] ? `<button class="qhelp" data-act="help" data-v="${k}" aria-label="${t('C’est quoi, {x} ?', { x: String(label || t(HELP[k].title)).toLowerCase() })}">?</button>` : '');
 const field = (label, key, val, opts = {}) =>
@@ -877,43 +878,71 @@ ${rows || (searching || H.method ? `<div class="card empty"><b>${t('Aucune tasse
 }
 
 /* ---------- réglages ---------- */
+// Réglages : un accueil court, regroupé comme les réglages d'un téléphone (chaque ligne montre son état et ouvre
+// une sous-page), puis une sous-page par thème. Les sous-pages sont des écrans « set-<page> » : Retour revient à
+// l'accueil des réglages.
+const setPage = () => (String(U.screen).startsWith('set-') ? U.screen.slice(4) : '');
 function settings() {
   const d = D();
   const setup = currentSetup();
   const upd = U.upd;
   const card = (icon, title, body) => `<div class="card col"><div class="stitle">${ic(icon)}${title}</div>${body}</div>`;
   const coffees = searchCoffees(d, U.cq).sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'done' ? 1 : -1));
-  return `${topBack(t('Réglages'))}
-${card('user', t('Mon compte'), `${field(t('Prénom'), 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">${t('Se déconnecter')}</button>`)}
-${supa.isWeb() ? webCard() : ''}
-${card('globe', t('Langue'), `<div class="chips">${[['', t('Automatique')], ...Object.entries(LANGS)].map(([k, l]) => `<button class="chip ${langPref() === k ? 'on' : ''}" data-act="setlang" data-v="${k}">${E(l)}</button>`).join('')}</div>${langPref() ? '' : `<span class="sm">${t('Celle du téléphone : {l}', { l: LANGS[lang()] })}</span>`}`)}
-${card('clock', t('Mesure de l’extraction'), `<label class="chk"><input type="checkbox" data-in="x.sound" ${soundOn() ? 'checked' : ''}> ${t('Bip et vibration à chaque étape du minuteur')}</label><span class="sm">${E(t(MEASURE_MODES[measureMode()].hint))}</span><div class="chips">${Object.entries(MEASURE_MODES)
-    .filter(([k]) => k !== 'photo' || scalePhotoOk())
-    .map(([k, m]) => `<button class="chip ${measureMode() === k ? 'on' : ''}" data-act="setmode" data-v="${k}">${E(t(m.label))}</button>`)
-    .join('')}</div>${setup ? pumpCard(setup) : ''}`)}
-${card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.grinder_builtin ? `${s.machine} (${t('moulin intégré')})` : s.machine, s.grinder_builtin ? '' : s.grinder, s.basket, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`)}
-${card('bean', t('Cafés'), `${d.coffees.length > 6 ? coffeeSearch() : ''}${coffees.map((c) => `<button class="row tap" data-act="editcoffee" data-v="${c.id}"><span class="grow2"><span class="t1">${E(c.name)}</span><span class="sm">${E([find('roasters', c.roaster_id)?.name, avgStars(c), c.status === 'done' ? t('terminé') : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>`).join('') || `<span class="sm">${t('Aucun café.')}</span>`}<button class="chip" data-act="newcoffee">${ic('plus')}${t('Nouveau café')}</button>`)}
-${card('users', t('Foyer'), `${data.isOwner() ? field(t('Nom du foyer'), 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
+  const page = setPage();
+  if (page) {
+    const body = {
+      compte: () => card('user', t('Mon compte'), `${field(t('Prénom'), 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">${t('Se déconnecter')}</button>`),
+      postes: () => card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.grinder_builtin ? `${s.machine} (${t('moulin intégré')})` : s.machine, s.grinder_builtin ? '' : s.grinder, s.basket, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`),
+      cafes: () => card('bean', t('Cafés'), `${d.coffees.length > 6 ? coffeeSearch() : ''}${coffees.map((c) => `<button class="row tap" data-act="editcoffee" data-v="${c.id}"><span class="grow2"><span class="t1">${E(c.name)}</span><span class="sm">${E([find('roasters', c.roaster_id)?.name, avgStars(c), c.status === 'done' ? t('terminé') : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>`).join('') || `<span class="sm">${t('Aucun café.')}</span>`}<button class="chip" data-act="newcoffee">${ic('plus')}${t('Nouveau café')}</button>`),
+      mesure: () => measurePage(setup),
+      foyer: () => card('users', t('Foyer'), `${data.isOwner() ? field(t('Nom du foyer'), 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
 <span class="sm">${t('Pour partager tes cafés et tes recettes, donne ce code à l’autre personne : elle le saisit à la création de son compte. Ne le publie pas.')}</span>
 <div class="code"><b>${E(fmtCode(d.household?.invite_code))}</b><button class="chip" data-act="copycode">${t('Copier')}</button></div>
 ${data.isOwner() ? `<button class="chip" data-act="newcode">${t('Changer le code (l’ancien ne marchera plus)')}</button>` : ''}
 <div class="members">${d.people
     .map((p) => `<div class="row"><span class="who ${p.user_id === me() ? 'me' : ''}">${E((p.display_name || '?')[0].toUpperCase())}</span><span class="grow2"><span class="t1">${E(p.display_name || t('sans prénom'))}${p.user_id === me() ? ` ${t('(toi)')}` : ''}</span><span class="sm">${t(p.role === 'owner' ? 'propriétaire' : 'membre')}</span></span>${data.isOwner() && p.user_id !== me() ? `<button class="chip" data-act="removemember" data-v="${p.user_id}">${t('Retirer')}</button>` : ''}</div>`)
-    .join('')}</div>
-<button class="chip" data-act="leavehouse">${t('Quitter ce foyer')}</button>`)}
-${card('globe', t('Communauté'), `<span class="sm">${t('Partager anonymement les recettes validées du foyer (moulin, méthode, café et torréfacteur, mouture, ratio, temps) pour que d’autres partent d’un bon réglage. Ni prénom, ni e-mail, ni notes : seules des médianes d’au moins 3 foyers sont montrées.')}</span>
+    .join('')}</div>`),
+      communaute: () => card('globe', t('Communauté'), `<span class="sm">${t('Partager anonymement les recettes validées du foyer (moulin, méthode, café et torréfacteur, mouture, ratio, temps) pour que d’autres partent d’un bon réglage. Ni prénom, ni e-mail, ni notes : seules des médianes d’au moins 3 foyers sont montrées.')}</span>
 ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share" ${d.household?.share_community ? 'checked' : ''}> ${t('Partager nos réglages avec la communauté')}</label>` : `<b>${t(d.household?.share_community ? 'Ce foyer partage ses réglages.' : 'Ce foyer ne partage pas ses réglages.')}</b><span class="sm">${t('Seul le propriétaire du foyer peut changer ce choix.')}</span>`}
-<span class="sm">${t('Les réglages de la communauté te sont proposés dans tous les cas, si ton moulin est dans le catalogue commun.')}</span>`)}
-${notificationsAvailable() ? card('clock', t('Rappels'), `${notifStatus()}<label class="chk"><input type="checkbox" data-in="x.reminders" ${remindersOn() ? 'checked' : ''}> ${t('Me prévenir sur le téléphone')}</label><span class="sm">${t('Quand un café a fini son repos ou commence à vieillir, quand un paquet est presque vide, et quand un cold brew est prêt.')}</span>`) : ''}
-${U.health.available ? card('heart', t('Santé Connect'), `<label class="chk"><input type="checkbox" data-in="x.health" ${health.enabled() && U.health.granted ? 'checked' : ''}> ${t('Ajouter la caféine de mes tasses')}</label><span class="sm">${t('Chaque tasse que tu bois ajoute sa caféine estimée (selon la dose, l’espèce et la méthode) à ton suivi santé Android. Rien ne quitte le téléphone.')}</span>`) : ''}
-${card('share', t('Recette partagée'), `<span class="sm">${t('Quelqu’un t’a envoyé une recette Coffeegeny ? Colle le lien ou le code ici.')}</span><label class="fld wide"><span>${t('Lien ou code')}</span><textarea rows="2" data-in="x.importtext">${E(U.importText || '')}</textarea></label><button class="chip" data-act="importpaste">${t('Voir la recette')}</button>`)}
-${card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imprimer ou envoyer, et tes tasses et tes cafés en tableau (Excel, Numbers, Google Sheets).')}</span>
-<div class="chips"><button class="chip" data-act="exppdf" ${U.busy ? 'disabled' : ''}>${t('Carnet PDF')}</button><button class="chip" data-act="expcsv" data-v="brews">${t('Tasses (CSV)')}</button><button class="chip" data-act="expcsv" data-v="coffees">${t('Cafés (CSV)')}</button></div>`)}
-${card('shield', t('Mes données'), `<span class="sm">${t('Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.')}</span>
+<span class="sm">${t('Les réglages de la communauté te sont proposés dans tous les cas, si ton moulin est dans le catalogue commun.')}</span>`),
+      recette: () => card('share', t('Recette partagée'), `<span class="sm">${t('Quelqu’un t’a envoyé une recette Coffeegeny ? Colle le lien ou le code ici.')}</span><label class="fld wide"><span>${t('Lien ou code')}</span><textarea rows="2" data-in="x.importtext">${E(U.importText || '')}</textarea></label><button class="chip" data-act="importpaste">${t('Voir la recette')}</button>`),
+      rappels: () => notificationsAvailable() ? card('clock', t('Rappels'), `${notifStatus()}<label class="chk"><input type="checkbox" data-in="x.reminders" ${remindersOn() ? 'checked' : ''}> ${t('Me prévenir sur le téléphone')}</label><span class="sm">${t('Quand un café a fini son repos ou commence à vieillir, quand un paquet est presque vide, et quand un cold brew est prêt.')}</span>`) : '',
+      sante: () => U.health.available ? card('heart', t('Santé Connect'), `<label class="chk"><input type="checkbox" data-in="x.health" ${health.enabled() && U.health.granted ? 'checked' : ''}> ${t('Ajouter la caféine de mes tasses')}</label><span class="sm">${t('Chaque tasse que tu bois ajoute sa caféine estimée (selon la dose, l’espèce et la méthode) à ton suivi santé Android. Rien ne quitte le téléphone.')}</span>`) : '',
+      langue: () => card('globe', t('Langue'), `<div class="chips">${[['', t('Automatique')], ...Object.entries(LANGS)].map(([k, l]) => `<button class="chip ${langPref() === k ? 'on' : ''}" data-act="setlang" data-v="${k}">${E(l)}</button>`).join('')}</div>${langPref() ? '' : `<span class="sm">${t('Celle du téléphone : {l}', { l: LANGS[lang()] })}</span>`}`),
+      exports: () => card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imprimer ou envoyer, et tes tasses et tes cafés en tableau (Excel, Numbers, Google Sheets).')}</span>
+<div class="chips"><button class="chip" data-act="exppdf" ${U.busy ? 'disabled' : ''}>${t('Carnet PDF')}</button><button class="chip" data-act="expcsv" data-v="brews">${t('Tasses (CSV)')}</button><button class="chip" data-act="expcsv" data-v="coffees">${t('Cafés (CSV)')}</button></div>`),
+      donnees: () => card('shield', t('Mes données'), `<span class="sm">${t('Hébergées en Irlande (Union européenne). Tu peux les récupérer ou tout effacer à tout moment.')}</span>
 <div class="chips"><button class="chip" data-act="exportdata">${t('Exporter mes données')}</button><label class="chip filechip">${t('Restaurer une sauvegarde')}<input type="file" accept="application/json,.json" data-in="x.backup" hidden></label><button class="chip" data-act="go" data-v="privacy">${t('Confidentialité')}</button></div>
-<button class="btn dng" data-act="deleteaccount">${ic('trash')}${t('Supprimer mon compte')}</button>`)}
+<div class="dzone"><span class="dz-t">${t('Zone sensible')}</span><button class="btn dng light" data-act="leavehouse">${ic('users')}${t('Quitter ce foyer')}</button><span class="sm">${t('Tes tasses restent dans le foyer.')}</span><button class="btn dng" data-act="deleteaccount">${ic('trash')}${t('Supprimer mon compte')}</button><span class="sm">${t('Définitif : ton compte et tes données sont effacés.')}</span></div>`),
+    }[page];
+    return `${topBack(t(SET_PAGES[page] || 'Réglages'))}${body ? body() : ''}`;
+  }
+  const active = d.coffees.filter((c) => c.status !== 'done').length;
+  const done = d.coffees.length - active;
+  const ref = setup ? pumpRef(setup.id) : null;
+  const measure = [t(MEASURE_MODES[measureMode()].label), ref && pumpAutoOn() ? t('pompe enregistrée') : ''].filter(Boolean).join(' · ');
+  const n = d.people.length;
+  const row = (page, icon, value) => `<button class="srow" data-act="go" data-v="set-${page}">${`<span class="stile">${ic(icon)}</span>`}<span class="sr-t"><b>${t(SET_PAGES[page])}</b>${value ? `<span class="sm">${E(value)}</span>` : ''}</span>${ic('right')}</button>`;
+  const group = (label, rows) => `<div class="sgroup"><span class="sg-t">${label}</span><div class="slist">${rows.filter(Boolean).join('')}</div></div>`;
+  return `${topBack(t('Réglages'))}
+<button class="sprofile" data-act="go" data-v="set-compte"><span class="who me">${E((myName() || '?')[0].toUpperCase())}</span><span class="sr-t"><b>${E(myName() || t('sans prénom'))}</b><span class="sm">${E([d.household?.name, tn(n, '{n} membre', '{n} membres'), langPref() ? LANGS[langPref()] : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>
+${supa.isWeb() ? webCard() : ''}
+${group(t('Mon café'), [row('postes', 'home', setup ? [setup.name, setup.machine, setup.grinder].filter(Boolean).join(' · ') : ''), row('cafes', 'bean', [tn(active, '{n} en cours', '{n} en cours'), done ? tn(done, '{n} terminé', '{n} terminés') : ''].filter(Boolean).join(' · ')), row('mesure', 'clock', measure)])}
+${group(t('Partage'), [row('foyer', 'users', [tn(n, '{n} membre', '{n} membres'), t('code d’invitation')].join(' · ')), row('communaute', 'globe', d.household?.share_community ? t('Partage des réglages activé') : t('Partage des réglages désactivé')), row('recette', 'share', t('Coller un lien ou un code'))])}
+${group(t('Sur ce téléphone'), [notificationsAvailable() ? row('rappels', 'bell', remindersOn() ? t('Activés') : t('Désactivés')) : '', U.health.available ? row('sante', 'heart', health.enabled() && U.health.granted ? t('Activé') : t('Désactivé')) : '', row('langue', 'lang', langPref() ? LANGS[langPref()] : t('Automatique'))])}
+${group(t('Mes données'), [row('exports', 'download', t('Carnet PDF, tasses et cafés en CSV')), row('donnees', 'shield', t('Sauvegarde, restauration, suppression'))])}
 ${supa.isWeb() ? card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : la version web se met à jour toute seule.')}</span>${credits()}`) : card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? t('Vérifie s’il existe une nouvelle version.') : upd.state === 'checking' ? t('Vérification…') : upd.state === 'error' ? E(upd.msg) : upd.newer ? t('Version {v} disponible.', { v: E(upd.version) }) : t('Tu as la dernière version.')}</span><div class="chips"><button class="chip" data-act="checkupd">${t('Vérifier')}</button>${upd?.newer ? `<button class="chip on" data-act="getupd">${t('Télécharger')}</button>` : ''}</div>${credits()}`)}
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
+}
+// Sous-page Mesure et chrono : comment on mesure, le chrono au bruit de la pompe, le bip du minuteur.
+function measurePage(setup) {
+  const opts = Object.entries(MEASURE_MODES)
+    .filter(([k]) => k !== 'photo' || scalePhotoOk())
+    .map(([k, m]) => `<button class="optc ${measureMode() === k ? 'on' : ''}" data-act="setmode" data-v="${k}" aria-pressed="${measureMode() === k}"><span class="stile">${ic({ chrono: 'clock', photo: 'camera', manual: 'edit' }[k])}</span><span class="sr-t"><b>${E(t(m.label))}</b><span class="sm">${E(t(m.hint))}</span></span><span class="optm">${measureMode() === k ? ic('check') : ''}</span></button>`)
+    .join('');
+  return `<div class="sgroup"><span class="sg-t">${t('Comment je mesure')}</span>${opts}</div>
+${setup ? `<div class="sgroup"><span class="sg-t">${t('Chrono auto · espresso')}</span><div class="card col">${pumpCard(setup)}</div></div>` : ''}
+<div class="sgroup"><span class="sg-t">${t('Minuteur guidé')}</span><div class="card col"><label class="chk"><input type="checkbox" data-in="x.sound" ${soundOn() ? 'checked' : ''}> ${t('Bip et vibration à chaque étape du minuteur')}</label></div></div>`;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -1211,7 +1240,7 @@ function render() {
 }
 function renderNow() {
   // Popup de nouvelle version : jamais pendant une tasse, un formulaire ou un autre panneau.
-  if (U.updPending && ['matin', 'history', 'settings'].includes(U.screen) && !U.sheet) {
+  if (U.updPending && (['matin', 'history', 'settings'].includes(U.screen) || setPage()) && !U.sheet) {
     U.updPending = false;
     U.sheet = 'update';
   }
@@ -1235,7 +1264,7 @@ function renderNow() {
   const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
   let html;
   try {
-    html = (screens[U.screen] || matin)();
+    html = (screens[U.screen] || (setPage() ? settings : matin))();
   } catch (e) {
     console.error(e);
     U.screen = 'matin';

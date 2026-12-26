@@ -547,3 +547,6 @@ export const extractionLine = (method, p) => {
   const x = extraction(method, p);
   return x ? `TDS ${fr(x.tds, 2)} % · ${t('Extraction')} ${x.estimated ? '≈ ' : ''}${fr(x.ey, 1)} %` : '';
 };
+
+// Sous-pages des réglages (écrans « set-<clé> ») et leur titre.
+export const SET_PAGES = { compte: 'Mon compte', postes: 'Postes café', cafes: 'Cafés', mesure: 'Mesure et chrono', foyer: 'Foyer et membres', communaute: 'Communauté', recette: 'Recette reçue', rappels: 'Rappels', sante: 'Santé Connect', langue: 'Langue', exports: 'Exports', donnees: 'Données et confidentialité' };
