@@ -66,14 +66,15 @@ export function stepAt(steps, secs) {
 }
 
 // Recette pour une autre dose : le café, l'eau ou le poids en tasse et l'eau des étapes suivent ; la mouture et les
-// temps ne bougent pas. Arrondi au gramme (au demi-gramme pour la dose).
+// temps ne bougent pas. Arrondi au dixième de gramme pour la dose et le poids en tasse, au gramme pour l'eau.
 export function scaleParams(method, p, dose) {
   const d0 = num(p.dose);
-  const d1 = Math.round(num(dose) * 2) / 2;
+  const d1 = Math.round(num(dose) * 10) / 10;
   if (!(d0 > 0) || !(d1 > 0)) return { ...p };
   const f = d1 / d0;
   const out = { ...p, dose: d1 };
-  for (const k of ['out', 'water']) if (num(p[k]) > 0) out[k] = Math.round(num(p[k]) * f);
+  if (num(p.out) > 0) out.out = Math.round(num(p.out) * f * 10) / 10;
+  if (num(p.water) > 0) out.water = Math.round(num(p.water) * f);
   if (Array.isArray(p.steps)) out.steps = p.steps.map((s) => (num(s.water) > 0 ? { ...s, water: Math.round(num(s.water) * f) } : s));
   return out;
 }

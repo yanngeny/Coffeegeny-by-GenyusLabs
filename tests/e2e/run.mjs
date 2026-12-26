@@ -204,6 +204,32 @@ await scenario('âge du paquet : mouture du jour recalée', async (p) => {
   check((await db(p, () => window.__DB.recipes.find((x) => x.id === 'rc1').params.grind)) === 18, 'la recette suit la mouture du jour');
 });
 
+await scenario('grammage au dixième de gramme', async (p) => {
+  // Dose du jour : un pas = 0,1 g.
+  await p.click('[data-act="sheet"][data-v="dose"]');
+  await p.click('[data-act="dosestep"][data-v="1"]');
+  await p.clock.runFor(300);
+  check((await p.locator('[data-in="dt.dose"]').inputValue()) === '18,1', 'dose du jour : 18,1 g');
+  await p.locator('[data-in="dt.dose"]').fill('18,4');
+  await p.locator('[data-in="dt.dose"]').blur();
+  await p.clock.runFor(300);
+  check(/18,4 g → 36,8 g/.test(await text(p, '.sheet')), `dose tapée : ${await text(p, '.sheet')}`);
+  await p.click('.sheet [data-act="closesheet"].btn');
+  await p.clock.runFor(300);
+  // Poids en tasse : + 0,1 g, puis valeur tapée.
+  await brew(p, 29, async () => {
+    await p.click('[data-act="step"][data-v="out:1"]');
+    await p.clock.runFor(200);
+    check((await p.locator('[data-in="rw.out"]').inputValue()) === '36,9', 'poids en tasse : +0,1 g');
+    await p.locator('[data-in="rw.out"]').fill('37,3');
+    await p.locator('[data-in="rw.out"]').blur();
+    await p.clock.runFor(200);
+    if (process.env.SHOTS) await p.locator('.tiles').first().screenshot({ path: `${process.env.SHOTS}/grammes-dixieme.png` });
+  });
+  const b = await db(p, () => window.__DB.brews.at(-1).params);
+  check(b.dose === 18.4 && b.out === 37.3, `tasse enregistrée : ${JSON.stringify(b)}`);
+});
+
 await scenario('minuteur guidé du piston, dose du jour, notifications', async (p) => {
   await p.click('[data-act="sheet"][data-v="coffees"]');
   await p.click('[data-act="pickcoffee"][data-v="c3"]');
@@ -380,7 +406,8 @@ await scenario('coût de la tasse, dépenses et caféine dans Santé Connect', a
 // Photo de l'écran d'une balance à LED (chiffres à segments) : le poids et le temps doivent être lus sur l'image,
 // même quand la lecture de texte ne rend que du bruit.
 const BALANCE = new URL('./fixtures/balance-led.jpg', import.meta.url);
-const fieldValues = (p) => p.evaluate(() => document.querySelector('.screen')?.innerText.replace(/\s+/g, ' '));
+// Texte de l'écran, plus les valeurs des champs (poids saisissables au clavier).
+const fieldValues = (p) => p.evaluate(() => `${document.querySelector('.screen')?.innerText} ${[...document.querySelectorAll('.screen input')].map((i) => i.value).join(' ')}`.replace(/\s+/g, ' '));
 async function scalePhotoFlow(p, pick) {
   await p.click('[data-act="go"][data-v="settings"]');
   await p.clock.runFor(300);

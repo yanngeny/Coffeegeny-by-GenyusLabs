@@ -310,7 +310,7 @@ const field = (label, key, val, opts = {}) =>
   `<label class="fld${opts.wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}"><span>${E(label)}${opts.help ? helpBtn(opts.help, label) : ''}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
 const pill = (status) => `<span class="pill ${status}">${STATUS[status] ? t(STATUS[status]) : ''}</span>`;
 const stepper = (label, key, value, unit, help) =>
-  `<div class="card step${U.run?.scanned?.includes(key) ? ' scanned' : ''}"><span class="lbl">${E(label)}${help ? helpBtn(help, label) : ''}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="${t('Moins')}">−</button><b>${E(value)}</b><button class="sb" data-act="step" data-v="${key}:1" aria-label="${t('Plus')}">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
+  `<div class="card step${U.run?.scanned?.includes(key) ? ' scanned' : ''}"><span class="lbl">${E(label)}${help ? helpBtn(help, label) : ''}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="${t('Moins')}">−</button>${WEIGHTS.includes(key) ? `<input class="stv" type="text" inputmode="decimal" data-in="rw.${key}" value="${E(value)}" aria-label="${E(label)}">` : `<b>${E(value)}</b>`}<button class="sb" data-act="step" data-v="${key}:1" aria-label="${t('Plus')}">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
 
 /* ---------- connexion ---------- */
 function authScreen() {
@@ -410,7 +410,7 @@ function doseSheet() {
   const quick = [[t('Recette'), d0], [t('Pour 2 tasses'), d0 * 2], [t('Moitié'), d0 / 2]];
   return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Dose du jour')}"><span class="grab"></span><h2>${t('Dose du jour')}</h2>
 <p class="sm">${t('Le reste de la recette suit ; la mouture et les temps ne bougent pas.')}</p>
-<div class="card step"><span class="lbl">${t('Café')}</span><div class="stepr"><button class="sb" data-act="dosestep" data-v="-1" aria-label="${t('Moins')}">−</button><b>${fr(d)} g</b><button class="sb" data-act="dosestep" data-v="1" aria-label="${t('Plus')}">+</button></div><span class="lbl">${E(headline(m, sc))}</span></div>
+<div class="card step"><span class="lbl">${t('Café')}</span><div class="stepr"><button class="sb" data-act="dosestep" data-v="-1" aria-label="${t('Moins')}">−</button><input class="stv" type="text" inputmode="decimal" data-in="dt.dose" value="${fr(d)}" aria-label="${t('Café')}"><b class="u">g</b><button class="sb" data-act="dosestep" data-v="1" aria-label="${t('Plus')}">+</button></div><span class="lbl">${E(headline(m, sc))}</span></div>
 <div class="chips">${quick.map(([l, v]) => `<button class="chip ${Math.abs(v - d) < 0.01 ? 'on' : ''}" data-act="doseset" data-v="${v}">${E(l)} · ${fr(v)} g</button>`).join('')}</div>
 <button class="btn big" data-act="closesheet">${t('Utiliser pour cette tasse')}</button>
 ${Math.abs(d - d0) > 0.01 ? `<button class="lnk" data-act="dosekeep">${t('Garder {g} g dans la recette', { g: fr(d) })}</button>` : ''}</div>`;
@@ -1293,7 +1293,10 @@ function localizeLabel(found) {
   if (out.name) out.name = out.name.replace(/^Décaféiné /, `${t('Décaféiné')} `).replace(/^Assemblage$/, t('Assemblage'));
   return out;
 }
-const stepOf = (key, setup) => (key === 'grind' ? grindScale(setup).res : 1);
+// Poids au dixième de gramme : pas de 0,1 g, et la valeur se tape aussi au clavier.
+const WEIGHTS = ['dose', 'out'];
+const stepOf = (key, setup) => (key === 'grind' ? grindScale(setup).res : WEIGHTS.includes(key) ? 0.1 : 1);
+const tenth = (v) => Math.round(v * 10) / 10;
 
 const ACT = {
   back: () => back(),
@@ -1454,13 +1457,12 @@ const ACT = {
     }),
   dosestep: (v) => {
     const r = currentRecipe();
-    const step = (methodOf(r.method_id)?.base || r.method_id) === 'm-espresso' ? 0.5 : 1;
-    const d = Math.max(step, (U.doseToday || num(r.params.dose)) + +v * step);
+    const d = tenth(Math.max(0.1, (U.doseToday || num(r.params.dose)) + +v * 0.1));
     U.doseToday = Math.abs(d - num(r.params.dose)) < 0.01 ? null : d;
   },
   doseset: (v) => {
     const r = currentRecipe();
-    U.doseToday = Math.abs(+v - num(r.params.dose)) < 0.01 ? null : Math.round(+v * 2) / 2;
+    U.doseToday = Math.abs(+v - num(r.params.dose)) < 0.01 ? null : tenth(+v);
   },
   dosekeep: () =>
     busy(async () => {
@@ -1986,7 +1988,14 @@ function onInput(el) {
       row.querySelector('.tv').innerHTML = `<span class="val">${+v} / 5</span><button class="ib x" data-act="tclear" data-v="${key}" aria-label="Effacer ${label}">${ic('x')}</button>`;
     }
   } else if (ns === 'r') U.run[key] = v;
-  else if (ns === 'rp') {
+  else if (ns === 'rw') {
+    const n = num(v);
+    if (n !== null && n >= 0) U.run.params[key] = tenth(n);
+  } else if (ns === 'dt') {
+    const r = currentRecipe();
+    const n = num(v);
+    if (r && n > 0) U.doseToday = Math.abs(n - num(r.params.dose)) < 0.01 ? null : tenth(n);
+  } else if (ns === 'rp') {
     U.run.params[key] = v;
     if (key === 'tds') {
       const m = methodOf(U.run.methodId);
@@ -2023,6 +2032,8 @@ async function onChange(el) {
   const k = el.dataset.in;
   // Champs de recherche : déjà traités à la frappe ; leur « change » arrive quand le rendu les remplace.
   if (k.startsWith('hq.') || k.startsWith('cq.')) return;
+  // Poids tapé : on réaffiche, arrondi au dixième (et la dose du jour recalcule le reste de la recette).
+  if (k.startsWith('rw.') || k.startsWith('dt.')) return render();
   if (k === 'p.name') {
     const v = el.value.trim();
     if (!v) {
