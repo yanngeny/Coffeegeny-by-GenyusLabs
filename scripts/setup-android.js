@@ -54,6 +54,10 @@ if (!xml.includes('<queries>')) {
 for (const perm of ['android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.USE_EXACT_ALARM', 'android.permission.POST_NOTIFICATIONS']) {
   if (!xml.includes(perm)) xml = xml.replace('<application', `<uses-permission android:name="${perm}" />\n    <application`);
 }
+// Chrono au bruit de la pompe : micro (le son est analysé à la volée, rien n'est enregistré).
+for (const perm of ['android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS']) {
+  if (!xml.includes(perm)) xml = xml.replace('<application', `<uses-permission android:name="${perm}" />\n    <application`);
+}
 // Widget d'écran d'accueil « Refaire mon café ».
 if (!xml.includes('.CoffeeWidget')) {
   const receiver =

@@ -9,6 +9,7 @@ import {
   costPerCup, money, cleanBlend, blendLine, blendTotal, stars, ratingAverage, extraction, extractionLine, tdsRange, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
+import { bandsOf, profileOf, pumpDetector, pumpQuality, MIN_QUALITY } from '../js/pump.js';
 import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart, learnDrift, ageAdjust, brewAge, sameBag } from '../js/advice.js';
 import { searchCoffees, searchBrews } from '../js/search.js';
 import { evolution } from '../js/charts.js';
@@ -122,6 +123,56 @@ t('âge du café : dérive mesurée, nouveau paquet, repos', () => {
   assert.equal(normal.grind, 24.5);
   assert.equal(resting.grind, 22.3);
   assert.match(resting.text, /réduite de moitié/);
+});
+
+t('chrono au bruit de la pompe : vibrante, rotative, purge, voix', () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  const noisy = (base) => base.map((v) => v + rnd() * 2.5);
+  const ambient = Array.from({ length: 24 }, (_, b) => -78 + b * 0.3);
+  // Vibrante : gros bourdonnement dans les graves (50 Hz et multiples). Rotative : souffle large et discret.
+  const vib = ambient.map((v, b) => (b < 8 ? v + 30 - b * 2 : v + 8));
+  const rot = ambient.map((v) => v + 7);
+  const voice = ambient.map((v, b) => (b >= 12 && b <= 18 ? v + 25 : v));
+  // Scénario : liste de [son, durée ms] ; renvoie les événements du détecteur.
+  const run = (pump, script, opts) => {
+    const ref = { pump: profileOf([pump, pump]), ambient: profileOf([ambient]) };
+    const d = pumpDetector(ref, opts);
+    const ev = [];
+    let t0 = 0;
+    for (const [snd, ms] of script) {
+      for (let x = 0; x < ms; x += 50) {
+        const e = d.push(noisy(snd), t0 + x);
+        if (e) ev.push(e);
+      }
+      t0 += ms;
+    }
+    return ev;
+  };
+  // Vibrante, avec préinfusion pulsée (1 s / 1,5 s de pause / 1 s) puis 24 s d'extraction.
+  const e1 = run(vib, [[ambient, 2000], [vib, 1000], [ambient, 1500], [vib, 25000], [ambient, 2000]], { preinfMs: 3000 });
+  assert.deepEqual(e1.map((e) => e.type), ['start', 'stop']);
+  assert.ok(Math.abs(e1[0].at - 2000) <= 100, `départ ${e1[0].at}`);
+  assert.ok(Math.abs(e1[1].at - 29500) <= 100, `arrêt ${e1[1].at}`);
+  // Rotative discrète (+7 dB) : détectée aussi.
+  const e2 = run(rot, [[ambient, 1500], [rot, 28000], [ambient, 2000]]);
+  assert.deepEqual(e2.map((e) => e.type), ['start', 'stop']);
+  assert.ok(Math.abs((e2[1].at - e2[0].at) / 1000 - 28) <= 0.2);
+  // Purge du groupe (2 s) avant la tasse : oubliée, la vraie tasse est chronométrée.
+  const e3 = run(vib, [[ambient, 1000], [vib, 2000], [ambient, 3000], [vib, 27000], [ambient, 2000]]);
+  assert.deepEqual(e3.map((e) => e.type), ['start', 'cancel', 'start', 'stop']);
+  assert.ok(Math.abs((e3[3].at - e3[2].at) / 1000 - 27) <= 0.2);
+  // Quelqu'un parle à côté : pas de départ.
+  assert.deepEqual(run(vib, [[ambient, 1000], [voice, 5000], [ambient, 1000]]), []);
+  // Netteté de l'empreinte.
+  assert.ok(pumpQuality(vib, ambient) >= MIN_QUALITY && pumpQuality(rot, ambient) >= MIN_QUALITY);
+  assert.ok(pumpQuality(ambient.map((v) => v + 1), ambient) < MIN_QUALITY);
+  // Bandes : un pic à 50 Hz tombe dans les premières bandes.
+  const spec = new Float32Array(2048).fill(-100);
+  spec[4] = -20; // 4 × 11,7 Hz ≈ 47 Hz
+  const bands = bandsOf(spec, 48000, 4096);
+  assert.equal(bands.length, 24);
+  assert.ok(bands.indexOf(Math.max(...bands)) <= 2);
 });
 
 t('conseil : le temps d’abord, puis la dégustation choisit entre ratio et mouture', () => {

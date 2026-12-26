@@ -230,6 +230,56 @@ await scenario('grammage au dixième de gramme', async (p) => {
   check(b.dose === 18.4 && b.out === 37.3, `tasse enregistrée : ${JSON.stringify(b)}`);
 });
 
+await scenario('chrono au bruit de la pompe : enregistrement, départ et arrêt seuls', async (p) => {
+  // Faux micro : calme ou pompe, avec un peu de bruit.
+  await p.evaluate(() => {
+    const amb = Array.from({ length: 24 }, (_, b) => -78 + b * 0.3);
+    const pump = amb.map((v, b) => (b < 8 ? v + 30 - b * 2 : v + 8));
+    window.__pumpSound = 'calm';
+    window.__pumpFrames = () => (window.__pumpSound === 'pump' ? pump : amb).map((v) => v + (Math.random() - 0.5) * 4);
+  });
+  const sound = (s) => p.evaluate((x) => (window.__pumpSound = x), s);
+  await p.click('[data-act="go"][data-v="settings"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="pumprec"]');
+  await p.clock.runFor(200);
+  await p.click('[data-act="pumpgo"]');
+  await p.clock.runFor(1000);
+  check(/Calme/.test(await text(p, '.sheet')), 'étape calme');
+  await p.clock.runFor(2500);
+  check(/Lance la pompe maintenant/.test(await text(p, '.sheet')), 'attend la pompe');
+  await sound('pump');
+  await p.clock.runFor(3600);
+  check(/Pompe enregistrée/.test(await text(p, '.sheet')), `enregistrée : ${await text(p, '.sheet')}`);
+  await p.clock.runFor(300);
+  check(/Pompe en marche/.test(await text(p, '#pumplive')), 'test en direct : pompe en marche');
+  await sound('calm');
+  await p.clock.runFor(300);
+  check(/Pompe arrêtée/.test(await text(p, '#pumplive')), 'test en direct : pompe arrêtée');
+  if (process.env.SHOTS) await p.locator('.sheet').screenshot({ path: `${process.env.SHOTS}/pompe-enregistree.png` });
+  await p.click('[data-act="pumpdone"].btn');
+  await p.clock.runFor(300);
+  check(/Pompe de .* enregistrée/.test(await text(p, '.pumpc')), 'carte des réglages');
+  // Tasse : le chrono attend la pompe, part seul, s'arrête seul.
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="launch"]');
+  await p.clock.runFor(2000);
+  check(/En attente de la pompe/.test(await text(p, '.chrono')) && (await text(p, '#secs')) === '0', 'en attente de la pompe');
+  if (process.env.SHOTS) await p.locator('.screen').screenshot({ path: `${process.env.SHOTS}/pompe-attente.png` });
+  await sound('pump');
+  await p.clock.runFor(28000);
+  check(/Arrêt automatique/.test(await text(p, '.chrono')) && +(await text(p, '#secs')) >= 27, `chrono parti seul : ${await text(p, '#secs')}`);
+  await sound('calm');
+  await p.clock.runFor(1500);
+  check((await screen(p)) === 'result', 'arrêt seul : écran du résultat');
+  const v = await text(p, '.screen');
+  check(/\b28 s\b/.test(v), `temps chronométré : ${v.slice(0, 120)}`);
+  await p.click('[data-act="savebrew"]');
+  await p.clock.runFor(1500);
+  check((await db(p, () => window.__DB.brews.at(-1).params.time)) === 28, 'tasse enregistrée à 28 s');
+});
+
 await scenario('minuteur guidé du piston, dose du jour, notifications', async (p) => {
   await p.click('[data-act="sheet"][data-v="coffees"]');
   await p.click('[data-act="pickcoffee"][data-v="c3"]');

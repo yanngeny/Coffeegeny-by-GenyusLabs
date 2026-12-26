@@ -30,6 +30,7 @@ import { readSevenSegment } from './sevenseg.js';
 import { installOffer, installState, saveInstallState, isStandalone, installTarget } from './install.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
 import { parseScale, MEASURE_MODES } from './scale.js';
+import { listen, pumpDetector, pumpRef, savePumpRef, forgetPumpRef, pumpAutoOn, setPumpAuto, recordPump, pumpScore, MIN_QUALITY } from './pump.js';
 import { SECTIONS as PRIVACY, UPDATED as PRIVACY_DATE, CONTACT } from './privacy.js';
 import { VERSION, REPO } from './version.js';
 import { t, tn, lang, langPref, setLang, locale, LANGS } from './i18n.js';
@@ -57,6 +58,7 @@ let root;
 let flashT;
 let tick;
 let wake;
+let pumpOff = null; // arrêt de l'écoute du micro (chrono au bruit de la pompe)
 
 const flash = (m) => {
   U.flash = m;
@@ -526,6 +528,28 @@ function dayWord(iso) {
   return when.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+/* ---------- chrono au bruit de la pompe : réglage et enregistrement ---------- */
+function pumpCard(setup) {
+  const ref = pumpRef(setup.id);
+  const head = `<b class="pumph">${ic('mic')}${t('Chrono auto au bruit de la pompe')}</b>`;
+  if (!ref) return `<div class="pumpc">${head}<span class="sm">${t('Pour l’espresso : le chrono démarre quand la pompe se met en route et s’arrête quand elle s’arrête. Enregistre d’abord le bruit de ta machine ({name}), une fois.', { name: E(setup.name) })}</span><button class="chip" data-act="pumprec">${ic('mic')}${t('Enregistrer ma pompe')}</button></div>`;
+  const when = new Date(ref.at).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+  return `<div class="pumpc">${head}<label class="chk"><input type="checkbox" data-in="x.pumpauto" ${pumpAutoOn() ? 'checked' : ''}> ${t('Démarrer et arrêter le chrono tout seul')}</label><span class="sm">${t('Pompe de {name} enregistrée le {d}.', { name: E(setup.name), d: when })}</span><div class="chips"><button class="chip" data-act="pumprec">${t('Réenregistrer')}</button><button class="chip" data-act="pumpforget">${t('Oublier')}</button></div></div>`;
+}
+function pumpSheet() {
+  const P = U.pumpRec || { phase: 'intro' };
+  const bar = (x) => `<div class="pbar"><i id="pumpbar" style="width:${Math.round((x || 0) * 100)}%"></i></div>`;
+  const body = {
+    intro: `<ol class="sm pumpsteps"><li>${t('Pose le téléphone près de la machine, là où il sera pendant tes cafés.')}</li><li>${t('3 secondes de calme : machine allumée, pompe arrêtée.')}</li><li>${t('Puis lance la pompe (avec le porte-filtre ou à vide) : j’écoute 3 secondes.')}</li></ol><span class="sm">${t('Le son est analysé sur le téléphone et n’est pas enregistré : seule une empreinte de la pompe est gardée.')}</span><button class="btn big" data-act="pumpgo">${ic('mic')}${t('Commencer')}</button>`,
+    calm: `<b class="pumpbig">${t('Calme… ne lance pas encore la pompe')}</b>${bar(P.p)}`,
+    wait: `<b class="pumpbig go">${t('Lance la pompe maintenant')}</b><span class="sm">${t('J’attends de l’entendre.')}</span>`,
+    pump: `<b class="pumpbig">${t('J’écoute ta pompe…')}</b>${bar(P.p)}`,
+    done: `<b class="pumpbig ok">${ic('check')}${t('Pompe enregistrée')}</b>${P.weak ? `<span class="sm warn">${t('Le bruit de la pompe se distingue mal du calme : rapproche le téléphone et réenregistre si le chrono rate des départs.')}</span>` : ''}<span class="sm">${t('Test : arrête et relance la pompe, l’indicateur doit suivre.')}</span><div class="pumplive" id="pumplive">${t('Pompe arrêtée')}</div><button class="btn big" data-act="pumpdone">${t('Terminé')}</button>`,
+    error: `<span class="sm warn">${E(P.error || '')}</span><button class="btn big" data-act="pumpgo">${t('Réessayer')}</button>`,
+  }[P.phase];
+  return `<div class="scrim" data-act="pumpdone"></div><div class="sheet" role="dialog" aria-label="${t('Enregistrer ma pompe')}"><span class="grab"></span><h2>${t('Enregistrer ma pompe')}</h2>${body}</div>`;
+}
+
 /* ---------- chrono ---------- */
 function chrono() {
   const R = U.run;
@@ -537,11 +561,13 @@ function chrono() {
   const band = tgt ? `<i class="band" style="left:${(tgt[0] / max) * 100}%;width:${((tgt[1] - tgt[0]) / max) * 100}%"></i>` : '';
   const marks = (R.steps || []).filter((x) => x.at > 0).map((x) => `<i class="mark" style="left:${Math.min(100, (x.at / max) * 100)}%"></i>`).join('');
   const big = s < 100 || m.clock === 'time' ? String(s) : fmtTime(s);
+  const waiting = R.pump && !R.started;
+  const pumpLine = R.pump ? `<span class="pumpwait ${waiting ? 'on' : ''}">${ic('mic')}${waiting ? t('En attente de la pompe… lance ton café') : t('Arrêt automatique quand la pompe s’arrête')}</span>` : '';
   return `<div class="chrono"><span class="sm2">${E(find('coffees', R.coffeeId)?.name || '')} · ${E(mName(m))} · ${E(headline(m, R.params))}</span>
 ${R.steps?.length ? stepPanel(R, s) : '<div class="grow"></div>'}<b id="secs" class="secs ${R.steps?.length ? 'small' : ''}">${big}</b><span class="sm2">${t(s < 100 || m.clock === 'time' ? 'secondes' : 'minutes')}</span>
 <div class="bar"><i id="barfill" class="fill" style="width:${pct}%"></i>${band}${marks}</div>
 <div class="barl"><span>0</span><span>${tgt ? `${t('cible')} ${tgt[0]}–${tgt[1]} s` : R.params.steep ? `${t('infusion')} ${fmtTime(R.params.steep)}` : ''}</span><span>${fmtTime(Math.round(max))}</span></div>
-<div class="grow"></div><button class="stop" data-act="stop">${ic('stop')}<span>${t('Stop')}</span></button><button class="lnk light" data-act="cancelrun">${t('Annuler')}</button></div>`;
+${pumpLine}<div class="grow"></div>${waiting ? `<button class="stop go" data-act="manualstart">${ic('play')}<span>${t('À la main')}</span></button>` : `<button class="stop" data-act="stop">${ic('stop')}<span>${t('Stop')}</span></button>`}<button class="lnk light" data-act="cancelrun">${t('Annuler')}</button></div>`;
 }
 // Durée affichée par la barre : la cible de temps, l'infusion, ou la dernière étape.
 function clockMax(R) {
@@ -558,8 +584,8 @@ function stepPanel(R, s) {
 ${st.next ? `<span class="step-next">${t('Dans {s} :', { s: fmtTime(st.inSecs) })} ${E(stepLabel(st.next))}</span>` : `<span class="step-next">${t('Dernière étape : touche Stop quand c’est fini.')}</span>`}</div>`;
 }
 const elapsed = () => (U.run?.started ? Math.floor((Date.now() - U.run.started) / 1000) : U.run?.elapsed || 0);
-function startClock() {
-  U.run.started = Date.now();
+function startClock(at = Date.now()) {
+  U.run.started = at;
   clearInterval(tick);
   tick = setInterval(() => {
     const el = root.querySelector('#secs');
@@ -591,6 +617,47 @@ function startClock() {
     ?.request('screen')
     .then((w) => (wake = w))
     .catch(() => {});
+}
+// Chrono au bruit de la pompe : on écoute dès l'écran du chrono ; la pompe démarre → le chrono part (à l'instant
+// où elle a démarré), elle s'arrête → le chrono s'arrête et on passe au résultat. Une purge trop courte est oubliée.
+async function startPump(ref) {
+  stopPump();
+  const R = U.run;
+  const det = pumpDetector(ref, { preinfMs: (num(R.params.preinf) || 0) * 1000 });
+  try {
+    pumpOff = await listen((frame, now) => {
+      if (U.run !== R || U.screen !== 'chrono') return stopPump();
+      const ev = det.push(frame, now);
+      if (!ev) return;
+      if (ev.type === 'start') {
+        startClock(ev.at);
+        render();
+      } else if (ev.type === 'cancel') {
+        stopClock();
+        R.elapsed = 0;
+        R.fired = undefined;
+        render();
+      } else if (ev.type === 'stop') {
+        const started = R.started;
+        stopPump();
+        stopClock();
+        R.elapsed = Math.max(0, Math.round((ev.at - started) / 1000));
+        R.params[methodOf(R.methodId).clock] = R.elapsed;
+        R.autoStopped = true;
+        beep(true);
+        U.screen = 'result';
+        render();
+      }
+    });
+  } catch (e) {
+    R.pump = false;
+    flash(t('Micro indisponible : démarre le chrono à la main.'));
+    render();
+  }
+}
+function stopPump() {
+  pumpOff?.();
+  pumpOff = null;
 }
 function stopClock() {
   if (tick) cancelSteps();
@@ -823,7 +890,7 @@ ${card('globe', t('Langue'), `<div class="chips">${[['', t('Automatique')], ...O
 ${card('clock', t('Mesure de l’extraction'), `<label class="chk"><input type="checkbox" data-in="x.sound" ${soundOn() ? 'checked' : ''}> ${t('Bip et vibration à chaque étape du minuteur')}</label><span class="sm">${E(t(MEASURE_MODES[measureMode()].hint))}</span><div class="chips">${Object.entries(MEASURE_MODES)
     .filter(([k]) => k !== 'photo' || scalePhotoOk())
     .map(([k, m]) => `<button class="chip ${measureMode() === k ? 'on' : ''}" data-act="setmode" data-v="${k}">${E(t(m.label))}</button>`)
-    .join('')}</div>`)}
+    .join('')}</div>${setup ? pumpCard(setup) : ''}`)}
 ${card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.grinder_builtin ? `${s.machine} (${t('moulin intégré')})` : s.machine, s.grinder_builtin ? '' : s.grinder, s.basket, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`)}
 ${card('bean', t('Cafés'), `${d.coffees.length > 6 ? coffeeSearch() : ''}${coffees.map((c) => `<button class="row tap" data-act="editcoffee" data-v="${c.id}"><span class="grow2"><span class="t1">${E(c.name)}</span><span class="sm">${E([find('roasters', c.roaster_id)?.name, avgStars(c), c.status === 'done' ? t('terminé') : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>`).join('') || `<span class="sm">${t('Aucun café.')}</span>`}<button class="chip" data-act="newcoffee">${ic('plus')}${t('Nouveau café')}</button>`)}
 ${card('users', t('Foyer'), `${data.isOwner() ? field(t('Nom du foyer'), 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
@@ -1178,7 +1245,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (focus) {
@@ -1397,7 +1464,11 @@ const ACT = {
     if (mode === 'photo') return readScale(true, v === 'gallery');
     if (m.clock && mode === 'chrono') {
       go('chrono');
-      startClock();
+      const ref = m.clock === 'time' && (m.base || m.id) === 'm-espresso' && pumpAutoOn() ? pumpRef(setup?.id) : null;
+      if (ref) {
+        U.run.pump = true;
+        startPump(ref);
+      } else startClock();
     } else go('result');
   },
   rescan: (v) => readScale(false, v === 'gallery'),
@@ -1486,13 +1557,74 @@ const ACT = {
     await data.setProfile({ measure_mode: v });
     flash(t('Mesure : {m}', { m: t(MEASURE_MODES[v].label) }));
   },
+  pumprec: () => {
+    stopPump();
+    U.pumpRec = { phase: 'intro' };
+    U.sheet = 'pump';
+  },
+  pumpgo: async () => {
+    const setup = currentSetup();
+    const P = (U.pumpRec = { phase: 'calm', p: 0 });
+    render();
+    try {
+      const ref = await recordPump((phase, x) => {
+        if (U.pumpRec !== P) return;
+        P.p = x;
+        if (phase !== P.phase) {
+          P.phase = phase;
+          render();
+        } else {
+          const b = root.querySelector('#pumpbar');
+          if (b) b.style.width = `${Math.round(x * 100)}%`;
+        }
+      });
+      if (U.pumpRec !== P) return;
+      savePumpRef(setup.id, ref);
+      setPumpAuto(true);
+      P.phase = 'done';
+      P.weak = ref.quality < MIN_QUALITY;
+      render();
+      // Test en direct : l'indicateur suit la pompe tant que la fenêtre est ouverte.
+      pumpOff = await listen((f) => {
+        if (U.sheet !== 'pump' || U.pumpRec !== P) return stopPump();
+        const el = root.querySelector('#pumplive');
+        const on = pumpScore(f, ref.pump, ref.ambient) > 0.15;
+        if (el) {
+          el.classList.toggle('on', on);
+          el.textContent = on ? t('Pompe en marche') : t('Pompe arrêtée');
+        }
+      });
+    } catch (e) {
+      if (U.pumpRec !== P) return;
+      P.phase = 'error';
+      const msg = String(e?.name || '') + String(e?.message || '');
+      P.error = /Permission|NotAllowed/i.test(msg) ? t('Accès au micro refusé : autorise-le dans les réglages du téléphone.') : /Pompe non entendue/.test(msg) ? t('Pompe non entendue : rapproche le téléphone de la machine et réessaie.') : t('Micro indisponible sur cet appareil');
+      render();
+    }
+  },
+  pumpdone: () => {
+    stopPump();
+    U.pumpRec = null;
+    U.sheet = '';
+  },
+  pumpforget: () => {
+    forgetPumpRef(currentSetup()?.id);
+    flash(t('Empreinte de la pompe oubliée'));
+  },
+  manualstart: () => {
+    stopPump();
+    U.run.pump = false;
+    startClock();
+  },
   stop: () => {
+    stopPump();
     stopClock();
     const m = methodOf(U.run.methodId);
     U.run.params[m.clock] = U.run.elapsed;
     U.screen = 'result';
   },
   cancelrun: () => {
+    stopPump();
     stopClock();
     U.run = null;
     home();
@@ -2092,6 +2224,10 @@ async function onChange(el) {
   if (k === 'x.importtext') {
     U.importText = el.value;
     return;
+  }
+  if (k === 'x.pumpauto') {
+    setPumpAuto(el.checked);
+    return flash(el.checked ? t('Chrono auto activé') : t('Chrono auto désactivé'));
   }
   if (k === 'x.sound') {
     setSound(el.checked);
