@@ -141,7 +141,7 @@ const screen = (p) => p.evaluate(() => document.querySelector('.screen')?.datase
 const db = (p, fn, arg) => p.evaluate(fn, arg);
 async function brew(p, secs, after = async () => {}) {
   await p.click('[data-act="launch"]');
-  await p.clock.runFor(secs * 1000 + 300);
+  await p.clock.runFor(secs * 1000 + 20);
   await p.click('[data-act="stop"]');
   await p.clock.runFor(300);
   await after();
@@ -274,19 +274,21 @@ await scenario('chrono au bruit de la pompe : enregistrement, départ et arrêt 
   await p.clock.runFor(300);
   await p.click('[data-act="launch"]');
   await p.clock.runFor(2000);
-  check(/En attente de la pompe/.test(await text(p, '.chrono')) && (await text(p, '#secs')) === '0', 'en attente de la pompe');
+  check(/En attente de la pompe/.test(await text(p, '.chrono')) && /^0[,.]0$/.test(await text(p, '#secs')), `en attente de la pompe : ${await text(p, '#secs')}`);
   if (process.env.SHOTS) await p.locator('.screen').screenshot({ path: `${process.env.SHOTS}/pompe-attente.png` });
   await sound('pump');
   await p.clock.runFor(28000);
-  check(/Arrêt automatique/.test(await text(p, '.chrono')) && +(await text(p, '#secs')) >= 27, `chrono parti seul : ${await text(p, '#secs')}`);
+  check(/Arrêt automatique/.test(await text(p, '.chrono')) && +(await text(p, '#secs')).replace(',', '.') >= 27, `chrono parti seul : ${await text(p, '#secs')}`);
   await sound('calm');
   await p.clock.runFor(1500);
   check((await screen(p)) === 'result', 'arrêt seul : écran du résultat');
-  const v = await text(p, '.screen');
-  check(/\b28 s\b/.test(v), `temps chronométré : ${v.slice(0, 120)}`);
+  // Au dixième : la pompe a tourné 28 s ; l'écoute se fait par tranches de 50 ms.
+  const v = +(await p.locator('[data-in="rw.time"]').inputValue()).replace(',', '.');
+  check(Math.abs(v - 28) <= 0.2, `temps chronométré : ${v}`);
   await p.click('[data-act="savebrew"]');
   await p.clock.runFor(1500);
-  check((await db(p, () => window.__DB.brews.at(-1).params.time)) === 28, 'tasse enregistrée à 28 s');
+  const tm = await db(p, () => window.__DB.brews.at(-1).params.time);
+  check(Math.abs(tm - 28) <= 0.2 && Math.round(tm * 10) === tm * 10, `tasse enregistrée à 28 s au dixième : ${tm}`);
 });
 
 await scenario('première tasse : régler la recette avant de faire une tasse', async (p) => {
@@ -351,6 +353,27 @@ await scenario('réglages : accueil en groupes et sous-pages', async (p) => {
   await p.click('[data-act="back"]');
   await p.clock.runFor(200);
   check(/Saisie directe/.test(await text(p, 'main')), 'état mis à jour');
+});
+
+await scenario('chrono au dixième de seconde', async (p) => {
+  await p.click('[data-act="launch"]');
+  await p.clock.runFor(12340);
+  check((await text(p, '#secs')) === '12,3', `chrono : ${await text(p, '#secs')}`);
+  if (process.env.SHOTS) await p.locator('.screen').screenshot({ path: `${process.env.SHOTS}/chrono-dixieme.png` });
+  await p.clock.runFor(15000);
+  await p.click('[data-act="stop"]');
+  await p.clock.runFor(300);
+  const stopped = await p.locator('[data-in="rw.time"]').inputValue();
+  check(/^27,[34]$/.test(stopped), `temps arrêté au dixième : ${stopped}`);
+  await p.click('[data-act="step"][data-v="time:1"]');
+  await p.clock.runFor(200);
+  check((await p.locator('[data-in="rw.time"]').inputValue()) === `28,${stopped.slice(-1)}`, '+1 s');
+  await p.locator('[data-in="rw.time"]').fill('27,6');
+  await p.locator('[data-in="rw.time"]').blur();
+  await p.clock.runFor(200);
+  await p.click('[data-act="savebrew"]');
+  await p.clock.runFor(1500);
+  check((await db(p, () => window.__DB.brews.at(-1).params.time)) === 27.6, 'tasse enregistrée à 27,6 s');
 });
 
 await scenario('minuteur guidé du piston, dose du jour, notifications', async (p) => {

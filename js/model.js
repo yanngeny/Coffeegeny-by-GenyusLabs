@@ -268,18 +268,24 @@ export const num = (v) => {
 // Nombre à la française : 18,5 ; pas de décimales inutiles.
 export const fr = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(+n) ? '' : Number((+n).toFixed(d)).toLocaleString(locale(), { maximumFractionDigits: d }));
 
-// « 32 », « 32s », « 4:00 », « 4min », « 1m30 » → secondes
+// « 32 », « 32s », « 27,4 », « 4:00 », « 4min », « 1m30 », « 1:05,3 » → secondes, au dixième près.
+const tenthSec = (x) => Math.round(x * 10) / 10;
 export function parseTime(v) {
   if (v === null || v === undefined || v === '') return null;
-  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v) : null;
+  if (typeof v === 'number') return Number.isFinite(v) ? tenthSec(v) : null;
   const s = String(v).trim().toLowerCase().replace(',', '.');
-  let m = s.match(/^(\d+)\s*[:']\s*(\d{1,2})$/) || s.match(/^(\d+)\s*m(?:in)?\s*(\d{1,2})?\s*s?$/);
-  if (m) return +m[1] * 60 + (+m[2] || 0);
+  let m = s.match(/^(\d+)\s*[:']\s*(\d{1,2}(?:\.\d+)?)$/) || s.match(/^(\d+)\s*m(?:in)?\s*(\d{1,2}(?:\.\d+)?)?\s*s?$/);
+  if (m) return tenthSec(+m[1] * 60 + (parseFloat(m[2]) || 0));
   m = s.match(/^(\d+(?:\.\d+)?)\s*s?$/);
-  return m ? Math.round(parseFloat(m[1])) : null;
+  return m ? tenthSec(parseFloat(m[1])) : null;
 }
-export const fmtTime = (s) => (s === null || s === undefined ? '' : s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-export const timeInput = (s) => (s === null || s === undefined ? '' : s < 60 ? String(s) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+// Temps affiché au dixième de seconde quand il y en a un : « 27,4 s », « 1:05,3 » ; les secondes rondes restent « 28 s ».
+const secPart = (s) => {
+  const r = tenthSec(s % 60);
+  return r % 1 ? `${String(Math.floor(r)).padStart(2, '0')}${fr(r % 1, 1).replace(/^0/, '')}` : String(r).padStart(2, '0');
+};
+export const fmtTime = (s) => (s === null || s === undefined ? '' : (s = tenthSec(+s)) < 60 ? `${fr(s, 1)} s` : `${Math.floor(s / 60)}:${secPart(s)}`);
+export const timeInput = (s) => (s === null || s === undefined ? '' : (s = tenthSec(+s)) < 60 ? fr(s, 1) : `${Math.floor(s / 60)}:${secPart(s)}`);
 
 export function ratioOf(method, p = {}) {
   const dose = num(p.dose);

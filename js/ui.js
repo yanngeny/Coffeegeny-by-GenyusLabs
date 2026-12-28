@@ -313,7 +313,7 @@ const field = (label, key, val, opts = {}) =>
   `<label class="fld${opts.wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}"><span>${E(label)}${opts.help ? helpBtn(opts.help, label) : ''}</span><span class="fv"><input type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} data-in="${key}" value="${E(val ?? '')}" placeholder="${E(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} autocomplete="${opts.ac || 'off'}">${opts.unit ? `<i>${E(opts.unit)}</i>` : ''}</span></label>`;
 const pill = (status) => `<span class="pill ${status}">${STATUS[status] ? t(STATUS[status]) : ''}</span>`;
 const stepper = (label, key, value, unit, help) =>
-  `<div class="card step${U.run?.scanned?.includes(key) ? ' scanned' : ''}"><span class="lbl">${E(label)}${help ? helpBtn(help, label) : ''}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="${t('Moins')}">−</button>${WEIGHTS.includes(key) ? `<input class="stv" type="text" inputmode="decimal" data-in="rw.${key}" value="${E(value)}" aria-label="${E(label)}">` : `<b>${E(value)}</b>`}<button class="sb" data-act="step" data-v="${key}:1" aria-label="${t('Plus')}">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
+  `<div class="card step${U.run?.scanned?.includes(key) ? ' scanned' : ''}"><span class="lbl">${E(label)}${help ? helpBtn(help, label) : ''}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="${t('Moins')}">−</button>${TYPED.includes(key) ? `<input class="stv" type="text" inputmode="decimal" data-in="rw.${key}" value="${E(key === 'time' ? timeInput(U.run?.params?.time ?? 0) : value)}" aria-label="${E(label)}">${key === 'time' && (U.run?.params?.time ?? 0) < 60 ? '<b class="u">s</b>' : ''}` : `<b>${E(value)}</b>`}<button class="sb" data-act="step" data-v="${key}:1" aria-label="${t('Plus')}">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
 
 /* ---------- connexion ---------- */
 function authScreen() {
@@ -561,7 +561,7 @@ function chrono() {
   const pct = Math.min(100, (s / max) * 100);
   const band = tgt ? `<i class="band" style="left:${(tgt[0] / max) * 100}%;width:${((tgt[1] - tgt[0]) / max) * 100}%"></i>` : '';
   const marks = (R.steps || []).filter((x) => x.at > 0).map((x) => `<i class="mark" style="left:${Math.min(100, (x.at / max) * 100)}%"></i>`).join('');
-  const big = s < 100 || m.clock === 'time' ? String(s) : fmtTime(s);
+  const big = clockText(m, elapsedT());
   const waiting = R.pump && !R.started;
   const pumpLine = R.pump ? `<span class="pumpwait ${waiting ? 'on' : ''}">${ic('mic')}${waiting ? t('En attente de la pompe… lance ton café') : t('Arrêt automatique quand la pompe s’arrête')}</span>` : '';
   return `<div class="chrono"><span class="sm2">${E(find('coffees', R.coffeeId)?.name || '')} · ${E(mName(m))} · ${E(headline(m, R.params))}</span>
@@ -584,7 +584,18 @@ function stepPanel(R, s) {
 <b class="step-now">${E(cur ? stepLabel(cur) : stepLabel(R.steps[0]))}</b>
 ${st.next ? `<span class="step-next">${t('Dans {s} :', { s: fmtTime(st.inSecs) })} ${E(stepLabel(st.next))}</span>` : `<span class="step-next">${t('Dernière étape : touche Stop quand c’est fini.')}</span>`}</div>`;
 }
-const elapsed = () => (U.run?.started ? Math.floor((Date.now() - U.run.started) / 1000) : U.run?.elapsed || 0);
+const elapsed = () => (U.run?.started ? Math.floor((Date.now() - U.run.started) / 1000) : Math.floor(U.run?.elapsed || 0));
+// Temps au dixième de seconde (tous les téléphones mesurent le temps à la milliseconde près ; au-delà du dixième,
+// le temps de réaction du doigt et la cadence de l'écoute de la pompe, 50 ms, rendent les centièmes illusoires).
+const elapsedT = () => (U.run?.started ? Math.floor((Date.now() - U.run.started) / 100) / 10 : U.run?.elapsed || 0);
+// Affichage du grand chrono : dixièmes pour un temps d'écoulement, minutes:secondes pour une infusion longue.
+const decSep = () => (1.5).toLocaleString(locale()).charAt(1);
+const clockText = (m, x) => {
+  const d = Math.round(x * 10);
+  const n = Math.floor(d / 10);
+  if (m.clock === 'time') return n < 100 ? `${n}<small>${decSep()}${d % 10}</small>` : fmtTime(n);
+  return n < 100 ? String(n) : fmtTime(n);
+};
 function startClock(at = Date.now()) {
   U.run.started = at;
   clearInterval(tick);
@@ -593,7 +604,7 @@ function startClock(at = Date.now()) {
     if (!el) return stopClock();
     const s = elapsed();
     const m = methodOf(U.run.methodId);
-    el.textContent = s < 100 || m.clock === 'time' ? String(s) : fmtTime(s);
+    el.innerHTML = clockText(m, elapsedT());
     const R = U.run;
     const f = root.querySelector('#barfill');
     if (f) f.style.width = Math.min(100, (s / clockMax(R)) * 100) + '%';
@@ -607,7 +618,7 @@ function startClock(at = Date.now()) {
       const p = root.querySelector('#steps');
       if (p) p.outerHTML = stepPanel(R, s);
     }
-  }, 200);
+  }, 50);
   // Écran verrouillé ou autre appli : les étapes à venir arrivent en notification.
   const R0 = U.run;
   if (R0.steps?.length) {
@@ -642,7 +653,7 @@ async function startPump(ref) {
         const started = R.started;
         stopPump();
         stopClock();
-        R.elapsed = Math.max(0, Math.round((ev.at - started) / 1000));
+        R.elapsed = Math.max(0, Math.round((ev.at - started) / 100) / 10);
         R.params[methodOf(R.methodId).clock] = R.elapsed;
         R.autoStopped = true;
         beep(true);
@@ -665,7 +676,7 @@ function stopClock() {
   clearInterval(tick);
   tick = null;
   if (U.run?.started) {
-    U.run.elapsed = elapsed();
+    U.run.elapsed = elapsedT();
     U.run.started = 0;
   }
   wake?.release?.().catch?.(() => {});
@@ -1391,6 +1402,8 @@ function localizeLabel(found) {
 }
 // Poids au dixième de gramme : pas de 0,1 g, et la valeur se tape aussi au clavier.
 const WEIGHTS = ['dose', 'out'];
+// Compteurs qu'on peut aussi taper : les poids, et le temps d'écoulement (au dixième de seconde).
+const TYPED = [...WEIGHTS, 'time'];
 const stepOf = (key, setup) => (key === 'grind' ? grindScale(setup).res : WEIGHTS.includes(key) ? 0.1 : 1);
 const tenth = (v) => Math.round(v * 10) / 10;
 
@@ -2150,7 +2163,7 @@ function onInput(el) {
     }
   } else if (ns === 'r') U.run[key] = v;
   else if (ns === 'rw') {
-    const n = num(v);
+    const n = key === 'time' ? parseTime(v) : num(v);
     if (n !== null && n >= 0) U.run.params[key] = tenth(n);
   } else if (ns === 'dt') {
     const r = currentRecipe();

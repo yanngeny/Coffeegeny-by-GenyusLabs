@@ -294,6 +294,7 @@ label.chk.left input{margin-top:2px;flex:none}
 .step-now{font-size:32px;line-height:1.15;color:#fff;font-weight:800}
 .step-next{font-size:16px;color:rgba(255,255,255,.75)}
 .secs.small{font-size:72px}
+.secs small{font-size:.42em;letter-spacing:0;opacity:.75;margin-left:2px}
 .bar .mark{position:absolute;top:0;width:3px;height:100%;background:rgba(255,255,255,.85);border-radius:2px;transform:translateX(-1px)}
 .steplist{display:flex;flex-direction:column;gap:4px}
 .steplist .row{gap:12px}

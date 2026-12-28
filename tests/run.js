@@ -175,6 +175,19 @@ t('chrono au bruit de la pompe : vibrante, rotative, purge, voix', () => {
   assert.ok(bands.indexOf(Math.max(...bands)) <= 2);
 });
 
+t('temps au dixième de seconde', () => {
+  assert.equal(parseTime('27,4'), 27.4);
+  assert.equal(parseTime('27.46'), 27.5);
+  assert.equal(parseTime('1:05,3'), 65.3);
+  assert.equal(parseTime('4:00'), 240);
+  assert.equal(parseTime(28), 28);
+  assert.match(fmtTime(27.4), /^27[.,]4 s$/);
+  assert.equal(fmtTime(28), '28 s');
+  assert.match(fmtTime(65.3), /^1:05[.,]3$/);
+  assert.equal(fmtTime(240), '4:00');
+  assert.match(timeInput(27.4), /^27[.,]4$/);
+});
+
 t('conseil : le temps d’abord, puis la dégustation choisit entre ratio et mouture', () => {
   const esp = methodOf('m-espresso');
   const df54 = { coarser_up: true, grind_step: 0.5 }; // ancien poste, sans plage
