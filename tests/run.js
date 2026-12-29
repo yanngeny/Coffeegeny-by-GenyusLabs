@@ -862,6 +862,13 @@ t('traduction : chaque texte de l’appli existe en anglais', () => {
   }
 });
 
+t('aucune fenêtre du navigateur dans l’appli', () => {
+  for (const f of readdirSync(new URL('../js/', import.meta.url)).filter((x) => x.endsWith('.js') && x !== 'ocr-worker.js')) {
+    const src = readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    assert.doesNotMatch(src, /\b(window\.)?(confirm|alert)\(|window\.prompt\(|<select|type="(date|time|month|color)"|type: '(date|month|color)'/, `${f} : utiliser ask(), dateField() ou une liste de l’appli`);
+  }
+});
+
 t('catalogue : recherche pendant la frappe', () => {
   const g = (kind, brand, model, verified = true) => ({ kind, brand, model, verified });
   const C = [g('machine', 'Lelit', 'Anna PL41TEM'), g('machine', 'Lelit', 'Anna PL41EM'), g('machine', 'Lelit', 'Mara X'), g('machine', 'Sage', 'Barista Express'), g('grinder', 'DF', 'DF54'), g('grinder', 'DF', 'DF54W'), g('grinder', 'Eureka', 'Mignon', false)];

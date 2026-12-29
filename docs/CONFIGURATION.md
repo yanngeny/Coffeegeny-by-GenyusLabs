@@ -55,7 +55,8 @@ Supabase › Authentication › Sign In / Providers › Email : activé par déf
 
 1. Google Cloud Console › APIs & Services › OAuth consent screen : type « External », nom « Coffeegeny », e-mail de contact, puis publier (sinon seuls les comptes de test ajoutés peuvent se connecter).
 2. Credentials › Create credentials › OAuth client ID › type **Web application** :
-   - Authorized redirect URIs : `https://eptsdtqyqyopkkratzay.supabase.co/auth/v1/callback`
+   - Authorized JavaScript origins : `https://yanngeny.github.io` (bouton officiel, `js/google.js` ; toute nouvelle adresse va ici et dans `ORIGINS`)
+   - Authorized redirect URIs : `https://eptsdtqyqyopkkratzay.supabase.co/auth/v1/callback` (chemin de secours)
 3. Copier le Client ID et le Client secret.
 4. Supabase › Authentication › Sign In / Providers › Google : activer, coller le Client ID et le Client secret, enregistrer.
 

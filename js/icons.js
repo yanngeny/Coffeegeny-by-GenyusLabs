@@ -1,6 +1,7 @@
 // Icônes (tracés simples, contour 2 px, hors ligne) et logo.
 const P = {
   cup: '<path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3v3M12 3v3"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/>',
   dripper: '<path d="M4 5h16l-6 9h-4z"/><path d="M12 14v3M7 20h10"/>',
   press: '<path d="M7 8h10v12H7zM12 3v10M8 13h8M10 3h4M17 11h2.5v5H17"/>',
   aero: '<path d="M8 9h8v9H8zM10 9V3h4v6M6 18h12M10 21h4"/>',

@@ -140,6 +140,7 @@
         onAuthStateChange: (fn) => { listeners.push(fn); setTimeout(() => fn('INITIAL_SESSION', session), 0); return { data: { subscription: { unsubscribe() {} } } }; },
         signInWithPassword: async ({ email, password }) => (password === 'bad' ? { data: null, error: { message: 'Invalid login credentials' } } : (signIn({ ...USER, email }), { data: { session }, error: null })),
         signUp: async ({ email, options }) => ({ data: { session: null, user: { id: 'u-new', email } }, error: null }),
+        signInWithIdToken: async ({ token, nonce }) => ((window.__idToken = { token, nonce }), token === 'bad' ? { data: null, error: { message: 'Failed to fetch' } } : (signIn(USER), { data: { session }, error: null })),
         signInWithOAuth: async () => (signIn(USER), { data: {}, error: null }),
         resetPasswordForEmail: async () => ({ data: {}, error: null }),
         updateUser: async () => ({ data: {}, error: null }),

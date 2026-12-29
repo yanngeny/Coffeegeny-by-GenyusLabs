@@ -86,6 +86,11 @@ export async function shareImage(name, b64, { title = 'Coffeegeny', text = '' } 
   return 'saved';
 }
 
+// Jeton reçu du bouton de Google (js/google.js).
+export async function signInGoogleToken(token, nonce) {
+  ok(await sb.auth.signInWithIdToken({ provider: 'google', token, nonce }));
+}
+
 export async function signInGoogle() {
   ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirect() } }));
 }

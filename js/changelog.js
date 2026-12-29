@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.43.1',
+    fr: { title: 'connexion Google plus claire', notes: ['La fenêtre de Google affiche maintenant l’adresse de Coffeegeny, au lieu d’une suite de lettres.', 'Les questions (« Supprimer ce café ? »…) et le calendrier s’affichent maintenant dans l’appli, à ses couleurs.'] },
+    en: { title: 'clearer Google sign-in', notes: ['Google’s window now shows Coffeegeny’s address, instead of a string of letters.', 'Questions (“Delete this coffee?”…) and the calendar now appear inside the app, in its own style.'] },
+  },
+  {
     v: '2.43.0',
     fr: { title: 'des premiers pas guidés', notes: ['Une démo de 30 secondes avec un café d’exemple, sans compte. Pour la montrer à quelqu’un : tout en bas des réglages, « Revoir la démo ».', 'À la création d’un compte, quatre questions suffisent : ta façon de faire, ta machine, ton moulin, ton premier paquet. Le catalogue remplit les réglages du moulin.'] },
     en: { title: 'guided first steps', notes: ['A 30-second demo with a sample coffee, no account needed. To show it to someone: at the very bottom of the settings, “Watch the demo again”.', 'When you create an account, four questions are enough: how you brew, your machine, your grinder, your first bag. The catalogue fills in the grinder’s settings.'] },

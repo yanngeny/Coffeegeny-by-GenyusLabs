@@ -26,6 +26,7 @@ import * as ocr from './ocr.js';
 import * as cpt from './comptoir.js';
 import { thumbFromFile, pickImage, imageDataFromFile } from './photo.js';
 import { readSevenSegment } from './sevenseg.js';
+import { mountGoogle } from './google.js';
 import { installOffer, installState, saveInstallState, isStandalone, installTarget } from './install.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
 import { parseScale, MEASURE_MODES } from './scale.js';
@@ -207,6 +208,16 @@ function back() {
   if (['chrono', 'result', 'done'].includes(U.screen)) U.screen = 'matin';
 }
 export function goBack() {
+  if (U.ask) {
+    ACT.askno();
+    render();
+    return true;
+  }
+  if (U.cal) {
+    U.cal = null;
+    render();
+    return true;
+  }
   if (U.sosr || U.cafe) {
     leaveSos();
     render();
@@ -331,6 +342,22 @@ const stepper = (label, key, value, unit, help) =>
   `<div class="card step${U.run?.scanned?.includes(key) ? ' scanned' : ''}"><span class="lbl">${E(label)}${help ? helpBtn(help, label) : ''}</span><div class="stepr"><button class="sb" data-act="step" data-v="${key}:-1" aria-label="${t('Moins')}">−</button>${TYPED.includes(key) ? `<input class="stv" type="text" inputmode="decimal" data-in="rw.${key}" value="${E(key === 'time' ? timeInput(U.run?.params?.time ?? 0) : value)}" aria-label="${E(label)}">${key === 'time' && (U.run?.params?.time ?? 0) < 60 ? '<b class="u">s</b>' : ''}` : `<b>${E(value)}</b>`}<button class="sb" data-act="step" data-v="${key}:1" aria-label="${t('Plus')}">+</button></div>${unit ? `<span class="lbl">${E(unit)}</span>` : ''}</div>`;
 
 /* ---------- connexion ---------- */
+const googleToken = (token, nonce) => {
+  clearTimeout(U.auth.gTimer);
+  U.auth.gHelp = false;
+  busy(() => supa.signInGoogleToken(token, nonce))
+    .catch((e) => flash(e.message))
+    .finally(render);
+};
+// Fenêtre de Google jamais ouverte ou bloquée : au bout d'un moment, on propose l'autre chemin.
+const googleClick = () => {
+  clearTimeout(U.auth.gTimer);
+  U.auth.gTimer = setTimeout(() => {
+    if (U.screen !== 'auth' || D().user) return;
+    U.auth.gHelp = true;
+    render();
+  }, 12000);
+};
 function authScreen() {
   const A = U.auth;
   // Première ouverture : à quoi sert l'appli, puis la démo ou le compte.
@@ -351,7 +378,7 @@ ${A.mode === 'up' ? `<label class="chk left"><input type="checkbox" data-in="a.a
 ${A.mode === 'in' ? `<button class="lnk" data-act="amode" data-v="reset">${t('Mot de passe oublié ?')}</button>` : ''}
 ${A.mode === 'reset' ? `<button class="lnk" data-act="amode" data-v="in">${t('Retour à la connexion')}</button>` : ''}`;
   return `<div class="auth">${logo(64)}<h1 class="brand-t">Coffeegeny</h1><p class="sm">${t('Tes réglages de café, retrouvés en un geste.')}</p>
-${A.mode === 'in' || A.mode === 'up' ? `<button class="btn google" data-act="google" ${U.busy ? 'disabled' : ''}>${googleG()}${t('Continuer avec Google')}</button><p class="tiny">${t('En continuant, tu acceptes la')} <button class="lnk inl" data-act="go" data-v="privacy">${t('politique de confidentialité')}</button>.</p><div class="or"><span>${t('ou')}</span></div>` : `<h2>${title}</h2>`}
+${A.mode === 'in' || A.mode === 'up' ? `<div class="gslot"><button class="btn google" data-act="google" ${U.busy ? 'disabled' : ''}>${googleG()}${t('Continuer avec Google')}</button></div>${A.gHelp ? `<button class="lnk" data-act="google">${t('Rien ne se passe ? Essayer autrement')}</button>` : ''}<p class="tiny">${t('En continuant, tu acceptes la')} <button class="lnk inl" data-act="go" data-v="privacy">${t('politique de confidentialité')}</button>.</p><div class="or"><span>${t('ou')}</span></div>` : `<h2>${title}</h2>`}
 ${A.info ? `<div class="note">${E(A.info)}</div>` : ''}
 ${form}
 ${A.mode === 'in' ? `<p class="sm">${t('Pas encore de compte ?')} <button class="lnk inl" data-act="amode" data-v="up">${t('Créer un compte')}</button></p>` : ''}
@@ -1145,6 +1172,48 @@ ${C.rows ? rows.map((x) => postCard(x)).join('') || (C.err ? '' : empty) : C.err
 ${C.more ? `<button class="chip bagold" data-act="cptmore" ${C.loading ? 'disabled' : ''}>${t('Voir plus')}</button>` : ''}`;
 }
 const sheetWrap = (label, body) => `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${label}"><span class="grab"></span>${body}</div>`;
+/* Fenêtres de l'appli : jamais celles du navigateur (confirm, prompt, liste déroulante, calendrier). */
+// Question oui / non. La phrase qui se termine par « ? » sert de titre, le reste explique. Renvoie true si on accepte.
+const ask = (text, yes, danger = false) =>
+  new Promise((done) => {
+    U.ask?.done(false);
+    U.ask = { text, yes, danger, done };
+    render();
+    document.getElementById('askno')?.focus({ preventScroll: true });
+  });
+function askSheet() {
+  const { text, yes, danger } = U.ask;
+  const parts = text.split(/(?<=[.?!])\s+/);
+  const title = parts.find((x) => x.endsWith('?')) || parts[0];
+  const rest = parts.filter((x) => x !== title).join(' ');
+  return `<div class="scrim top" data-act="askno"></div><div class="sheet top ask" role="alertdialog" aria-modal="true" aria-label="${E(title)}"><span class="grab"></span><h2>${E(nb(title))}</h2>${rest ? `<p>${E(nb(rest))}</p>` : ''}<button class="btn ${danger ? 'red' : ''}" data-act="askyes">${E(yes)}</button><button class="btn sec" id="askno" data-act="askno">${t('Annuler')}</button></div>`;
+}
+const linkSheet = () => sheetWrap(t('Copier le lien'), `<h2>${t('Copier le lien')}</h2><p class="sm">${t('Garde le doigt appuyé sur le lien pour le copier.')}</p><textarea class="linkbox" readonly rows="4">${E(U.link || '')}</textarea><button class="btn sec" data-act="closesheet">${t('Fermer')}</button>`);
+// Date : un champ qui ouvre notre calendrier. limit : 'past' (pas de jour à venir) ou 'future' (pas de jour passé).
+const isoDay = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+const dayLabel = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? new Date(`${iso}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const dateField = (label, key, val, limit, wide) => `<button type="button" class="fld datef${wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}" data-act="cal" data-v="${key}|${limit}" data-day="${E(val || '')}"><span>${E(label)}</span><span class="fv"><b class="${val ? '' : 'none'}">${dayLabel(val) || t('Choisir')}</b>${ic('calendar')}</span></button>`;
+const calTarget = (key) => (key.startsWith('sp.') ? U.spot : U.form);
+function calSheet() {
+  const { y, m, value, limit, label } = U.cal;
+  const first = new Date(y, m, 1, 12);
+  const pad = (first.getDay() + 6) % 7;
+  const count = new Date(y, m + 1, 0, 12).getDate();
+  const now = localDay(new Date());
+  const off = (iso) => (limit === 'past' ? iso > now : iso < now);
+  const names = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i, 12).toLocaleDateString(locale(), { weekday: 'narrow' }));
+  const cells = Array.from({ length: count }, (_, i) => {
+    const iso = isoDay(y, m, i + 1);
+    return `<button class="cday${iso === value ? ' on' : ''}${iso === now ? ' now' : ''}" data-act="calpick" data-v="${iso}" ${off(iso) ? 'disabled' : ''} aria-label="${dayLabel(iso)}" ${iso === value ? 'aria-pressed="true"' : ''}>${i + 1}</button>`;
+  }).join('');
+  const noPrev = limit === 'future' && isoDay(y, m, 1) <= now;
+  const noNext = limit === 'past' && isoDay(y, m + 1, 1) > now && !(m === 11 && y < +now.slice(0, 4));
+  return `<div class="scrim top" data-act="calclose"></div><div class="sheet top" role="dialog" aria-label="${E(label)}"><span class="grab"></span><h2>${E(label)}</h2>
+<div class="calh"><button class="ib" data-act="calmove" data-v="-1" ${noPrev ? 'disabled' : ''} aria-label="${t('Mois précédent')}">${ic('back')}</button><b>${first.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })}</b><button class="ib" data-act="calmove" data-v="1" ${noNext ? 'disabled' : ''} aria-label="${t('Mois suivant')}">${ic('right')}</button></div>
+<div class="cal">${names.map((n) => `<i>${n}</i>`).join('')}${'<span></span>'.repeat(pad)}${cells}</div>
+<div class="calf"><button class="lnk" data-act="calpick" data-v="">${t('Effacer')}</button><button class="lnk" data-act="calpick" data-v="${now}">${t('Aujourd’hui')}</button></div></div>`;
+}
+const spotCoffeeSheet = () => sheetWrap(t('Choisis un de tes cafés'), `<h2>${t('Choisis un de tes cafés')}</h2><div class="sheet-list"><div class="wlist">${D().coffees.filter((c) => c.roaster_id).map((c) => `<button class="wrow ${U.spot.coffee === c.id ? 'on' : ''}" data-act="spotcoffee" data-v="${c.id}"><span class="grow2">${E(c.name)}<span class="sm">${E(find('roasters', c.roaster_id)?.name || '')}</span></span>${U.spot.coffee === c.id ? ic('check') : ''}</button>`).join('')}</div></div>`);
 // Profil d'une personne, par-dessus le fil.
 function whoSheet() {
   const W = U.cpt.who;
@@ -1202,7 +1271,8 @@ async function copyLink(link) {
     await navigator.clipboard.writeText(link);
     flash(t('Lien copié'));
   } catch {
-    window.prompt(t('Copie ce lien :'), link);
+    U.link = link;
+    U.sheet = 'link';
   }
 }
 function sosRow(brew, recipe, m) {
@@ -1434,10 +1504,10 @@ function spotPage() {
   const now = localDay(new Date());
   const day = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
   return `<div class="card col"><b>${t('Nouvelle mise en avant')}</b>
-<label class="fld wide"><span>${t('Café')}</span><select data-in="sp.coffee"><option value="">${t('Choisis un de tes cafés')}</option>${D().coffees.filter((c) => c.roaster_id).map((c) => `<option value="${c.id}" ${S.coffee === c.id ? 'selected' : ''}>${E(`${c.name} · ${find('roasters', c.roaster_id)?.name || ''}`)}</option>`).join('')}</select></label>
+<button type="button" class="fld wide datef" data-act="sheet" data-v="spotcoffee"><span>${t('Café')}</span><span class="fv"><b class="${S.coffee ? '' : 'none'}">${E(find('coffees', S.coffee)?.name || '') || t('Choisis un de tes cafés')}</b>${ic('down')}</span></button>
 <label class="fld wide"><span>${t('Deux lignes sur la maison')}</span><textarea rows="3" maxlength="280" data-in="sp.intro">${E(S.intro)}</textarea></label>
 <label class="fld wide"><span>${t('Lien de la boutique')}</span><input type="url" data-in="sp.shop_url" value="${E(S.shop_url)}" placeholder="https://"></label>
-<label class="fld wide"><span>${t('À partir du')}</span><input type="date" data-in="sp.starts_on" value="${E(S.starts_on)}"></label>
+${dateField(t('À partir du'), 'sp.starts_on', S.starts_on, 'future', true)}
 <label class="chk"><input type="checkbox" data-in="sp.sponsored" ${S.sponsored ? 'checked' : ''}> ${t('C’est une publicité payée')}</label>
 <span class="sm">${t('Affichée 7 jours, puis retirée toute seule. La fiche et la photo du café sont reprises telles quelles.')}</span>
 <button class="btn" data-act="savespot" ${U.busy ? 'disabled' : ''}>${t('Programmer')}</button></div>
@@ -1581,7 +1651,7 @@ function newsSheet() {
 // Peut-on recharger l'appli sans rien faire perdre ? Demandé par update.js avant de passer à une nouvelle version.
 // Appli à l'écran : seulement depuis l'accueil ; en arrière-plan : aussi depuis les écrans de consultation.
 function quiet(hidden) {
-  if (U.sheet || U.busy || document.activeElement?.closest?.('input, textarea, select')) return false;
+  if (U.sheet || U.ask || U.cal || U.busy || document.activeElement?.closest?.('input, textarea, select')) return false;
   if (['matin', 'loading'].includes(U.screen)) return true;
   if (U.screen === 'auth') return !U.auth.email && !U.auth.password && U.auth.mode !== 'newpw';
   return hidden && ['comptoir', 'cafes', 'history', 'settings', 'stats', 'compare', 'privacy'].includes(U.screen);
@@ -1638,7 +1708,7 @@ ${field(t('Nom du café'), 'c.name', F.name, { wide: true, ph: 'Burundi Kayanza 
 ${field(t('Torréfacteur'), 'c.roaster', F.roaster, { wide: true, list: 'roasters', ph: 'Les Cafés Félix' })}<datalist id="roasters">${d.roasters.map((r) => `<option value="${E(r.name)}">`).join('')}</datalist>
 <div class="sec">${t('Paquet')}<span class="sm">${t('facultatif')}</span></div>
 ${photoBlock(F)}
-<div class="grid2">${field(t('Torréfié le'), 'c.roast_date', F.roast_date, { type: 'date' })}${field(t('Poids du paquet'), 'c.bag_weight', F.bag_weight, { mode: 'numeric', unit: 'g', ph: '250' })}</div>
+<div class="grid2">${dateField(t('Torréfié le'), 'c.roast_date', F.roast_date, 'past')}${field(t('Poids du paquet'), 'c.bag_weight', F.bag_weight, { mode: 'numeric', unit: 'g', ph: '250' })}</div>
 <div class="grid2">${field(t('Prix du paquet'), 'c.price', F.price, { mode: 'decimal', unit: '€', ph: '14,50' })}${(() => { const c = costPerCup({ price: num(F.price), bag_weight: num(F.bag_weight) }, usualOf(F).dose); return c !== null ? `<div class="cost"><span class="sm">${t('La tasse')}</span><b>${E(money(c))}</b></div>` : '<span></span>'; })()}</div>
 ${(() => { const f = freshOf(F, usualOf(F).methodId); return f ? `<span class="sm fr ${f.phase}">${tn(f.days, 'Torréfié il y a {n} jour', 'Torréfié il y a {n} jours')} · ${E(freshLine(f).split(' · ').slice(1).join(' · '))}${helpBtn('fresh')}</span>` : ''; })()}
 ${F.id ? `<div class="grid2">${field(t('Il reste'), 'c.left', F.left, { mode: 'numeric', unit: 'g', ph: t('non suivi') })}<button class="btn sec" data-act="newbag">${ic('plus')}${t('Nouveau paquet')}</button></div><span class="sm">${t('Le reste baisse tout seul de la dose de chaque tasse ; corrige-le si besoin.')}</span>` : ''}
@@ -2000,9 +2070,10 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   slide = '';
   trapBack();
+  if (U.screen === 'auth' && !U.busy) mountGoogle(root.querySelector('.gslot'), googleToken, googleClick);
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (U.screen !== 'loading') window.__splashReady?.(); // l'écran de démarrage (splash.js) peut s'ouvrir
@@ -2254,7 +2325,7 @@ const ACT = {
     }),
   signout: async () => {
     const n = data.pending();
-    if (!window.confirm(n ? tn(n, 'Une modification n’a pas encore été envoyée : elle sera perdue. Se déconnecter quand même ?', '{n} modifications n’ont pas encore été envoyées : elles seront perdues. Se déconnecter quand même ?') : t('Se déconnecter ?'))) return;
+    if (!(await ask(n ? tn(n, 'Une modification n’a pas encore été envoyée : elle sera perdue. Se déconnecter quand même ?', '{n} modifications n’ont pas encore été envoyées : elles seront perdues. Se déconnecter quand même ?') : t('Se déconnecter ?'), t('Se déconnecter')))) return;
     await supa.signOut();
   },
   mkhouse: () =>
@@ -2263,6 +2334,34 @@ const ACT = {
       startWiz();
     }),
   hascode: () => (U.hh.open = true),
+  askyes: () => {
+    U.ask?.done(true);
+    U.ask = null;
+  },
+  askno: () => {
+    U.ask?.done(false);
+    U.ask = null;
+  },
+  cal: (v, el) => {
+    const [key, limit] = v.split('|');
+    const value = calTarget(key)[key.split('.')[1]] || '';
+    const from = new Date(`${/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : localDay(new Date())}T12:00:00`);
+    document.activeElement?.blur?.();
+    U.cal = { key, limit, value, y: from.getFullYear(), m: from.getMonth(), label: el.querySelector('span').textContent };
+  },
+  calmove: (v) => {
+    const d = new Date(U.cal.y, U.cal.m + +v, 1, 12);
+    Object.assign(U.cal, { y: d.getFullYear(), m: d.getMonth() });
+  },
+  calpick: (v) => {
+    calTarget(U.cal.key)[U.cal.key.split('.')[1]] = v;
+    U.cal = null;
+  },
+  calclose: () => (U.cal = null),
+  spotcoffee: (v) => {
+    U.spot.coffee = v;
+    U.sheet = '';
+  },
   // démo
   demo: (v) => startDemo(v || ''),
   demogo: (v) => demoGo(+v),
@@ -2772,8 +2871,8 @@ const ACT = {
       C.at = 0;
     });
   },
-  unpublish: (v) => {
-    if (!window.confirm(t('Retirer cette tasse du comptoir ? Elle reste dans ton historique.'))) return;
+  unpublish: async (v) => {
+    if (!(await ask(t('Retirer cette tasse du comptoir ? Elle reste dans ton historique.'), t('Retirer'), true))) return;
     return busy(async () => {
       await cpt.unpublish(v);
       U.cpt.published.delete(v);
@@ -2797,8 +2896,8 @@ const ACT = {
       C.published.add(v);
       flash(t('Publiée au comptoir'));
     }),
-  leavecomptoir: () => {
-    if (!window.confirm(t('Quitter le comptoir ? Ton pseudo et tes tasses publiées seront effacés.'))) return;
+  leavecomptoir: async () => {
+    if (!(await ask(t('Quitter le comptoir ? Ton pseudo et tes tasses publiées seront effacés.'), t('Quitter'), true))) return;
     return busy(async () => {
       await cpt.leave();
       const { admin, spot } = U.cpt;
@@ -2828,7 +2927,7 @@ const ACT = {
       end.setDate(end.getDate() + 7);
       const name = find('roasters', c.roaster_id)?.name || '';
       const from = start.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
-      if (!window.confirm(t('Afficher {name} chez tous les utilisateurs pendant 7 jours, à partir du {day} ?', { name, day: from }))) return;
+      if (!(await ask(t('Afficher {name} chez tous les utilisateurs pendant 7 jours, à partir du {day} ?', { name, day: from }), t('Programmer')))) return;
       const coffee = {};
       for (const k of COFFEE_KEYS) if (c[k]) coffee[k] = c[k];
       const photo = await data.getPhoto(c.id).catch(() => '');
@@ -2837,8 +2936,8 @@ const ACT = {
       Object.assign(U.cpt, { adm: await cpt.admin(), at: 0 });
       flash(t('Mise en avant programmée'));
     }),
-  delspot: (v) => {
-    if (!window.confirm(t('Supprimer cette mise en avant pour tout le monde ?'))) return;
+  delspot: async (v) => {
+    if (!(await ask(t('Supprimer cette mise en avant pour tout le monde ?'), t('Supprimer'), true))) return;
     return busy(async () => {
       await cpt.deleteSpotlight(v);
       Object.assign(U.cpt, { adm: await cpt.admin(), at: 0 });
@@ -2981,8 +3080,8 @@ const ACT = {
       go('compare');
     }
   },
-  delbrew: (v) => {
-    if (!window.confirm(t('Supprimer cette tasse ?'))) return;
+  delbrew: async (v) => {
+    if (!(await ask(t('Supprimer cette tasse ?'), t('Supprimer'), true))) return;
     return busy(async () => {
       await data.remove('brews', v);
     });
@@ -3078,7 +3177,7 @@ const ACT = {
       const rn = similarRoaster(D().roasters, String(F.roaster || '').trim())?.id || null;
       if (!F.id && String(F.name || '').trim()) {
         const twin = D().coffees.find((c) => norm(c.name) === norm(F.name) && c.roaster_id === rn && c.status !== 'done' && (rn || !String(F.roaster || '').trim()));
-        if (twin && !window.confirm(t('Tu as déjà « {name} » en cours. En créer un autre quand même ?', { name: twin.name }))) {
+        if (twin && !(await ask(t('Tu as déjà « {name} » en cours. En créer un autre quand même ?', { name: twin.name }), t('En créer un autre')))) {
           await data.setProfile({ current_coffee_id: twin.id, current_recipe_id: null });
           return home();
         }
@@ -3098,9 +3197,9 @@ const ACT = {
       back();
       flash(t(done ? 'Paquet terminé' : 'Café remis en cours'));
     }),
-  delcoffee: () => {
+  delcoffee: async () => {
     const n = D().brews.filter((b) => b.coffee_id === U.form.id).length;
-    if (!window.confirm(n ? tn(n, 'Supprimer ce café, ses recettes et sa tasse ? Pour tout le foyer.', 'Supprimer ce café, ses recettes et ses {n} tasses ? Pour tout le foyer.') : t('Supprimer ce café et ses recettes ?'))) return;
+    if (!(await ask(n ? tn(n, 'Supprimer ce café, ses recettes et sa tasse ? Pour tout le foyer.', 'Supprimer ce café, ses recettes et ses {n} tasses ? Pour tout le foyer.') : t('Supprimer ce café et ses recettes ?'), t('Supprimer'), true))) return;
     return busy(async () => {
       await data.remove('coffees', U.form.id);
       back();
@@ -3147,8 +3246,8 @@ const ACT = {
       back();
       flash(t('Recette enregistrée'));
     }),
-  delrecipe: () => {
-    if (!window.confirm(t('Supprimer cette recette ? Les tasses restent dans l’historique.'))) return;
+  delrecipe: async () => {
+    if (!(await ask(t('Supprimer cette recette ? Les tasses restent dans l’historique.'), t('Supprimer'), true))) return;
     return busy(async () => {
       await data.remove('recipes', U.form.id);
       back();
@@ -3178,10 +3277,10 @@ const ACT = {
       U.form.newm = null;
       flash(t('Méthode « {name} » ajoutée', { name: n }));
     }),
-  delmethod: (v) => {
+  delmethod: async (v) => {
     const r = D().custom_methods.find((x) => x.id === v);
     const used = D().recipes.some((x) => x.method_id === `x-${v}`);
-    if (!window.confirm(used ? t('Supprimer « {name} » ? Ses recettes ne seront plus proposées, les tasses restent dans l’historique.', { name: r?.name }) : t('Supprimer « {name} » ?', { name: r?.name }))) return;
+    if (!(await ask(used ? t('Supprimer « {name} » ? Ses recettes ne seront plus proposées, les tasses restent dans l’historique.', { name: r?.name }) : t('Supprimer « {name} » ?', { name: r?.name }), t('Supprimer'), true))) return;
     return busy(async () => {
       await data.remove('custom_methods', v);
       U.form.methods = U.form.methods.filter((x) => x !== `x-${v}`);
@@ -3197,8 +3296,8 @@ const ACT = {
       back();
       flash(t('Poste enregistré'));
     }),
-  delsetup: () => {
-    if (!window.confirm(t('Supprimer ce poste et ses recettes ? Pour tout le foyer.'))) return;
+  delsetup: async () => {
+    if (!(await ask(t('Supprimer ce poste et ses recettes ? Pour tout le foyer.'), t('Supprimer'), true))) return;
     return busy(async () => {
       await data.remove('setups', U.form.id);
       back();
@@ -3215,25 +3314,25 @@ const ACT = {
       flash(D().household.invite_code);
     }
   },
-  leavehouse: () => {
+  leavehouse: async () => {
     const alone = D().people.length <= 1;
-    if (!window.confirm(t(alone ? 'Tu es seul dans ce foyer : le quitter supprime tous ses cafés, recettes et tasses. Continuer ?' : 'Quitter ce foyer ? Ses données restent aux autres membres.'))) return;
+    if (!(await ask(t(alone ? 'Quitter ce foyer ? Tu y es seul : tous ses cafés, recettes et tasses seront supprimés.' : 'Quitter ce foyer ? Ses données restent aux autres membres.'), t('Quitter'), true))) return;
     return busy(async () => {
       await data.leaveHousehold();
       U.stack = [];
       U.screen = 'household';
     });
   },
-  newcode: () => {
-    if (!window.confirm(t('Créer un nouveau code ? L’ancien ne permettra plus de rejoindre le foyer.'))) return;
+  newcode: async () => {
+    if (!(await ask(t('Créer un nouveau code ? L’ancien ne permettra plus de rejoindre le foyer.'), t('Créer un code')))) return;
     return busy(async () => {
       await data.regenerateCode();
       flash(t('Nouveau code créé'));
     });
   },
-  removemember: (v) => {
+  removemember: async (v) => {
     const name = personName(v);
-    if (!window.confirm(t('Retirer {name} du foyer ? Ses tasses restent dans l’historique.', { name }))) return;
+    if (!(await ask(t('Retirer {name} du foyer ? Ses tasses restent dans l’historique.', { name }), t('Retirer'), true))) return;
     return busy(async () => {
       await data.removeMember(v);
       flash(t('{name} ne fait plus partie du foyer', { name }));
@@ -3262,10 +3361,10 @@ const ACT = {
       await needMine();
       await supa.shareFile(`Coffeegeny_export_${new Date().toISOString().slice(0, 10)}.json`, data.exportJson(U.cpt.me ? { pseudo: U.cpt.me.handle, published_brews: [...U.cpt.published] } : null));
     }),
-  deleteaccount: () => {
+  deleteaccount: async () => {
     const alone = D().people.length <= 1;
-    if (!window.confirm(t(alone ? 'Supprimer définitivement ton compte, tes tasses, et ton foyer avec tous ses cafés et recettes ? C’est irréversible.' : 'Supprimer définitivement ton compte et tes tasses (les cafés et recettes restent aux autres membres du foyer) ? C’est irréversible.'))) return;
-    if (!window.confirm(t('Dernière confirmation : supprimer mon compte maintenant ?'))) return;
+    if (!(await ask(t(alone ? 'Supprimer définitivement ton compte, tes tasses, et ton foyer avec tous ses cafés et recettes ? C’est irréversible.' : 'Supprimer définitivement ton compte et tes tasses (les cafés et recettes restent aux autres membres du foyer) ? C’est irréversible.'), t('Supprimer mon compte'), true))) return;
+    if (!(await ask(t('Dernière confirmation : supprimer mon compte maintenant ?'), t('Supprimer mon compte'), true))) return;
     return busy(async () => {
       await data.deleteAccount();
       U.stack = [];
@@ -3449,7 +3548,7 @@ async function onChange(el) {
     const total = Object.values(c).reduce((a, b) => a + b, 0);
     if (!total) return flash(t('Tout ce que contient cette sauvegarde est déjà dans ton foyer.'));
     const msg = t('Ajouter à ton foyer : {c} cafés, {r} recettes, {b} tasses, {s} postes, {o} torréfacteurs ? Ce qui y est déjà ne sera pas recopié.', { c: c.coffees, r: c.recipes, b: c.brews, s: c.setups, o: c.roasters });
-    if (!window.confirm(msg)) return;
+    if (!(await ask(msg, t('Restaurer')))) return;
     await busy(async () => {
       await data.restoreRows(plan.rows);
       flash(tn(total, 'Sauvegarde restaurée : {n} élément ajouté', 'Sauvegarde restaurée : {n} éléments ajoutés'));

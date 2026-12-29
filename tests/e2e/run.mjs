@@ -95,7 +95,9 @@ async function scenario(name, run, { locale = 'fr-FR', install = false, news = f
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('dialog', (d) => d.accept());
+  page.on('dialog', (d) => (errors.push(`fenêtre du navigateur : ${d.message()}`), d.accept()));
+  // Les questions de l'appli reçoivent « oui » toutes seules, sauf si le scénario veut répondre (window.__noYes).
+  await page.addInitScript(() => new MutationObserver(() => !window.__noYes && document.querySelector('[data-act="askyes"]')?.click()).observe(document, { childList: true, subtree: true }));
   await page.clock.install();
   const t0 = Date.now();
   try {
@@ -104,7 +106,7 @@ async function scenario(name, run, { locale = 'fr-FR', install = false, news = f
     if (start) await start(page);
     if (await page.locator('[data-act="amode"][data-v="in"]').count()) await page.click('[data-act="amode"][data-v="in"]');
     await page.clock.runFor(200);
-    await page.click('[data-act="google"]');
+    if (await page.locator('.s-auth').count()) await page.click('[data-act="google"]');
     await page.clock.runFor(1500);
     if (first) {
       await run(page, ctx);
@@ -419,7 +421,7 @@ await scenario('étiquette : nouveau café rempli depuis la photo', async (p) =>
   await until(p, () => !!document.querySelector('[data-in="c.country"]')?.value, 'étiquette lue', 80);
   await p.clock.runFor(300);
   check((await p.inputValue('[data-in="c.country"]')) === 'Éthiopie', 'pays lu');
-  check((await p.inputValue('[data-in="c.roast_date"]')) === '2026-12-12', 'date de torréfaction lue');
+  check((await p.getAttribute('[data-act="cal"]', 'data-day')) === '2026-12-12', 'date de torréfaction lue');
   await p.click('[data-act="savecoffee"]');
   await p.clock.runFor(1500);
   const c = await db(p, () => window.__DB.coffees.at(-1));
@@ -1038,7 +1040,10 @@ await scenario(
     await p.click('[data-act="go"][data-v="set-avant"]');
     await tick();
     check(/chez tout le monde/.test(await text(p, '.admbar')), 'rappel en haut de l’écran');
-    await p.selectOption('[data-in="sp.coffee"]', 'c1');
+    await p.click('[data-act="sheet"][data-v="spotcoffee"]');
+    await p.clock.runFor(200);
+    await p.click('[data-act="spotcoffee"][data-v="c1"]');
+    await p.clock.runFor(200);
     await p.fill('[data-in="sp.intro"]', 'Une petite maison près de chez nous.');
     await p.fill('[data-in="sp.shop_url"]', 'http://pas-securise.example');
     await p.click('[data-act="savespot"]');
@@ -1512,6 +1517,87 @@ await scenario(
   },
   { first: true },
 );
+
+// Bouton officiel de Google, remplacé ici par un faux : jeton refusé, autre chemin proposé, puis connexion.
+await scenario(
+  'connexion : bouton officiel de Google',
+  async (p) => {
+    check((await screen(p)) === 'household', `connecté : ${await screen(p)}`);
+    const r = await p.evaluate(async () => {
+      const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(window.__idToken.nonce)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+      return { same: window.__gInit.some((x) => x.nonce === h), n: window.__gInit.length };
+    });
+    check(r.same && r.n <= 3, `nonce : ${JSON.stringify(r)}`);
+  },
+  {
+    first: true,
+    init: `window.__testGoogle = true; window.__gInit = []; window.__cred = 'bad'; window.google = { accounts: { id: { initialize: (o) => window.__gInit.push(o), renderButton: (el, o) => { const b = document.createElement('button'); b.id = 'fakeg'; b.dataset.act = 'google0'; b.textContent = 'Google'; b.onclick = (e) => { e.stopPropagation(); o.click_listener(); if (window.__cred) window.__gInit.at(-1).callback({ credential: window.__cred }); }; el.append(b); } } } };`,
+    start: async (p) => {
+      const tick = (ms = 500) => p.clock.runFor(ms);
+      await p.click('[data-act="amode"][data-v="in"]');
+      await tick();
+      await p.waitForSelector('.gslot.ready #fakeg');
+      check(!(await p.locator('.btn.google').isVisible()), 'un seul bouton visible');
+      await p.click('#fakeg');
+      await tick();
+      check(/Pas de connexion/.test(await text(p, '.toast')), 'erreur affichée');
+      await p.waitForSelector('.gslot.ready #fakeg');
+      await p.evaluate(() => (window.__cred = ''));
+      await p.click('#fakeg');
+      await tick(13000);
+      check((await p.locator('.lnk[data-act="google"]').count()) === 1, 'autre chemin proposé');
+      await p.waitForSelector('.gslot.ready #fakeg');
+      await p.evaluate(() => (window.__cred = 'jeton'));
+      await p.click('#fakeg');
+      await tick(1500);
+      // Le parcours de test cherche ensuite le bouton d'origine : la session est déjà ouverte.
+    },
+  },
+);
+
+// Questions et calendrier : ceux de l'appli.
+await scenario('questions et calendrier dans l’appli, bouton Retour compris', async (p) => {
+  const tick = (ms = 400) => p.clock.runFor(ms);
+  const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(250), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
+  await p.evaluate(() => (window.__noYes = true));
+  await p.click('[data-act="go"][data-v="cafes"]');
+  await tick();
+  await p.click('[data-act="editcoffee"][data-v="c1"]');
+  await tick();
+  // Calendrier : mois précédent, jour choisi ; pas de jour à venir pour une torréfaction.
+  await p.click('[data-act="cal"]');
+  await tick();
+  check(/décembre 2026/i.test(await text(p, '.calh')) && (await p.locator('.calh [data-v="1"]').isDisabled()), `calendrier : ${await text(p, '.calh')}`);
+  await shot('cal');
+  await p.click('.calh [data-v="-1"]');
+  await tick();
+  check(/novembre 2026/i.test(await text(p, '.calh')) && (await p.locator('.cday').count()) === 30, 'mois précédent');
+  await p.click('[data-act="calpick"][data-v="2026-11-30"]');
+  await tick();
+  check(/30 nov. 2026/.test(await text(p, '.datef')), `date : ${await text(p, '.datef')}`);
+  // Question : Retour et Annuler ne font rien, le bouton rouge agit.
+  const n = () => p.evaluate(() => window.__DB.coffees.length);
+  const before = await n();
+  await p.click('[data-act="delcoffee"]');
+  await tick();
+  check(/Supprimer ce café/.test(await text(p, '.ask h2')) && /Pour tout le foyer/.test(await text(p, '.ask p')), 'question');
+  await shot('ask');
+  await p.emulateMedia({ colorScheme: 'dark' });
+  await shot('ask-sombre');
+  await p.goBack();
+  await tick();
+  check((await p.locator('.ask').count()) === 0 && (await screen(p)) === 'coffee' && (await n()) === before, 'Retour : rien de supprimé');
+  await p.click('[data-act="delcoffee"]');
+  await tick();
+  await p.click('#askno');
+  await tick();
+  check((await n()) === before && /30 nov/.test(await text(p, '.datef')), 'Annuler : rien de supprimé');
+  await p.click('[data-act="delcoffee"]');
+  await tick();
+  await p.click('[data-act="askyes"]');
+  await tick(900);
+  check((await n()) === before - 1, 'café supprimé');
+});
 
 await browser.close();
 server.close();
