@@ -204,6 +204,16 @@ t('catalogue : tolérance aux mots oubliés et aux fautes de frappe', () => {
   assert.equal(s('grinder', 'DF54'), null); // nom exact : pas de suggestion
 });
 
+t('méthode V60 : champs du pour-over, étapes guidées', () => {
+  const m = methodOf('m-v60');
+  assert.equal(m.name, 'V60');
+  assert.deepEqual(m.fields, methodOf('m-pourover').fields);
+  assert.equal(defaultsOf('m-v60').bloom, 45);
+  const st = defaultSteps(m, { dose: 15, water: 250, bloom: 45, pours: 3 });
+  assert.deepEqual(st.map((x) => x.key), ['bloom', 'pour', 'pour', 'serve']);
+  assert.equal(st[1].at, 45);
+});
+
 t('conseil : le temps d’abord, puis la dégustation choisit entre ratio et mouture', () => {
   const esp = methodOf('m-espresso');
   const df54 = { coarser_up: true, grind_step: 0.5 }; // ancien poste, sans plage

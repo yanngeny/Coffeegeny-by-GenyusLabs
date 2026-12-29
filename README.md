@@ -9,7 +9,7 @@
   <img src="docs/captures/conseil.png" width="200" alt="Conseil pour la tasse suivante">
 </p>
 
-Coffeegeny est une appli web à installer sur l’écran d’accueil (Android, iPhone, ordinateur) : **https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/**. Elle remplace le carnet (ou le Google Doc) où l’on note ses réglages de café. Espresso, piston, pour-over, AeroPress, moka, filtre ou cold brew : chaque café garde sa recette, chaque tasse est notée, et l’appli te dit quoi changer pour la suivante.
+Coffeegeny est une appli web à installer sur l’écran d’accueil (Android, iPhone, ordinateur) : **https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/**. Elle remplace le carnet (ou le Google Doc) où l’on note ses réglages de café. Espresso, piston, pour-over, V60, AeroPress, moka, filtre ou cold brew : chaque café garde sa recette, chaque tasse est notée, et l’appli te dit quoi changer pour la suivante.
 
 ## Le matin, trois gestes
 
@@ -37,7 +37,7 @@ Ensuite, Coffeegeny propose le réglage de la prochaine tasse, avec un visuel du
 - **Une mouture qui apprend** : tu indiques ton moulin (à crans, avec la taille d’un cran, ou sans cran, au dixième près) et sa graduation (mini et maxi), l’appli mesure sur tes tasses combien de secondes fait gagner un cran et calcule le réglage idéal à partir des dernières tasses du café. Un nouveau café démarre avec une mouture estimée d’après tes autres cafés.
 - **Mouture ou ratio** : quand le temps est bon, la dégustation décide. Acide, la tasse s’allonge ; amère ou plate, elle se raccourcit ; acide et amère à la fois, c’est la préparation qu’il faut soigner.
 - **Dose du jour** : « pour 2 tasses » ou un paquet presque fini, la recette suit (eau, poids en tasse, étapes), la mouture ne bouge pas.
-- **Toutes les méthodes** (espresso, piston, pour-over, Chemex, Kalita, AeroPress, Clever, siphon, moka, café turc, filtre, cold brew), chacune avec ses propres champs, le ratio calculé automatiquement, et tes **méthodes perso** sur le modèle d’une autre.
+- **Toutes les méthodes** (espresso, piston, pour-over, V60, Chemex, Kalita, AeroPress, Clever, siphon, moka, café turc, filtre, cold brew), chacune avec ses propres champs, le ratio calculé automatiquement, et tes **méthodes perso** sur le modèle d’une autre.
 - **Recherche** : un café ou une tasse par torréfacteur, pays, procédé, arôme ou méthode.
 - **Aide intégrée** : un petit « ? » à côté de chaque notion (ratio, dose, mouture, temps d’extraction, température, préinfusion, bloom, fraîcheur, TDS, crans du moulin, conseil) explique à quoi elle sert et comment la régler.
 - **Postes café** : une machine, un moulin (séparé ou intégré à la machine), un panier, une eau, une balance, des méthodes. Plus de 750 machines et moulins au catalogue, tenu par l’équipe : un modèle absent devient une demande d’ajout. Une recette réglée sur un poste sert de point de départ sur un autre.

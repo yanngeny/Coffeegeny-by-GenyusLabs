@@ -503,6 +503,7 @@ export default {
   'Rechercher un café': 'Search coffees',
   // matériel et méthodes
   Chemex: 'Chemex',
+  V60: 'V60',
   'Kalita Wave': 'Kalita Wave',
   'Clever Dripper': 'Clever Dripper',
   Siphon: 'Siphon',

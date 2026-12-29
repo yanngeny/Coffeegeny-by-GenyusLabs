@@ -12,7 +12,7 @@ export function defaultSteps(method, p = {}) {
   const dose = num(p.dose) || 15;
   const water = num(p.water);
   const steep = num(p.steep);
-  if (['m-pourover', 'm-chemex', 'm-kalita'].includes(b) && water) {
+  if (['m-pourover', 'm-v60', 'm-chemex', 'm-kalita'].includes(b) && water) {
     const bloomW = Math.min(water, Math.round(dose * 2.5));
     const bloomS = num(p.bloom) || 30;
     const n = Math.max(1, Math.round(num(p.pours) || 3) - 1); // versements après le bloom
