@@ -80,16 +80,16 @@ Il n’y a plus d’appli Android à télécharger (APK) depuis la version 2.33.
 
 Tests : `npm test` (logique, traductions) et `npm run test:e2e` (parcours dans un vrai navigateur, avec une fausse base) ; les deux tournent sur GitHub à chaque modification.
 
-**Stack** : HTML, CSS et JavaScript sans framework, appli web installable (PWA : manifeste, service worker, notifications push). Comptes et données sur [Supabase](https://supabase.com) (Postgres, règles d’accès par ligne, fonction Edge pour les rappels). Lecture d’étiquette avec [Tesseract.js](https://github.com/naptha/tesseract.js), dans le navigateur.
+**Stack** : HTML, CSS et JavaScript sans framework, appli web installable (PWA : manifeste, service worker, notifications push). Comptes et données sur [Supabase](https://supabase.com) (Postgres, règles d’accès par ligne, fonction Edge pour les rappels). Lecture d’étiquette dans le navigateur avec les modèles de [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (Apache 2.0) et [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
 
 | Dossier | Contenu |
 | --- | --- |
-| `js/` | l’appli : écrans (`ui.js`), logique de réglage (`model.js`), données (`data.js`), connexion (`supa.js`), lecture d’étiquette (`label.js`, `ocr.js`), notifications (`push.js`) |
+| `js/` | l’appli : écrans (`ui.js`), logique de réglage (`model.js`), données (`data.js`), connexion (`supa.js`), lecture d’étiquette (`label.js`, `ocr.js`, `ocr-worker.js`), notifications (`push.js`) |
 | `supabase/migrations/` | schéma et règles d’accès de la base |
 | `supabase/functions/send-reminders/` | envoi des rappels (fonction Edge, appelée toutes les 5 minutes) |
 | `supabase/tests/` | tests de sécurité de la base, joués en CI |
 | `sw.js`, `manifest.webmanifest`, `icons/` | appli installable (service worker, manifeste, raccourcis, icônes) |
-| `vendor/` | Supabase, jsPDF, QR code, Tesseract.js (moteur et modèle français) |
+| `vendor/` | Supabase, jsPDF, QR code, lecteur d’étiquettes (`ocr/` : modèles PaddleOCR et ONNX Runtime Web) |
 | `docs/` | configuration Supabase et Google, notifications, politique de confidentialité, captures |
 
 ```

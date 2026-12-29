@@ -1,13 +1,13 @@
 {
   "name": "coffeegeny",
-  "version": "2.36.1",
+  "version": "2.37.0",
   "private": true,
   "type": "module",
   "description": "Coffeegeny by GenyusLabs : appli web installable (PWA) de réglages de café, comptes et données sur Supabase",
   "scripts": {
     "build:pages": "node scripts/build-pages.js",
     "test": "node tests/run.js",
-    "test:e2e": "node tests/e2e/run.mjs && node tests/e2e/update.mjs"
+    "test:e2e": "node tests/e2e/run.mjs && node tests/e2e/update.mjs && node tests/e2e/ocr.mjs"
   },
   "devDependencies": {
     "playwright": "^1.66.1"

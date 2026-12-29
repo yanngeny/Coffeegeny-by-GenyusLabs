@@ -18,16 +18,16 @@ writeFileSync(join(OUT, '.nojekyll'), '');
 
 const walk = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
 // Fichiers gardés hors ligne dès l'installation : tout sauf le service worker lui-même, les textes de licence et le
-// lecteur d'étiquette (vendor/tesseract, plusieurs Mo), gardé seulement s'il sert.
+// lecteur d'étiquette (vendor/ocr, plusieurs Mo), gardé seulement s'il sert.
 const list = walk(OUT)
   .map((f) => relative(OUT, f).split(sep).join('/'))
-  .filter((f) => f !== 'sw.js' && !f.startsWith('.') && !f.startsWith('vendor/tesseract/') && /\.(html|css|js|json|webmanifest|png|svg)$/.test(f))
+  .filter((f) => f !== 'sw.js' && !f.startsWith('.') && !f.startsWith('vendor/ocr/') && /\.(html|css|js|json|webmanifest|png|svg)$/.test(f))
   .sort();
 // Version et empreinte de chaque fichier, inscrites dans le service worker (voir sw.js).
 const sha = (...bufs) => bufs.reduce((h, b) => h.update(b), createHash('sha256')).digest('hex');
 const hashes = Object.fromEntries(list.map((f) => [f, sha(readFileSync(join(OUT, f)))]));
 const version = readFileSync('js/version.js', 'utf8').match(/VERSION = '([^']+)'/)[1];
-const ocr = walk(join(OUT, 'vendor', 'tesseract')).sort().map((f) => readFileSync(f));
+const ocr = walk(join(OUT, 'vendor', 'ocr')).sort().map((f) => readFileSync(f));
 let sw = readFileSync(join(OUT, 'sw.js'), 'utf8');
 const put = (from, to) => {
   if (!sw.includes(from)) throw new Error(`sw.js : « ${from} » introuvable`);

@@ -503,6 +503,7 @@ export default {
   // matériel et méthodes
   Chemex: 'Chemex',
   V60: 'V60',
+  'Lecture de l’étiquette… La première fois, le lecteur se télécharge (14 Mo), puis il reste sur le téléphone.': 'Reading the label… The first time, the reader is downloaded (14 MB), then it stays on your phone.',
   'Voir les nouveautés': 'See what’s new',
   'Nouveautés': 'What’s new',
   'Coffeegeny est à jour : version {v}': 'Coffeegeny is up to date: version {v}',

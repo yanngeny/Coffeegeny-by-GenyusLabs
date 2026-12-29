@@ -216,6 +216,20 @@ t('méthode V60 : champs du pour-over, étapes guidées', () => {
   assert.equal(st[1].at, 45);
 });
 
+t('étiquettes : cinq vrais paquets photographiés, champs reconnus', () => {
+  // tests/labels.json : lignes lues par ocr.js sur de vraies photos (texte et place seulement).
+  const all = JSON.parse(readFileSync(new URL('./labels.json', import.meta.url), 'utf8'));
+  for (const [name, { lines, expect }] of Object.entries(all)) assert.deepEqual(parseLabel('', [], new Date('2026-12-29'), lines), expect, name);
+  // Torréfacteur déjà connu du foyer : repris tel quel, et le nom du café ne change pas.
+  const g = parseLabel('', [{ name: 'La Fumisterie' }], new Date(), all.ganache.lines);
+  assert.equal(g.roaster, 'La Fumisterie');
+  assert.equal(g.name, 'Ganache');
+  // Conseils de conservation et arômes ne sont pas des procédés ; formats au choix : pas de poids deviné.
+  assert.equal(parseLabel('Rwanda\nCaramel, miel\nA conserver dans un endroit sec').process, undefined);
+  assert.equal(parseLabel('Mexique Chiapas\n250g 500g 1kg').bag_weight, undefined);
+  assert.equal(parseLabel('Mexique Chiapas\nPoids net 250 g').bag_weight, 250);
+});
+
 t('nouveautés : la version publiée est décrite, en deux langues ; seules les versions pas encore vues', () => {
   assert.equal(CHANGELOG[0].v, VERSION, 'js/changelog.js : décrire la nouvelle version');
   for (const r of CHANGELOG) for (const l of ['fr', 'en']) assert.ok(r[l].title && r[l].notes.length, `${r.v} ${l}`);

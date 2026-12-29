@@ -974,6 +974,7 @@ function coffeeForm() {
   const scanBtn = ocr.available() ? `<button class="btn ${F.id ? 'sec' : ''} scan" data-act="photosrc" data-v="scanlabel" ${U.busy ? 'disabled' : ''}>${ic('camera')}${t(F.id ? 'Relire l’étiquette' : 'Photographier l’étiquette')}</button>` : '';
   return `${topBack(t(F.id ? 'Fiche café' : 'Nouveau café'))}
 ${F.id ? '' : scanBtn}
+${U.reading ? `<div class="note" role="status">${ic('camera')}<span>${t('Lecture de l’étiquette… La première fois, le lecteur se télécharge (14 Mo), puis il reste sur le téléphone.')}</span></div>` : ''}
 ${F.scanned?.length ? `<div class="note ok">${ic('check')}<span>${t('Lu sur l’étiquette : vérifie les champs en vert avant d’enregistrer.')}</span></div>` : ''}
 ${field(t('Nom du café'), 'c.name', F.name, { wide: true, ph: 'Burundi Kayanza Shikankoni' })}
 ${field(t('Torréfacteur'), 'c.roaster', F.roaster, { wide: true, list: 'roasters', ph: 'Les Cafés Félix' })}<datalist id="roasters">${d.roasters.map((r) => `<option value="${E(r.name)}">`).join('')}</datalist>
@@ -1747,11 +1748,14 @@ const ACT = {
   scanlabel: (v) =>
     busy(async () => {
       U.sheet = '';
-      const { text, thumb } = await ocr.scanWithThumb(v === 'gallery');
+      const { text, thumb, lines } = await ocr.scanWithThumb(v === 'gallery', () => {
+        U.reading = true;
+        render();
+      }).finally(() => (U.reading = false));
       if (!text) return;
       // La photo de l'étiquette devient celle du paquet s'il n'en a pas encore (on peut la retirer).
       if (thumb && !U.form.photo) Object.assign(U.form, { photo: thumb, photoChanged: true });
-      const found = localizeLabel(parseLabel(text, D().roasters));
+      const found = localizeLabel(parseLabel(text, D().roasters, new Date(), lines));
       const F = U.form;
       const filled = [];
       for (const k of LABEL_KEYS) {

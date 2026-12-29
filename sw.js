@@ -71,7 +71,7 @@ self.addEventListener('fetch', (e) => {
         .then((c) => c.match(urlOf(file)))
         .then((hit) => hit || fetch(req, { cache: 'no-cache' })),
     );
-  } else if (path.startsWith('vendor/tesseract/') && OCR !== 'dev') {
+  } else if (path.startsWith('vendor/ocr/') && OCR !== 'dev') {
     e.respondWith(
       caches.open(OCR_CACHE).then(async (c) => {
         const hit = await c.match(req, { ignoreSearch: true });

@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.37.0',
+    fr: { title: 'un lecteur d’étiquettes tout neuf', notes: ['La photo du paquet remplit bien mieux la fiche : nom, torréfacteur, origine, producteur, altitude, variété, note SCA, torréfaction, arômes.', 'Il lit aussi les photos couchées ou sombres, les reflets et le texte en arc de cercle.', 'Toujours sur ton téléphone, rien n’est envoyé. Le lecteur se télécharge une fois (14 Mo) à la première photo.'] },
+    en: { title: 'a brand-new label reader', notes: ['A photo of the bag now fills in the coffee sheet much better: name, roaster, origin, producer, altitude, variety, SCA score, roast, flavours.', 'It also reads sideways or dark photos, reflections and curved text.', 'Still on your phone, nothing is sent. The reader is downloaded once (14 MB) with your first photo.'] },
+  },
+  {
     v: '2.36.1',
     fr: { title: 'l’icône des rappels', notes: ['Dans la barre du haut d’Android, un rappel affiche maintenant la petite tasse au lieu d’un carré blanc.'] },
     en: { title: 'the reminder icon', notes: ['In Android’s top bar, a reminder now shows the little cup instead of a white square.'] },
