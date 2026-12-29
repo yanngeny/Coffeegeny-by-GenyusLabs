@@ -298,6 +298,17 @@ function installSteps() {
   return `<ol class="isteps"><li>${t('Ouvre le menu ⋮ du navigateur.')}</li><li>${t('Choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».')}</li><li>${t('Confirme : Coffeegeny s’ouvre ensuite comme une appli, en plein écran.')}</li></ol>`;
 }
 // Popup d'installation : au premier lancement de la version web, puis rouvrable depuis la carte Version web.
+// Fin de l'APK : la version web est désormais la seule maintenue.
+const WEB_URL = 'https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/';
+function migrateSheet() {
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet install" role="dialog" aria-label="${t('Coffeegeny passe en version web')}"><span class="grab"></span>
+<div class="upd-head">${logo(44)}<div><h2>${t('Coffeegeny passe en version web')}</h2><span class="sm">${t('Cette appli Android ne sera plus mise à jour')}</span></div></div>
+<p class="sm">${t('La version web est désormais la seule version de Coffeegeny : elle marche sur Android comme sur iPhone, se met à jour toute seule et s’installe sur l’écran d’accueil comme une vraie appli.')}</p>
+<p class="sm">${t('Tu ne perds rien : connecte-toi avec le même compte, tu retrouves tes cafés, tes recettes et tes tasses. Seuls Santé Connect et le widget restent propres à cette appli.')}</p>
+<p class="sm">${t('Une fois la version web installée sur ton écran d’accueil, tu peux désinstaller cette appli.')}</p>
+<button class="btn big" data-act="openweb">${ic('globe')}${t('Ouvrir la version web')}</button>
+<button class="lnk" data-act="closesheet">${t('Plus tard')}</button></div>`;
+}
 function installSheet() {
   const inHouse = !!D().profile?.household_id;
   return `<div class="scrim" data-act="installlater"></div><div class="sheet install" role="dialog" aria-label="${t('Installer Coffeegeny')}"><span class="grab"></span>
@@ -1235,6 +1246,7 @@ function tryWidgetLaunch() {
 }
 const WEB_IMPORT = 'coffeegeny.web.import';
 let installShown = false; // une seule proposition automatique par ouverture
+let migrateShown = false; // APK : message de passage à la version web, une fois par ouverture
 function takeWebImport() {
   try {
     const v = localStorage.getItem(WEB_IMPORT);
@@ -1260,6 +1272,11 @@ function renderNow() {
   if (U.updPending && (['matin', 'history', 'settings'].includes(U.screen) || setPage()) && !U.sheet) {
     U.updPending = false;
     U.sheet = 'update';
+  }
+  // Dernière version de l'APK : à chaque ouverture, on invite à passer à la version web.
+  if (!supa.isWeb() && !U.sheet && !migrateShown && U.screen === 'matin') {
+    migrateShown = true;
+    U.sheet = 'migrate';
   }
   // Version web pas encore installée : popup d'installation au premier lancement, puis au plus une fois par
   // jour après « Plus tard », 3 fois en tout (voir install.js).
@@ -1291,7 +1308,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'migrate' ? migrateSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (focus) {
@@ -2115,6 +2132,10 @@ const ACT = {
     } catch (e) {
       U.upd = { state: 'error', msg: e?.message || t('Erreur') };
     }
+  },
+  openweb: () => {
+    U.sheet = '';
+    return supa.openUrl(WEB_URL);
   },
   installopen: () => (U.sheet = 'install'),
   installlater: () => (U.sheet = ''),

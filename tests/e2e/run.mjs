@@ -80,6 +80,7 @@ const SEED = (hid) => {
 
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
 const results = [];
+const ONLY = process.env.ONLY;
 
 // Ouvre l'appli sur un compte neuf avec le foyer type ; `run` déroule le scénario.
 // native: false → version web (aucun window.Capacitor, comme dans Safari) ; `start` passe avant la connexion,
@@ -107,6 +108,13 @@ async function scenario(name, run, { locale = 'fr-FR', native = true, start, ini
     await page.evaluate(SEED, await page.evaluate(() => window.__DB.households[0].id));
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.clock.runFor(1500);
+    // Dernière version de l'APK : le message de passage à la version web s'ouvre à chaque ouverture.
+    if (native) {
+      if (!(await page.locator('.sheet [data-act="openweb"]').count())) throw new Error('message de passage à la version web absent');
+      if (process.env.SHOTS && name.startsWith('matin')) await page.screenshot({ path: `${process.env.SHOTS}/passage-web.png` });
+      await page.click('.sheet .lnk[data-act="closesheet"]');
+      await page.clock.runFor(300);
+    }
     await run(page, ctx);
     if (errors.length) throw new Error(`erreur JavaScript : ${errors[0]}`);
     results.push([true, name, Date.now() - t0]);
