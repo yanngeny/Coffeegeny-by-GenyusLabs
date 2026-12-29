@@ -31,6 +31,7 @@ import { parseScale, MEASURE_MODES } from './scale.js';
 import { listen, pumpDetector, pumpRef, savePumpRef, forgetPumpRef, pumpAutoOn, setPumpAuto, recordPump, pumpScore, MIN_QUALITY } from './pump.js';
 import { SECTIONS as PRIVACY, UPDATED as PRIVACY_DATE, CONTACT } from './privacy.js';
 import { VERSION, REPO } from './version.js';
+import { CHANGELOG, pendingNews, markSeen } from './changelog.js';
 import { t, tn, lang, langPref, setLang, locale, LANGS } from './i18n.js';
 
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,13 +50,14 @@ const U = {
   comm: {}, // réglages de la communauté déjà demandés : clé moulin|méthode|café → lignes
   busy: false,
   flash: '',
-  upd: null,
+  news: [], // nouveautés affichées dans la fenêtre « nouveautés »
   more: false,
 };
 let root;
 let flashT;
 let tick;
 let wake;
+let news = pendingNews(); // nouveautés à montrer (mise à jour depuis la dernière ouverture)
 let pumpOff = null; // arrêt de l'écoute du micro (chrono au bruit de la pompe)
 
 const flash = (m) => {
@@ -909,9 +911,26 @@ ${group(t('Mon café'), [row('postes', 'home', setup ? [setup.name, setup.machin
 ${group(t('Partage'), [row('foyer', 'users', [tn(n, '{n} membre', '{n} membres'), t('code d’invitation')].join(' · ')), row('communaute', 'globe', d.household?.share_community ? t('Partage des réglages activé') : t('Partage des réglages désactivé')), row('recette', 'share', t('Coller un lien ou un code'))])}
 ${group(t('Sur ce téléphone'), [notificationsAvailable() ? row('rappels', 'bell', remindersOn() ? t('Activés') : t('Désactivés')) : '', row('langue', 'lang', langPref() ? LANGS[langPref()] : t('Automatique'))])}
 ${group(t('Mes données'), [row('exports', 'download', t('Carnet PDF, tasses et cafés en CSV')), row('donnees', 'shield', t('Sauvegarde, restauration, suppression'))])}
-${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : Coffeegeny se met à jour toute seule.')}</span>${credits()}`)}
+${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : Coffeegeny se met à jour toute seule.')}</span><button class="lnk" data-act="opennews">${t('Voir les nouveautés')}</button>${credits()}`)}
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
 }
+// Nouveautés : après une mise à jour (versions pas encore vues) ou à la demande (toutes).
+function newsSheet() {
+  const lng = lang() === 'en' ? 'en' : 'fr';
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Nouveautés')}"><span class="grab"></span>
+<div class="upd-head">${logo(44)}<div><h2>${t('Nouveautés')}</h2><span class="sm">${t('Coffeegeny est à jour : version {v}', { v: E(VERSION) })}</span></div></div>
+<div class="upd-list">${U.news.map((r) => `<h3 class="upd-v">${E(r.v)} · <span>${E(r[lng].title)}</span></h3><ul class="upd-notes">${r[lng].notes.map((n) => `<li>${E(n)}</li>`).join('')}</ul>`).join('')}</div>
+<button class="btn big" data-act="closesheet">${t('C’est parti')}</button></div>`;
+}
+// Peut-on recharger l'appli sans rien faire perdre ? Demandé par update.js avant de passer à une nouvelle version.
+// Appli à l'écran : seulement depuis l'accueil ; en arrière-plan : aussi depuis les écrans de consultation.
+function quiet(hidden) {
+  if (U.sheet || U.busy || document.activeElement?.closest?.('input, textarea, select')) return false;
+  if (['matin', 'loading'].includes(U.screen)) return true;
+  if (U.screen === 'auth') return !U.auth.email && !U.auth.password && U.auth.mode !== 'newpw';
+  return hidden && ['history', 'settings', 'stats', 'compare', 'privacy'].includes(U.screen);
+}
+
 // Sous-page Mesure et chrono : comment on mesure, le chrono au bruit de la pompe, le bip du minuteur.
 function measurePage(setup) {
   const opts = Object.entries(MEASURE_MODES)
@@ -1197,6 +1216,14 @@ function render() {
   }
 }
 function renderNow() {
+  // Première ouverture après une mise à jour : les nouveautés, une seule fois, avant toute autre fenêtre.
+  if (news.length && !U.sheet && U.screen === 'matin') {
+    U.news = news;
+    news = [];
+    markSeen();
+    installShown = true; // pas deux fenêtres à la suite
+    U.sheet = 'news';
+  }
   // Appli pas encore installée : popup d'installation au premier lancement, puis au plus une fois par
   // jour après « Plus tard », 3 fois en tout (voir install.js).
   if (!U.sheet && !installShown && ['auth', 'household', 'matin'].includes(U.screen) && installOffer(installState(), Date.now(), isStandalone())) {
@@ -1227,7 +1254,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (focus) {
@@ -2032,6 +2059,7 @@ const ACT = {
       Object.assign(U.auth, { mode: 'in', info: t('Ton compte et tes données ont été supprimés.'), password: '' });
     });
   },
+  opennews: () => ((U.news = CHANGELOG), (U.sheet = 'news')),
   installopen: () => (U.sheet = 'install'),
   installlater: () => (U.sheet = ''),
   installnever: () => {
@@ -2314,6 +2342,7 @@ export function init(el) {
   });
   refreshNotif();
   document.addEventListener('visibilitychange', () => !document.hidden && refreshNotif());
+  window.__coffeegenyQuiet = quiet;
   // Lien de recette partagée (QR code scanné, lien touché) : aperçu dès que les données sont là.
   {
     // Lien de recette https://…/?r=… : gardé jusqu'à l'écran du matin (connexion Google comprise), puis retiré

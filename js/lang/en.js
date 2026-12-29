@@ -504,6 +504,10 @@ export default {
   // matériel et méthodes
   Chemex: 'Chemex',
   V60: 'V60',
+  'Voir les nouveautés': 'See what’s new',
+  'Nouveautés': 'What’s new',
+  'Coffeegeny est à jour : version {v}': 'Coffeegeny is up to date: version {v}',
+  'C’est parti': 'Let’s go',
   'Kalita Wave': 'Kalita Wave',
   'Clever Dripper': 'Clever Dripper',
   Siphon: 'Siphon',

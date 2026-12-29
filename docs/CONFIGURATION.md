@@ -41,6 +41,7 @@ Ce lien ramène dans l'appli après Google, après le clic sur l'e-mail de confi
 - GitHub › Settings › Pages › Build and deployment › Source : **GitHub Actions**. Le workflow `.github/workflows/pages.yml` publie ensuite l'appli à chaque modification de `main` (ou à la main : Actions › Version web › Run workflow).
 - Adresse : https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/
 - Seuls `index.html`, `styles.css`, `manifest.webmanifest`, `sw.js`, `js/`, `vendor/` et `icons/` sont publiés (`npm run build:pages`, dossier `_site/`). Seule la clé publique Supabase est dans l'appli.
+- **Mises à jour** : à la publication, `scripts/build-pages.js` inscrit dans `sw.js` la version et l'empreinte de chaque fichier. Les téléphones téléchargent la nouvelle version en arrière-plan, la vérifient, et basculent dessus quand l'appli est au repos (`js/update.js`). À chaque version : changer `js/version.js` et `package.json`, et décrire les nouveautés en français et en anglais dans `js/changelog.js` (fenêtre « Nouveautés » ; un test vérifie que c'est fait).
 
 ## 3. Connexion par e-mail
 

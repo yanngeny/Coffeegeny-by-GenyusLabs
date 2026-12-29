@@ -19,6 +19,8 @@ import { caffeineMg } from '../js/caffeine.js';
 import { planReminders } from '../js/reminders.js';
 import { sharePayload, shareLink, readShare, importParams } from '../js/share.js';
 import { cleanFlavors, flavorLine, flavorCounts } from '../js/flavors.js';
+import { VERSION } from '../js/version.js';
+import { CHANGELOG, newsSince, isNewer } from '../js/changelog.js';
 import { defaultSteps, stepsOf, stepLabel, stepAt, scaleParams } from '../js/steps.js';
 import { brewsCsv, coffeesCsv, pdfText } from '../js/export.js';
 import { setLang, t as tr, tn, lang } from '../js/i18n.js';
@@ -212,6 +214,14 @@ t('méthode V60 : champs du pour-over, étapes guidées', () => {
   const st = defaultSteps(m, { dose: 15, water: 250, bloom: 45, pours: 3 });
   assert.deepEqual(st.map((x) => x.key), ['bloom', 'pour', 'pour', 'serve']);
   assert.equal(st[1].at, 45);
+});
+
+t('nouveautés : la version publiée est décrite, en deux langues ; seules les versions pas encore vues', () => {
+  assert.equal(CHANGELOG[0].v, VERSION, 'js/changelog.js : décrire la nouvelle version');
+  for (const r of CHANGELOG) for (const l of ['fr', 'en']) assert.ok(r[l].title && r[l].notes.length, `${r.v} ${l}`);
+  assert.deepEqual(newsSince('2.34.0', '2.35.0').map((r) => r.v), ['2.35.0', '2.34.1']);
+  assert.deepEqual(newsSince('2.35.0', '2.35.0'), []);
+  assert.ok(isNewer('2.100.0', '2.35.9') && !isNewer('2.35.0', '2.35.0'));
 });
 
 t('conseil : le temps d’abord, puis la dégustation choisit entre ratio et mouture', () => {

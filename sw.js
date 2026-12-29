@@ -1,20 +1,43 @@
-// Service worker de la version web (GitHub Pages) : garde les fichiers de l'appli pour qu'elle s'ouvre
-// même sans réseau. Il ne touche qu'aux fichiers de l'appli (même adresse) : Supabase, Google et GitHub
-// passent directement par le réseau, sans cache.
-// La version arrive dans l'adresse du script (sw.js?v=2.19.1) : à chaque nouvelle version, le navigateur
-// installe un nouveau service worker et l'ancien cache est effacé.
-const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
+// Service worker de l'appli (GitHub Pages) : une version s'installe en entier ou pas du tout.
+// À la publication, scripts/build-pages.js inscrit ici la version et l'empreinte (SHA-256) de chaque fichier. Ce script
+// change donc à chaque publication : le navigateur le voit, télécharge la nouvelle version à côté de l'ancienne, en
+// contournant ses caches, et vérifie chaque fichier. Un seul fichier périmé ou manquant : on garde l'ancienne version
+// et on réessaie plus tard. L'appli ne mélange ainsi jamais deux versions.
+// js/update.js décide du moment de passer à la nouvelle version (jamais pendant une tasse ou une saisie).
+// Supabase, Google et GitHub passent directement par le réseau, sans cache.
+const VERSION = 'dev';
+const FILES = {}; // { 'js/app.js': empreinte } ; vide en développement : tout passe par le réseau
+const OCR = 'dev'; // empreinte du lecteur d'étiquette (plusieurs Mo), gardé d'une version à l'autre s'il ne change pas
 const CACHE = `coffeegeny-${VERSION}`;
-// Liste remplie par scripts/build-pages.js au moment de la publication (vide en développement).
-const FILES = [];
+const OCR_CACHE = `coffeegeny-ocr-${OCR}`;
+const urlOf = (f) => new URL(f, self.registration.scope).href;
+
+const hex = (buf) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
+async function fetchFile(cache, file, hash) {
+  // Fichier inchangé depuis la version en place : on le recopie, sans le retélécharger.
+  const old = await caches.match(urlOf(file));
+  if (old && old.headers.get('x-hash') === hash) return cache.put(urlOf(file), old);
+  const res = await fetch(`${urlOf(file)}?h=${hash.slice(0, 16)}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`${file} : ${res.status}`);
+  const buf = await res.arrayBuffer();
+  if (hex(await crypto.subtle.digest('SHA-256', buf)) !== hash) throw new Error(`${file} : pas la bonne version`);
+  return cache.put(urlOf(file), new Response(buf, { headers: { 'content-type': res.headers.get('content-type') || 'application/octet-stream', 'x-hash': hash } }));
+}
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches
-      .open(CACHE)
-      .then((c) => c.addAll(['./', ...FILES]))
-      .catch(() => {})
-      .then(() => self.skipWaiting()),
+    (async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        await Promise.all(Object.entries(FILES).map(([f, h]) => fetchFile(cache, f, h)));
+      } catch (err) {
+        await caches.delete(CACHE);
+        throw err; // installation refusée : la version en place continue, nouvel essai à la prochaine vérification
+      }
+      // Versions 2.34.1 et plus anciennes (sw.js?v=…) : elles ne savent pas demander le passage, on le fait d'office ;
+      // la page ouverte continue telle quelle et la nouvelle version s'affiche à l'ouverture suivante.
+      if (self.registration.active?.scriptURL.includes('?v=')) await self.skipWaiting();
+    })(),
   );
 });
 
@@ -22,30 +45,43 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('coffeegeny-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('coffeegeny-') && k !== CACHE && k !== OCR_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
-// Réseau d'abord (la version en ligne est toujours la plus récente), le cache seulement hors ligne.
+// L'appli est au repos : la nouvelle version, déjà téléchargée, prend la place de l'ancienne.
+self.addEventListener('message', (e) => {
+  if (e.data?.type === 'apply') self.skipWaiting();
+});
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  e.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res.ok && res.type === 'basic') {
-          const copy = res.clone();
-          // L'écran d'accueil est rangé sans ses paramètres (?code=… au retour de Google, ?r=… d'une recette).
-          const key = req.mode === 'navigate' ? './' : req;
-          caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {});
-        }
+  const scope = new URL(self.registration.scope);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  const path = url.pathname.slice(scope.pathname.length);
+  // L'écran d'accueil s'ouvre avec ou sans paramètres (?code=… au retour de Google, ?r=… d'une recette).
+  const file = path === '' && req.mode === 'navigate' ? 'index.html' : path;
+  if (FILES[file]) {
+    e.respondWith(
+      caches
+        .open(CACHE)
+        .then((c) => c.match(urlOf(file)))
+        .then((hit) => hit || fetch(req, { cache: 'no-cache' })),
+    );
+  } else if (path.startsWith('vendor/tesseract/') && OCR !== 'dev') {
+    e.respondWith(
+      caches.open(OCR_CACHE).then(async (c) => {
+        const hit = await c.match(req, { ignoreSearch: true });
+        if (hit) return hit;
+        const res = await fetch(req, { cache: 'no-cache' });
+        if (res.status === 200) c.put(req, res.clone()).catch(() => {});
         return res;
-      })
-      .catch(async () => (await caches.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' && (await caches.match('./'))) || Response.error()),
-  );
+      }),
+    );
+  }
 });
 
 // Rappels envoyés par le serveur (fonction Edge send-reminders) : { title, body, tag }.

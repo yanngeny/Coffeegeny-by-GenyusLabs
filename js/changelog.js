@@ -1,0 +1,65 @@
+// Nouveautés de chaque version, la plus récente d'abord : affichées une fois après une mise à jour, et à la demande
+// dans les réglages. À compléter à chaque version (un test le vérifie). Livrées avec l'appli : lisibles hors ligne.
+import { VERSION } from './version.js';
+
+export const CHANGELOG = [
+  {
+    v: '2.35.0',
+    fr: {
+      title: 'des mises à jour sans souci',
+      notes: [
+        'L’appli se met à jour toute seule, même si tu la laisses ouverte en arrière-plan. Jamais pendant une tasse ou une saisie.',
+        'Fini les mélanges entre ancienne et nouvelle version : une mise à jour s’installe en entier ou pas du tout.',
+        'Les nouveautés s’affichent à la première ouverture après une mise à jour, et se relisent dans les réglages.',
+      ],
+    },
+    en: {
+      title: 'worry-free updates',
+      notes: [
+        'The app updates itself, even if you leave it open in the background. Never in the middle of a cup or while you are typing.',
+        'No more mix of old and new versions: an update installs completely or not at all.',
+        'What’s new shows the first time you open the app after an update, and can be read again in the settings.',
+      ],
+    },
+  },
+  {
+    v: '2.34.1',
+    fr: { title: 'les rappels par notification', notes: ['Café prêt après son repos, café qui vieillit, paquet presque vide, cold brew prêt : à activer dans Réglages › Rappels.', 'Sur iPhone, l’appli doit être installée sur l’écran d’accueil (iOS 16.4 ou plus).'] },
+    en: { title: 'reminders as notifications', notes: ['Coffee rested and ready, coffee getting old, bag almost empty, cold brew ready: turn them on in Settings › Reminders.', 'On iPhone, the app must be installed on the home screen (iOS 16.4 or later).'] },
+  },
+  {
+    v: '2.34.0',
+    fr: { title: 'le V60', notes: ['Nouvelle méthode V60, avec son minuteur guidé (bloom puis versements). À ajouter dans Réglages › Postes café › ton poste.'] },
+    en: { title: 'the V60', notes: ['New V60 method, with its guided timer (bloom then pours). Add it in Settings › Coffee stations › your station.'] },
+  },
+];
+
+const nums = (v) => String(v).split('.').map((n) => parseInt(n, 10) || 0);
+export function isNewer(a, b) {
+  const x = nums(a);
+  const y = nums(b);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+export const newsSince = (seen, now = VERSION, list = CHANGELOG) => list.filter((r) => isNewer(r.v, seen) && !isNewer(r.v, now));
+
+const KEY = 'coffeegeny.version'; // dernière version dont les nouveautés ont été vues sur ce téléphone
+export function markSeen() {
+  try {
+    localStorage.setItem(KEY, VERSION);
+  } catch {
+    /* ignore */
+  }
+}
+// Nouveautés à montrer à l'ouverture. Première utilisation : rien. Appli déjà utilisée avant la 2.35.0 (qui ne
+// notait pas la version vue) : ce qui a changé depuis la 2.33.0.
+export function pendingNews() {
+  try {
+    const seen = localStorage.getItem(KEY) || (Object.keys(localStorage).some((k) => /^(coffeegeny\.|sb-)/.test(k)) ? '2.33.0' : null);
+    const news = seen ? newsSince(seen) : [];
+    if (!news.length) markSeen();
+    return news;
+  } catch {
+    return [];
+  }
+}

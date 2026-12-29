@@ -26,6 +26,7 @@ const server = createServer((req, res) => {
 await new Promise((ok) => server.listen(0, ok));
 const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
 
+const VERSION = readFileSync(join(ROOT, 'js/version.js'), 'utf8').match(/VERSION = '([^']+)'/)[1];
 const LABEL = 'Brûlerie de Pithecus\nMOKA SIDAMO\nÉthiopie\nSCA 85\n1900-2100 m\nNature\nFloral & fruité : fruits rouges, abricot\nTorréfié le 12/12/2026\nPoids net 250 g';
 // Fausses fonctions du téléphone (vibration, notifications push, lecture d'étiquette), et traces des appels.
 const FAKES = `
@@ -80,12 +81,13 @@ const ONLY = process.env.ONLY;
 // install: true → la popup d'installation peut s'ouvrir (sinon « Ne plus afficher » est déjà choisi) ;
 // query : paramètres ajoutés à l'adresse (raccourcis de l'icône) ; `start` passe avant la connexion,
 // `init` est un script ajouté au chargement de chaque page, `setup` prépare le contexte (fausses réponses…).
-async function scenario(name, run, { locale = 'fr-FR', install = false, query = '', start, init, setup, userAgent } = {}) {
+async function scenario(name, run, { locale = 'fr-FR', install = false, news = false, query = '', start, init, setup, userAgent } = {}) {
   if (ONLY && !name.includes(ONLY)) return;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale, ...(userAgent ? { userAgent } : {}) });
   await ctx.route('**/vendor/supabase.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK }));
   await ctx.addInitScript(FAKES);
   if (!install) await ctx.addInitScript("localStorage.getItem('coffeegeny.web.install') || localStorage.setItem('coffeegeny.web.install', JSON.stringify({ never: true }));");
+  if (!install && !news) await ctx.addInitScript(`localStorage.setItem('coffeegeny.version', '${VERSION}')`);
   if (init) await ctx.addInitScript(init);
   if (setup) await setup(ctx);
   const page = await ctx.newPage();
@@ -820,6 +822,25 @@ await scenario(
     init: `const mm = window.matchMedia.bind(window); window.matchMedia = (q) => (/display-mode: standalone/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q));`,
     start: async (p) => check((await p.locator('.sheet').count()) === 0, 'pas de popup au premier lancement'),
   },
+);
+
+// Première ouverture après une mise à jour : les nouveautés, une seule fois ; on les relit dans les réglages.
+await scenario(
+  'nouveautés après une mise à jour',
+  async (p) => {
+    const pop = await text(p, '.sheet');
+    check(/Nouveautés/.test(pop) && pop.includes(VERSION) && /V60/.test(pop), `nouveautés depuis la dernière version vue : ${pop}`);
+    await p.click('.sheet .btn');
+    await p.clock.runFor(300);
+    check((await p.locator('.sheet').count()) === 0, 'fenêtre fermée');
+    check((await p.evaluate(() => localStorage.getItem('coffeegeny.version'))) === VERSION, 'version vue notée');
+    await p.click('[data-act="go"][data-v="settings"]');
+    await p.clock.runFor(300);
+    await p.click('[data-act="opennews"]');
+    await p.clock.runFor(300);
+    check(/Nouveautés/.test(await text(p, '.sheet')), 'nouveautés dans les réglages');
+  },
+  { news: true, init: "localStorage.getItem('coffeegeny.version') || localStorage.setItem('coffeegeny.version', '2.33.0');" },
 );
 
 await browser.close();
