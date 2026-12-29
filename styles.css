@@ -161,7 +161,7 @@ h2{font-size:21px;font-weight:700;margin:0}
 .hrow{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 10px 12px 14px}
 .tag{width:40px;height:40px;border-radius:12px;background:var(--brand-soft);color:var(--brand);display:flex;align-items:center;justify-content:center;font-weight:750;font-size:12px;flex:none}
 .t1{font-weight:600;font-size:15px}
-.rt{display:flex;align-items:center;gap:2px;flex:none}
+.rt{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px;flex:none;max-width:78px}
 .who{width:26px;height:26px;border-radius:13px;background:var(--other);color:var(--other-ink);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .who.me{background:var(--brand-soft);color:var(--brand)}
 

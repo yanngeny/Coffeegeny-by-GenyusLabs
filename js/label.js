@@ -320,12 +320,16 @@ export function parseLabel(text, roasters = [], now = new Date(), read = null) {
 
   // 3) procédé, assemblage, décaféiné
   const procSrc = strip(tagged.process || '') || flat;
+  // Plusieurs possibles : « Nature, fermentation anaérobie » → « Nature, Anaérobie ».
+  let src = procSrc;
+  const procs = [];
   for (const [p, re] of PROCESSES) {
-    if (re.test(procSrc)) {
-      out.process = p;
-      break;
-    }
+    if (!re.test(src)) continue;
+    procs.push(p);
+    src = src.replace(new RegExp(re.source, 'g'), ' '); // « semi-lavé » ne compte pas aussi comme « lavé »
   }
+  const order = ['Lavé', 'Semi-lavé', 'Honey', 'Nature', 'Moussonné', 'Anaérobie'];
+  if (procs.length) out.process = procs.sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(', ');
   if ((/\b(assemblage|blend|melange)\b/.test(flat) || countries.length > 1) && !out.process) out.process = 'Assemblage';
   if (/\bdeca(f|fe|feine|feinated)?\b|decaffeinated|sans cafeine/.test(flat)) out.decaf = true;
 

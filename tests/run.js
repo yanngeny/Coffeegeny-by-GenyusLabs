@@ -226,6 +226,9 @@ t('étiquettes : cinq vrais paquets photographiés, champs reconnus', () => {
   assert.equal(g.name, 'Ganache');
   // Conseils de conservation et arômes ne sont pas des procédés ; formats au choix : pas de poids deviné.
   assert.equal(parseLabel('Rwanda\nCaramel, miel\nA conserver dans un endroit sec').process, undefined);
+  // Plusieurs procédés, et « semi-lavé » seul.
+  assert.equal(parseLabel('Colombie\nLavé, fermentation anaérobie').process, 'Lavé, Anaérobie');
+  assert.equal(parseLabel('Brésil\nProcédé : semi-lavé').process, 'Semi-lavé');
   assert.equal(parseLabel('Mexique Chiapas\n250g 500g 1kg').bag_weight, undefined);
   assert.equal(parseLabel('Mexique Chiapas\nPoids net 250 g').bag_weight, 250);
 });

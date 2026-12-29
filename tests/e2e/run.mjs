@@ -825,6 +825,51 @@ await scenario(
   },
 );
 
+// Historique : une tasse déjà notée se corrige ; le reste de la tasse ne bouge pas.
+await scenario('historique : modifier une tasse, procédés multiples', async (p) => {
+  await db(p, () => Object.assign(window.__DB.brews.find((b) => b.id === 'b1').params, { cost: 1.08, roasted: '2026-12-17' }));
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.clock.runFor(1500);
+  await p.click('[data-act="go"][data-v="history"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="editbrew"][data-v="b1"]');
+  await p.clock.runFor(300);
+  check((await screen(p)) === 'result' && /Modifier la tasse/.test(await text(p, '.screen')) && /Burundi Kayanza/.test(await text(p, '.screen')), 'tasse rouverte');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/modifier-tasse.png` });
+  await p.click('[data-act="rate"][data-v="4"]');
+  await p.click('[data-act="tclear"][data-v="body"]');
+  await p.click('[data-act="step"][data-v="grind:1"]');
+  await p.click('[data-act="more"]');
+  await p.fill('[data-in="r.notes"]', 'Mieux refroidi');
+  await p.click('[data-act="savebrew"]');
+  await p.clock.runFor(1000);
+  const b = await db(p, () => window.__DB.brews.find((x) => x.id === 'b1'));
+  check(b.rating === 4 && b.taste.body === undefined && b.taste.sweetness === 4 && b.notes === 'Mieux refroidi' && b.params.grind > 18, `tasse corrigée : ${JSON.stringify(b)}`);
+  check(b.params.cost === 1.08 && b.params.roasted === '2026-12-17' && b.params.dose === 18, 'le reste ne bouge pas');
+  check((await screen(p)) === 'history' && /Mieux refroidi/.test(await text(p, '.screen')), 'retour à l’historique');
+  check((await db(p, () => window.__DB.brews.length)) === 5, 'pas de tasse en plus');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/historique.png` });
+  // Retour sans enregistrer : rien ne change.
+  await p.click('[data-act="editbrew"][data-v="b1"]');
+  await p.click('[data-act="rate"][data-v="1"]');
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  check((await screen(p)) === 'history' && (await db(p, () => window.__DB.brews.find((x) => x.id === 'b1').rating)) === 4, 'retour sans enregistrer');
+  // Procédés multiples.
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  await settingsPage(p, 'cafes');
+  await p.click('[data-act="editcoffee"][data-v="c1"]');
+  await p.clock.runFor(500);
+  await p.click('[data-act="proc"][data-v="Lavé"]');
+  await p.click('[data-act="proc"][data-v="Nature"]');
+  await p.click('[data-act="proc"][data-v="Anaérobie"]');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/procedes.png`, fullPage: true });
+  await p.click('[data-act="savecoffee"]');
+  await p.clock.runFor(1000);
+  check((await db(p, () => window.__DB.coffees.find((c) => c.id === 'c1').process)) === 'Nature, Anaérobie', 'deux procédés enregistrés');
+});
+
 // Première ouverture après une mise à jour : les nouveautés, une seule fois ; on les relit dans les réglages.
 await scenario(
   'nouveautés après une mise à jour',

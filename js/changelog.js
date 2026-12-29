@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.38.0',
+    fr: { title: 'corriger une tasse après coup', notes: ['Dans l’historique, le crayon rouvre une de tes tasses : dégustation, arômes, étoiles, note, temps, poids et mouture.', 'Un café peut avoir plusieurs procédés, par exemple « Nature, Anaérobie ». Le lecteur d’étiquettes les remplit aussi.'] },
+    en: { title: 'fix a cup afterwards', notes: ['In the history, the pencil reopens one of your cups: tasting, flavours, stars, note, time, weight and grind.', 'A coffee can have several processes, for example “Natural, Anaerobic”. The label reader fills them in too.'] },
+  },
+  {
     v: '2.37.0',
     fr: { title: 'un lecteur d’étiquettes tout neuf', notes: ['La photo du paquet remplit bien mieux la fiche : nom, torréfacteur, origine, producteur, altitude, variété, note SCA, torréfaction, arômes.', 'Il lit aussi les photos couchées ou sombres, les reflets et le texte en arc de cercle.', 'Toujours sur ton téléphone, rien n’est envoyé. Le lecteur se télécharge une fois (14 Mo) à la première photo.'] },
     en: { title: 'a brand-new label reader', notes: ['A photo of the bag now fills in the coffee sheet much better: name, roaster, origin, producer, altitude, variety, SCA score, roast, flavours.', 'It also reads sideways or dark photos, reflections and curved text.', 'Still on your phone, nothing is sent. The reader is downloaded once (14 MB) with your first photo.'] },

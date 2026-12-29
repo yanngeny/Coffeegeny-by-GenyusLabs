@@ -503,6 +503,10 @@ export default {
   // matériel et méthodes
   Chemex: 'Chemex',
   V60: 'V60',
+  'un ou plusieurs': 'one or more',
+  'Modifier la tasse': 'Edit the cup',
+  'Modifier cette tasse': 'Edit this cup',
+  'Tasse modifiée': 'Cup updated',
   'Lecture de l’étiquette… La première fois, le lecteur se télécharge (14 Mo), puis il reste sur le téléphone.': 'Reading the label… The first time, the reader is downloaded (14 MB), then it stays on your phone.',
   'Voir les nouveautés': 'See what’s new',
   'Nouveautés': 'What’s new',

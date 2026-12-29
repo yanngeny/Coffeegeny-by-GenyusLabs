@@ -186,6 +186,7 @@ function go(screen) {
 }
 function back() {
   stopClock();
+  if (U.run?.editId) U.run = null; // tasse de l'historique ouverte pour modification
   U.sheet = '';
   U.screen = U.stack.pop() || (D().user ? 'matin' : 'auth');
   if (['chrono', 'result', 'done'].includes(U.screen)) U.screen = 'matin';
@@ -208,6 +209,7 @@ export function goBack() {
 }
 const home = () => {
   stopClock();
+  if (U.run?.editId) U.run = null;
   U.stack = [];
   U.sheet = '';
   U.screen = 'matin';
@@ -671,10 +673,12 @@ ${sel.length ? `<div class="chips">${sel.map((id) => `<button class="chip on fl"
 <div class="wheel">${FAMILIES.map((f) => `<button class="fam ${open?.id === f.id ? 'on' : ''}" style="--fc:${f.color}" data-act="flfam" data-v="${f.id}">${E(t(f.name))}</button>`).join('')}</div>
 ${open ? `<div class="chips">${open.notes.map(([id]) => `<button class="chip ${sel.includes(id) ? 'on' : ''}" style="--fc:${open.color}" data-act="flavor" data-v="${id}">${E(noteName(id))}</button>`).join('')}</div>` : ''}`;
 }
+// Poste de la tasse affichée : celui de l'époque quand on modifie une tasse de l'historique.
+const runSetup = () => find('setups', U.run?.setupId) || currentSetup();
 function result() {
   const R = U.run;
   const m = methodOf(R.methodId);
-  const setup = currentSetup();
+  const setup = runSetup();
   const tiles = [];
   if (m.clock) tiles.push(stepper(t(m.clock === 'time' ? 'Temps' : 'Infusion'), m.clock, fmtTime(R.params[m.clock] ?? 0), '', m.clock));
   if (m.ratio === 'out') tiles.push(stepper(t('En tasse'), 'out', fr(num(R.params.out) ?? 0), t('grammes'), 'out'));
@@ -690,7 +694,9 @@ function result() {
       ? `<div class="note ok">${ic('check')}<span>${t('Lu sur la balance : vérifie les valeurs en vert.')}</span></div>`
       : `<div class="note">${t('Rien de lisible sur la photo : corrige à la main, ou')} <button class="lnk inl" data-act="rescan">${t('reprends la photo')}</button>${ocr.available() ? ` ${t('ou')} <button class="lnk inl" data-act="rescan" data-v="gallery">${t('importe-en une')}</button>` : ''}.</div>`
     : '';
-  return `${topBack(t('C’était comment ?'), R.scanned ? `<button class="ib" data-act="rescan" aria-label="${t('Reprendre la photo de la balance')}">${ic('camera')}</button>` : '')}
+  const edited = R.editId ? find('brews', R.editId) : null;
+  return `${topBack(edited ? t('Modifier la tasse') : t('C’était comment ?'), R.scanned ? `<button class="ib" data-act="rescan" aria-label="${t('Reprendre la photo de la balance')}">${ic('camera')}</button>` : '')}
+${edited ? `<p class="sm ctr">${E([find('coffees', edited.coffee_id)?.name, mName(m), dayWord(edited.brewed_at)].filter(Boolean).join(' · '))}</p>` : ''}
 ${readNote}
 <div class="tiles t${tiles.length}">${tiles.join('')}</div>
 ${tnote ? `<div class="tnote ${tnote === 'ok' ? 'ok' : 'warn'}">${fmtTime(secs)} · ${t({ fast: 'trop rapide', slow: 'trop lent', ok: 'dans la cible' }[tnote])} (${tgt[0]}–${tgt[1]} s)</div>` : ''}
@@ -843,7 +849,7 @@ function history() {
       const mine = b.user_id === me();
       const picked = H.cmp?.includes(b.id);
       if (H.cmp) return `${h}<button class="hrow pick ${picked ? 'on' : ''}" data-act="cmppick" data-v="${b.id}" aria-pressed="${picked}"><span class="tag">${picked ? ic('check') : E(methodTag(mName(m)))}</span><span class="grow2"><b>${E(find('coffees', b.coffee_id)?.name || '')}</b><span class="sm">${E(dl)}</span><span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${b.rating ? `<span class="rstars">${stars(b.rating)}</span>` : ''}</span></button>`;
-      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}${H.best ? `<span class="sm">${E(dl)}</span>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${extraction(m, b.params) ? `<span class="sm">${E(extractionLine(m, b.params))}</span>` : ''}${b.rating ? `<span class="rstars" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">${stars(b.rating)}</span>` : ''}${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${(b.flavors || []).length ? `<span class="sm fl">${E(flavorLine(b.flavors))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}<button class="ib x" data-act="sharecup" data-v="${b.id}" aria-label="${t('Partager cette tasse')}">${ic('share')}</button>${mine ? `<button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
+      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}${H.best ? `<span class="sm">${E(dl)}</span>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${extraction(m, b.params) ? `<span class="sm">${E(extractionLine(m, b.params))}</span>` : ''}${b.rating ? `<span class="rstars" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">${stars(b.rating)}</span>` : ''}${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${(b.flavors || []).length ? `<span class="sm fl">${E(flavorLine(b.flavors))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}<button class="ib x" data-act="sharecup" data-v="${b.id}" aria-label="${t('Partager cette tasse')}">${ic('share')}</button>${mine ? `<button class="ib x" data-act="editbrew" data-v="${b.id}" aria-label="${t('Modifier cette tasse')}">${ic('edit')}</button><button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
     })
     .join('');
   const avg = scope === 'coffee' ? tasteAverage(list) : { n: 0 };
@@ -946,7 +952,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 const fmtCode = (c) => String(c || '').replace(/(.{4})(?=.)/g, '$1 ');
 
 /* ---------- formulaires ---------- */
-const isBlend = (p) => ['assemblage', 'blend'].includes(norm(p));
+// Procédés d'un café : « Nature, Anaérobie ».
+const procList = (p) => String(p || '').split(',').map((x) => x.trim()).filter(Boolean);
+const isBlend = (p) => procList(p).some((x) => ['assemblage', 'blend'].includes(norm(x)));
 // Composition d'un assemblage : origine et pourcentage, une ligne par café.
 function blendBlock(F) {
   const rows = F.blend?.length ? F.blend : [{ name: '', pct: '' }];
@@ -987,7 +995,7 @@ ${F.id ? `<div class="grid2">${field(t('Il reste'), 'c.left', F.left, { mode: 'n
 ${
   F.more || F.id
     ? `<div class="grid2">${field(t('Pays'), 'c.country', F.country)}${field(t('Région'), 'c.region', F.region)}</div>
-${field(t('Procédé'), 'c.process', F.process, { wide: true, list: 'procs' })}<datalist id="procs">${PROCESSES.map((p) => `<option value="${E(t(p))}">`).join('')}</datalist>
+${field(t('Procédé'), 'c.process', F.process, { wide: true, ph: t('un ou plusieurs') })}<div class="chips" role="group" aria-label="${t('Procédé')}">${PROCESSES.map((p) => { const on = procList(F.process).some((x) => [norm(p), norm(t(p))].includes(norm(x))); return `<button class="chip ${on ? 'on' : ''}" data-act="proc" data-v="${E(p)}" aria-pressed="${on}">${E(t(p))}</button>`; }).join('')}</div>
 <div class="grid2">${field(t('Altitude'), 'c.altitude', F.altitude, { ph: '1 800 m' })}${field(t('Score SCA'), 'c.sca', F.sca, { mode: 'decimal' })}</div>
 <div class="grid2">${field(t('Variété'), 'c.variety', F.variety)}${field(t('Torréfaction'), 'c.roast', F.roast, { ph: t('moyenne') })}</div>
 ${field(t('Producteur ou ferme'), 'c.producer', F.producer, { wide: true })}
@@ -1357,7 +1365,7 @@ function localizeLabel(found) {
     for (const c of out.country.split(', ')) if (out.name) out.name = out.name.replace(c, t(c));
     out.country = out.country.split(', ').map((c) => t(c)).join(', ');
   }
-  for (const k of ['process', 'roast']) if (out[k]) out[k] = t(out[k]);
+  for (const k of ['process', 'roast']) if (out[k]) out[k] = out[k].split(', ').map((x) => t(x)).join(', ');
   if (out.species) out.species = out.species.replace('100 % ', '100% ');
   if (out.name) out.name = out.name.replace(/^Décaféiné /, `${t('Décaféiné')} `).replace(/^Assemblage$/, t('Assemblage'));
   return out;
@@ -1640,7 +1648,7 @@ const ACT = {
   step: (v) => {
     const [key, dir] = v.split(':');
     const P = U.run.params;
-    const setup = currentSetup();
+    const setup = runSetup();
     const cur = FIELDS[key]?.type === 'time' ? P[key] || 0 : num(P[key]) ?? (key === 'grind' ? 0 : 0);
     const n = Math.max(0, Math.round((cur + +dir * stepOf(key, setup)) * 100) / 100);
     P[key] = n;
@@ -1655,10 +1663,31 @@ const ACT = {
   },
   // Toucher la note déjà choisie l'efface.
   rate: (v) => (U.run.rating = U.run.rating === +v ? null : +v),
+  // Reprendre la notation (et les mesures) d'une de ses tasses depuis l'historique.
+  editbrew: (v) => {
+    const b = find('brews', v);
+    if (!b || b.user_id !== me()) return;
+    const r = find('recipes', b.recipe_id);
+    U.run = { editId: b.id, setupId: b.setup_id, recipeId: b.recipe_id, coffeeId: b.coffee_id, methodId: b.method_id, params: { ...b.params, ...(num(b.params?.tds) ? { tds: fr(num(b.params.tds), 2) } : {}) }, taste: { ...b.taste }, flavors: [...(b.flavors || [])], rating: b.rating || null, notes: b.notes || '', target: targetOf(r, methodOf(b.method_id)) };
+    U.more = !!b.notes;
+    U.flavorFamily = null;
+    go('result');
+  },
   savebrew: () =>
     busy(async () => {
       const R = U.run;
       const m = methodOf(R.methodId);
+      if (R.editId) {
+        // Le reste de la tasse (étapes, coût, paquet, date) ne bouge pas.
+        const { tds: _, ...before } = find('brews', R.editId)?.params || {};
+        const params = { ...before, ...cleanParams(m, R.params) };
+        const tds = num(R.params.tds);
+        if (tds > 0 && tds < 30) params.tds = tds;
+        await data.save('brews', { id: R.editId, params, taste: cleanTaste(R.taste), flavors: cleanFlavors(R.flavors), rating: R.rating || null, notes: String(R.notes || '').trim() });
+        back();
+        flash(t('Tasse modifiée'));
+        return;
+      }
       const recipe = await ensureRecipe(R);
       const params = cleanParams(m, R.params);
       if (num(R.params.tds) > 0 && num(R.params.tds) < 30) params.tds = num(R.params.tds);
@@ -1727,6 +1756,13 @@ const ACT = {
   },
 
   // cafés
+  // Procédé : chaque pastille s'ajoute ou se retire ; un procédé tapé à la main reste.
+  proc: (v) => {
+    const F = U.form;
+    const same = (x) => [norm(v), norm(t(v))].includes(norm(x));
+    const list = procList(F.process);
+    F.process = (list.some(same) ? list.filter((x) => !same(x)) : [...list, t(v)]).join(', ');
+  },
   newcoffee: () => {
     U.form = { id: null, name: '', roaster: '', country: '', region: '', process: '', altitude: '', sca: '', variety: '', roast: '', species: '', profile: '', notes: '', decaf: false, roast_date: '', bag_weight: '', price: '', producer: '', lot: '', harvest: '', blend: [], photo: '', photoChanged: false, status: 'active', more: false, scanned: [] };
     go('coffee');
