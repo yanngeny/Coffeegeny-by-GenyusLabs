@@ -33,6 +33,7 @@ Ensuite, Coffeegeny propose le réglage de la prochaine tasse, avec un visuel du
 
 ## Ce que fait l’appli
 
+- **Premiers pas guidés** : une démo de 30 secondes avec un café d’exemple, sans compte, puis quatre questions (méthodes, machine, moulin, premier paquet) et la première tasse est prête.
 - **Tout sous le pouce** : une barre en bas mène aux paquets, à l’historique, au café du matin, au comptoir et aux réglages ; on peut aussi glisser d’un écran à l’autre.
 - **Mes cafés** : la fraîcheur de chaque paquet et ce qu’il en reste, d’un coup d’œil.
 - **Photo de l’étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes, date de torréfaction, poids du paquet). La lecture se fait dans le téléphone (le lecteur se télécharge une fois, au premier usage) ; seule une miniature peut être gardée comme photo du paquet.

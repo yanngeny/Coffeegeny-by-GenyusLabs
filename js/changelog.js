@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.43.0',
+    fr: { title: 'des premiers pas guidés', notes: ['Une démo de 30 secondes avec un café d’exemple, sans compte. Pour la montrer à quelqu’un : tout en bas des réglages, « Revoir la démo ».', 'À la création d’un compte, quatre questions suffisent : ta façon de faire, ta machine, ton moulin, ton premier paquet. Le catalogue remplit les réglages du moulin.'] },
+    en: { title: 'guided first steps', notes: ['A 30-second demo with a sample coffee, no account needed. To show it to someone: at the very bottom of the settings, “Watch the demo again”.', 'When you create an account, four questions are enough: how you brew, your machine, your grinder, your first bag. The catalogue fills in the grinder’s settings.'] },
+  },
+  {
     v: '2.42.0',
     fr: { title: 'partage tes cafés préférés', notes: ['« Partager ce café », sur sa fiche ou après une tasse à 4 ou 5 étoiles : une belle image avec le torréfacteur, les arômes et ta phrase, et un lien à coller en commentaire.', 'Le lien ouvre la fiche du café et ta recette, sans compte. « Ajouter à mes cafés » range le tout dans l’appli.'] },
     en: { title: 'share your favourite coffees', notes: ['“Share this coffee”, on its page or after a 4 or 5 star cup: a nice image with the roaster, the flavours and your sentence, and a link to paste in a comment.', 'The link opens the coffee’s page and your recipe, no account needed. “Add to my coffees” puts it all in the app.'] },

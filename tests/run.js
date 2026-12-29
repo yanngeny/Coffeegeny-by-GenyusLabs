@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, startingPoint,
-  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearSuggest, gearLabel, splitGear,
+  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearSuggest, gearSearch, gearLabel, splitGear,
   costPerCup, money, cleanBlend, blendLine, blendTotal, stars, ratingAverage, extraction, extractionLine, tdsRange, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
@@ -860,6 +860,17 @@ t('traduction : chaque texte de l’appli existe en anglais', () => {
     assert.equal(ph(EN[k]), ph(k), `paramètres différents : ${k}`);
     assert.equal(EN[k].includes('<br>'), k.includes('<br>'), `retour à la ligne : ${k}`);
   }
+});
+
+t('catalogue : recherche pendant la frappe', () => {
+  const g = (kind, brand, model, verified = true) => ({ kind, brand, model, verified });
+  const C = [g('machine', 'Lelit', 'Anna PL41TEM'), g('machine', 'Lelit', 'Anna PL41EM'), g('machine', 'Lelit', 'Mara X'), g('machine', 'Sage', 'Barista Express'), g('grinder', 'DF', 'DF54'), g('grinder', 'DF', 'DF54W'), g('grinder', 'Eureka', 'Mignon', false)];
+  const find = (k, q) => gearSearch(C, k, q).map((x) => x.model);
+  assert.deepEqual(find('machine', 'lelit an'), ['Anna PL41EM', 'Anna PL41TEM']);
+  assert.deepEqual(find('machine', 'BREVILLE bar'), ['Barista Express']);
+  assert.deepEqual(find('grinder', 'df5'), ['DF54', 'DF54W']);
+  assert.deepEqual(find('grinder', 'd'), []);
+  assert.deepEqual(find('grinder', 'mignon'), [], 'ajouts non vérifiés ignorés');
 });
 
 t('version web : lien de recette, installation proposée, miniature', () => {

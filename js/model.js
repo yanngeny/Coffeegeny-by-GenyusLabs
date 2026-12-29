@@ -512,6 +512,19 @@ function editDistance(a, b, max) {
   }
   return prev[b.length];
 }
+// Recherche pendant la frappe (« lelit an ») : les modèles qui contiennent tous les mots, les plus proches d'abord.
+export function gearSearch(catalog, kind, text, limit = 4) {
+  const words = tokens(text).map((w) => gearKey(w)).filter(Boolean);
+  if (words.join('').length < 2) return [];
+  const all = gearKey(text);
+  return catalog
+    .filter((g) => g.kind === kind && g.verified !== false)
+    .map((g) => ({ g, k: gearKey(gearLabel(g)), m: gearKey(g.model) }))
+    .filter(({ k }) => words.every((w) => k.includes(w)) || k.includes(all))
+    .sort((a, b) => (b.k.startsWith(all) || b.m.startsWith(all)) - (a.k.startsWith(all) || a.m.startsWith(all)) || a.k.length - b.k.length || a.k.localeCompare(b.k))
+    .slice(0, limit)
+    .map(({ g }) => g);
+}
 export function gearSuggest(catalog, kind, text) {
   const k = gearKey(text);
   if (!k || k.length < 4 || findGear(catalog, kind, text)) return null;

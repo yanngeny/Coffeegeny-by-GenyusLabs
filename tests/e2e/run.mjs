@@ -80,8 +80,9 @@ const ONLY = process.env.ONLY;
 // Ouvre l'appli sur un compte neuf avec le foyer type ; `run` déroule le scénario.
 // install: true → la popup d'installation peut s'ouvrir (sinon « Ne plus afficher » est déjà choisi) ;
 // query : paramètres ajoutés à l'adresse (raccourcis de l'icône) ; `start` passe avant la connexion,
+// first: true → `run` part du compte tout neuf, sans foyer ni données ;
 // `init` est un script ajouté au chargement de chaque page, `setup` prépare le contexte (fausses réponses…).
-async function scenario(name, run, { locale = 'fr-FR', install = false, news = false, splash = false, query = '', start, init, setup, userAgent } = {}) {
+async function scenario(name, run, { locale = 'fr-FR', install = false, news = false, splash = false, query = '', first = false, start, init, setup, userAgent } = {}) {
   if (ONLY && !name.includes(ONLY)) return;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale, ...(userAgent ? { userAgent } : {}) });
   await ctx.route('**/vendor/supabase.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK }));
@@ -101,10 +102,20 @@ async function scenario(name, run, { locale = 'fr-FR', install = false, news = f
     await page.goto(BASE + query);
     await page.clock.runFor(1500);
     if (start) await start(page);
+    if (await page.locator('[data-act="amode"][data-v="in"]').count()) await page.click('[data-act="amode"][data-v="in"]');
+    await page.clock.runFor(200);
     await page.click('[data-act="google"]');
     await page.clock.runFor(1500);
+    if (first) {
+      await run(page, ctx);
+      if (errors.length) throw new Error(`erreur JavaScript : ${errors[0]}`);
+      results.push([true, name, Date.now() - t0]);
+      return;
+    }
     await page.click('[data-act="mkhouse"]');
     await page.clock.runFor(1500);
+    await page.click('[data-act="wzskip"]'); // premiers pas : plus tard
+    await page.clock.runFor(300);
     await page.evaluate(SEED, await page.evaluate(() => window.__DB.households[0].id));
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.clock.runFor(1500);
@@ -1218,7 +1229,7 @@ await scenario('SOS : répondre par le lien, sans compte', async () => {}, {
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/sos-merci.png` });
     await p.click('[data-act="sosleave"]');
     await tick();
-    check((await p.locator('[data-act="google"]').count()) === 1, 'écran de connexion ensuite');
+    check((await p.locator('[data-act="demo"]').count()) === 1, 'première page ensuite');
   },
 });
 await scenario('SOS : lien terminé', async () => {}, {
@@ -1328,6 +1339,179 @@ await scenario('café partagé : lien abîmé', async () => {}, {
     await p.clock.runFor(300);
   },
 });
+
+// Première ouverture : la démo, puis les quatre questions.
+const demo = async (p, shot) => {
+  const tick = (ms = 400) => p.clock.runFor(ms);
+  check((await screen(p)) === 'demo1' && /Kayanza/.test(await text(p, 'main')), 'démo : le matin');
+  await shot('demo-1');
+  await p.click('.launch');
+  await tick(4000);
+  check(/20,6/.test((await text(p, '#dsecs')).replace(/\s/g, '')), `démo : chrono ${await text(p, '#dsecs')}`);
+  await shot('demo-2');
+  await p.click('.stop');
+  await tick();
+  check(/trop rapide/.test(await text(p, 'main')), 'démo : dégustation');
+  await p.locator('[data-in="dm.acidity"]').fill('5');
+  check((await text(p, '#dv-acidity')) === '5 / 5', 'démo : curseur');
+  await shot('demo-3');
+  await p.click('main [data-act="demogo"]');
+  await tick();
+  check(/Affine la mouture à 17/.test(await text(p, 'main')) && /trop acide/.test(await text(p, 'main')), 'démo : conseil');
+  await shot('demo-4');
+};
+await scenario(
+  'premiers pas : démo avant le compte, quatre questions, première tasse',
+  async (p) => {
+    const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(250), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
+    const tick = (ms = 500) => p.clock.runFor(ms);
+    check((await screen(p)) === 'household', `démo pas rejouée : ${await screen(p)}`);
+    await shot('wiz-0');
+    await p.click('[data-act="mkhouse"]');
+    await tick(1500);
+    check((await p.locator('.wtile').count()) === 6 && (await p.locator('[data-act="wznext"]').isDisabled()), 'question 1');
+    await p.click('[data-act="wzmethod"][data-v="m-espresso"]');
+    await p.click('[data-act="wzmethod"][data-v="m-v60"]');
+    await shot('wiz-1');
+    await p.click('[data-act="wznext"]');
+    await tick();
+    await p.fill('[data-in="wz.q_machine"]', 'lelit an');
+    check((await p.locator('.wrow').first().innerText()) === 'Lelit Anna PL41EM', 'recherche de la machine');
+    await shot('wiz-2');
+    await p.click('.wrow >> nth=0');
+    await tick();
+    await p.click('[data-act="wznext"]');
+    await tick();
+    await p.fill('[data-in="wz.q_grinder"]', 'df5');
+    await p.click('.wrow >> nth=0');
+    await tick();
+    check(/On connaît ce moulin/.test(await text(p, 'main')) && /Sans cran, de 0 à 90/.test(await text(p, 'main')), `moulin connu : ${await text(p, 'main')}`);
+    await shot('wiz-3');
+    await p.click('[data-act="wznext"]');
+    await tick(900);
+    let s = await p.evaluate(() => window.__DB.setups);
+    check(s.length === 1 && s[0].grinder_id === 'g-df54' && s[0].grind_stepless === true && s[0].methods.join() === 'm-espresso,m-v60', JSON.stringify(s));
+    // Étiquette lue, puis retour en arrière : le poste est modifié, pas doublé.
+    await p.click('[data-act="photosrc"]');
+    await tick();
+    const chooser = p.waitForEvent('filechooser');
+    await p.click('.sheet [data-act="scanlabel"][data-v="gallery"]');
+    await (await chooser).setFiles(new URL('../../icons/icon-192.png', import.meta.url).pathname);
+    await until(p, () => /Lu sur l/.test(document.querySelector('main').innerText), 'étiquette lue');
+    await shot('wiz-4');
+    check(/SIDAMO/i.test(await p.inputValue('[data-in="c.name"]')), 'nom lu');
+    await p.click('[data-act="wzback"]');
+    await tick();
+    await p.click('[data-act="wznext"]');
+    await tick(900);
+    s = await p.evaluate(() => window.__DB.setups);
+    check(s.length === 1 && /SIDAMO/i.test(await p.inputValue('[data-in="c.name"]')), 'retour sans doublon ni perte');
+    await p.click('[data-act="wznext"]');
+    await tick(1200);
+    check(/Tout est prêt/.test(await text(p, 'main')) && /Lelit Anna PL41EM · DF DF54/.test(await text(p, 'main')), `résumé : ${await text(p, 'main')}`);
+    await p.fill('[data-in="wz.grind"]', 'abc');
+    await p.click('[data-act="wzdone"][data-v="go"]');
+    await tick();
+    check(/doit être un nombre/.test(await text(p, '.toast')), 'mouture refusée');
+    await p.fill('[data-in="wz.grind"]', '18,5');
+    await shot('wiz-5');
+    await p.click('[data-act="wzdone"][data-v="go"]');
+    await tick(1200);
+    check((await screen(p)) === 'chrono', `première tasse lancée : ${await screen(p)}`);
+    const d = await p.evaluate(() => ({ c: window.__DB.coffees.length, r: window.__DB.recipes, p: window.__DB.profiles.find((x) => x.id === 'u-yann') }));
+    check(d.c === 1 && d.r.length === 1 && d.r[0].params.grind === 18.5 && d.p.current_recipe_id === d.r[0].id && d.p.current_coffee_id, JSON.stringify(d));
+  },
+  {
+    first: true,
+    init: 'window.__newUser = true;',
+    start: async (p) => {
+      const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(250), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
+      await shot('demo-0');
+      await p.click('[data-act="demo"]');
+      await p.clock.runFor(300);
+      await demo(p, shot);
+      await p.click('.btn.big');
+      await p.clock.runFor(300);
+      check((await screen(p)) === 'auth' && (await p.locator('[data-in="a.name"]').count()) === 1, 'création de compte après la démo');
+    },
+  },
+);
+await scenario(
+  'premiers pas : démo ouverte toute seule, moulin intégré, bouton Retour, plus tard',
+  async (p) => {
+    const tick = (ms = 500) => p.clock.runFor(ms);
+    await demo(p, async () => {});
+    await p.goBack();
+    await tick();
+    check((await screen(p)) === 'demo3', `Retour dans la démo : ${await screen(p)}`);
+    await p.click('[data-act="demoskip"]');
+    await tick();
+    check((await screen(p)) === 'household', 'accueil après la démo');
+    await p.click('[data-act="mkhouse"]');
+    await tick(1500);
+    await p.click('[data-act="wzmethod"][data-v="m-espresso"]');
+    await p.click('[data-act="wznext"]');
+    await tick();
+    await p.fill('[data-in="wz.q_machine"]', 'barista exp');
+    await p.click('.wrow >> nth=0');
+    await tick();
+    await p.click('[data-act="wzbuiltin"]');
+    await tick();
+    await p.click('[data-act="wznext"]');
+    await tick(900);
+    const s = await p.evaluate(() => window.__DB.setups[0]);
+    check(s.grinder_builtin === true && s.grinder_id === 'g-sage-be' && s.grind_max === 16, `moulin intégré : ${JSON.stringify(s)}`);
+    check((await p.locator('[data-in="c.name"]').count()) === 1, 'question du moulin sautée');
+    await p.click('[data-act="wzskip"]');
+    await tick();
+    check((await screen(p)) === 'matin' && /Ajoute ton premier paquet/.test(await text(p, 'main')), 'paquet plus tard');
+    await p.click('[data-act="go"][data-v="settings"]');
+    await tick();
+    await p.click('[data-act="demo"]');
+    await tick();
+    await p.click('[data-act="demoskip"]');
+    await tick();
+    check((await screen(p)) === 'settings', 'démo revue depuis les réglages');
+  },
+  { first: true, init: 'window.__newUser = true;' },
+);
+await scenario(
+  'premiers pas : moulin inconnu, sans machine, café à la main',
+  async (p) => {
+    const tick = (ms = 500) => p.clock.runFor(ms);
+    check((await screen(p)) === 'household', 'compte ancien : pas de démo');
+    await p.click('[data-act="hascode"]');
+    await tick();
+    check((await p.locator('[data-in="h.code"]').count()) === 1, 'champ du code');
+    await p.click('[data-act="mkhouse"]');
+    await tick(1500);
+    await p.click('[data-act="wzmethod"][data-v="m-piston"]');
+    await p.click('[data-act="wznext"]');
+    await tick();
+    await p.fill('[data-in="wz.q_grinder"]', 'Moulin <b>Mystère</b>');
+    await p.click('[data-act="wznext"]');
+    await tick();
+    check(/Comment se règle-t-il/.test(await text(p, 'main')) && /Moulin <b>Mystère<\/b>/.test(await text(p, '.wlist')), 'moulin inconnu : on demande');
+    await p.fill('[data-in="wz.step"]', '1');
+    await p.fill('[data-in="wz.min"]', '1');
+    await p.fill('[data-in="wz.max"]', '40');
+    await p.click('[data-act="wznext"]');
+    await tick(900);
+    const s = await p.evaluate(() => window.__DB.setups[0]);
+    check(s.grind_step === 1 && s.grind_max === 40 && !s.grinder_id && s.machine === '', JSON.stringify(s));
+    await p.click('[data-act="wznext"]');
+    await tick();
+    check(/Donne un nom au café/.test(await text(p, '.toast')), 'nom demandé');
+    await p.fill('[data-in="c.name"]', 'Kayanza');
+    await p.click('[data-act="wznext"]');
+    await tick(1200);
+    check(/Tout est prêt/.test(await text(p, 'main')) && /30 g/.test(await text(p, 'main')), 'recette piston');
+    await p.click('[data-act="wzdone"] >> nth=1');
+    await tick(900);
+    check((await screen(p)) === 'matin' && /Kayanza/.test(await text(p, 'main')) && /30 g/.test(await text(p, 'main')), 'écran du matin');
+  },
+  { first: true },
+);
 
 await browser.close();
 server.close();

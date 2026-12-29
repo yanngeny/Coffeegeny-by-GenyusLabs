@@ -1,6 +1,11 @@
 // Icônes (tracés simples, contour 2 px, hors ligne) et logo.
 const P = {
   cup: '<path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3v3M12 3v3"/>',
+  dripper: '<path d="M4 5h16l-6 9h-4z"/><path d="M12 14v3M7 20h10"/>',
+  press: '<path d="M7 8h10v12H7zM12 3v10M8 13h8M10 3h4M17 11h2.5v5H17"/>',
+  aero: '<path d="M8 9h8v9H8zM10 9V3h4v6M6 18h12M10 21h4"/>',
+  moka: '<path d="M8 11 6.5 4h10L16 11zM8 11l-1.5 9h11L16 11M16.5 5.5 20 7l-1 5M12 4V2.5"/>',
+  drip: '<path d="M5 3h12v4H5zM7 7v3h8V7M6 20l1-8h8l1 8zM16 13h3v5h-3"/>',
   dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   bean: '<ellipse cx="12" cy="12" rx="6" ry="9" transform="rotate(35 12 12)"/><path d="M8.5 18c1.5-4 5.5-8 7-12"/>',
