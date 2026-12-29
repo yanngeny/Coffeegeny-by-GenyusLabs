@@ -1014,13 +1014,42 @@ const nextMonday = () => {
   return localDay(x);
 };
 const localDay = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-function spotPage() {
+// Administration : à part du reste des réglages, avec sa couleur et un rappel sur chaque écran, pour ne jamais confondre
+// ce qui change chez soi et ce qui change chez tout le monde.
+function needAdmin() {
   const C = U.cpt;
-  if (!C.admin) return '';
-  if (!C.adm) {
-    if (!C.admLoad) C.admLoad = cpt.admin().then((x) => (C.adm = x)).catch((e) => flash(e.message)).finally(() => ((C.admLoad = null), render()));
+  if (C.adm || C.admLoad || C.admErr) return;
+  C.admLoad = cpt
+    .admin()
+    .then((x) => (C.adm = x))
+    .catch((e) => (C.admErr = e.message))
+    .finally(() => {
+      C.admLoad = null;
+      if (U.screen === 'settings' || setPage()) render();
+    });
+}
+function adminGroup(row) {
+  needAdmin();
+  const n = U.cpt.adm?.reports.length;
+  const live = U.cpt.spot || U.cpt.adm?.spotlights.find((s) => s.starts_on <= localDay(new Date()) && localDay(new Date()) < s.ends_on);
+  return `<div class="sgroup adm"><span class="sg-t">${ic('shield')}${t('Administration')}</span><span class="sm">${t('Ici, tu modifies l’appli pour tout le monde. Au-dessus, seulement pour toi et ton foyer.')}</span><div class="slist">${row('avant', 'star', live ? t('En ce moment : {name}', { name: live.roaster }) : t('Personne en ce moment'))}${row('signal', 'info', n === undefined ? '' : n ? tn(n, '{n} tasse à regarder', '{n} tasses à regarder') : t('Aucun signalement.'))}</div></div>`;
+}
+function adminPage(body) {
+  const C = U.cpt;
+  if (C.me === undefined && !C.admin) {
+    needMine();
     return `<p class="sm ctr">${t('Chargement…')}</p>`;
   }
+  if (!C.admin) return `<div class="card empty"><b>${t('Réservé aux administrateurs')}</b></div>`;
+  needAdmin();
+  return `<div class="admbar" role="note">${ic('users')}<span>${t('Administration : ce que tu fais ici se voit chez tout le monde.')}</span></div>${C.adm ? body() : `<p class="sm ctr">${C.admErr ? E(C.admErr) : t('Chargement…')}</p>`}`;
+}
+function reportsPage() {
+  return `<p class="sm">${t('Une tasse signalée par 3 personnes se masque toute seule, en attendant ta décision. « Laisser » la remet dans le fil, « Masquer » la retire pour tout le monde.')}</p>
+${U.cpt.adm.reports.map((x) => `<div class="card col"><b>${E([x.coffee, x.roaster].filter(Boolean).join(' · ') || x.method)}</b><span class="sm">${E(x.handle)} · ${tn(x.n, '{n} signalement', '{n} signalements')}${x.hidden ? ` · ${t('masquée')}` : ''}</span><div class="chips"><button class="chip" data-act="review" data-v="${x.post_id}:0">${t('Laisser')}</button><button class="chip" data-act="review" data-v="${x.post_id}:1">${t('Masquer')}</button></div></div>`).join('') || `<div class="card empty"><b>${t('Aucun signalement.')}</b></div>`}`;
+}
+function spotPage() {
+  const C = U.cpt;
   U.spot ||= { coffee: '', intro: '', shop_url: '', starts_on: nextMonday(), sponsored: false };
   const S = U.spot;
   const now = localDay(new Date());
@@ -1033,10 +1062,8 @@ function spotPage() {
 <label class="chk"><input type="checkbox" data-in="sp.sponsored" ${S.sponsored ? 'checked' : ''}> ${t('C’est une publicité payée')}</label>
 <span class="sm">${t('Affichée 7 jours, puis retirée toute seule. La fiche et la photo du café sont reprises telles quelles.')}</span>
 <button class="btn" data-act="savespot" ${U.busy ? 'disabled' : ''}>${t('Programmer')}</button></div>
-${C.adm.spotlights.map((s) => `<div class="card cperson"><span class="grow2"><b>${E(s.roaster)}</b><span class="sm">${E(s.coffee?.name || '')} · ${day(s.starts_on)} – ${day(s.ends_on)}${s.starts_on <= now && now < s.ends_on ? ` · ${t('en ce moment')}` : ''}</span></span><button class="ib x" data-act="delspot" data-v="${s.id}" aria-label="${t('Supprimer')}">${ic('trash')}</button></div>`).join('')}
-<div class="card col"><b>${t('Signalements')}</b>${C.adm.reports.map((x) => `<div class="row"><span class="grow2"><span class="t1">${E(x.handle)}</span><span class="sm">${E([x.coffee, x.roaster, x.method].filter(Boolean).join(' · '))} · ${tn(x.n, '{n} signalement', '{n} signalements')}${x.hidden ? ` · ${t('masquée')}` : ''}</span></span><button class="chip" data-act="review" data-v="${x.post_id}:0">${t('Laisser')}</button><button class="chip" data-act="review" data-v="${x.post_id}:1">${t('Masquer')}</button></div>`).join('') || `<span class="sm">${t('Aucun signalement.')}</span>`}</div>`;
+${C.adm.spotlights.map((s) => `<div class="card cperson"><span class="grow2"><b>${E(s.roaster)}</b><span class="sm">${E(s.coffee?.name || '')} · ${day(s.starts_on)} – ${day(s.ends_on)}${s.starts_on <= now && now < s.ends_on ? ` · ${t('en ce moment')}` : ''}</span></span><button class="ib x" data-act="delspot" data-v="${s.id}" aria-label="${t('Supprimer')}">${ic('trash')}</button></div>`).join('')}`;
 }
-
 /* ---------- barre du bas ---------- */
 // Seulement sur ses quatre écrans : pas pendant une tasse, ni sur le conseil qui la suit, ni sur une fiche.
 function tabBar() {
@@ -1124,7 +1151,8 @@ function settings() {
       compte: () => card('user', t('Mon compte'), `${field(t('Prénom'), 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">${t('Se déconnecter')}</button>`),
       postes: () => card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.grinder_builtin ? `${s.machine} (${t('moulin intégré')})` : s.machine, s.grinder_builtin ? '' : s.grinder, s.basket, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`),
       comptoir: pseudoPage,
-      avant: spotPage,
+      avant: () => adminPage(spotPage),
+      signal: () => adminPage(reportsPage),
       mesure: () => measurePage(setup),
       foyer: () => card('users', t('Foyer'), `${data.isOwner() ? field(t('Nom du foyer'), 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
 <span class="sm">${t('Pour partager tes cafés et tes recettes, donne ce code à l’autre personne : elle le saisit à la création de son compte. Ne le publie pas.')}</span>
@@ -1156,9 +1184,10 @@ ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share"
 <button class="sprofile" data-act="go" data-v="set-compte"><span class="who me">${E((myName() || '?')[0].toUpperCase())}</span><span class="sr-t"><b>${E(myName() || t('sans prénom'))}</b><span class="sm">${E([d.household?.name, tn(n, '{n} membre', '{n} membres'), langPref() ? LANGS[langPref()] : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>
 ${supa.isWeb() ? webCard() : ''}
 ${group(t('Mon café'), [row('postes', 'home', setup ? [setup.name, setup.machine, setup.grinder].filter(Boolean).join(' · ') : ''), row('mesure', 'clock', measure)])}
-${group(t('Partage'), [row('comptoir', 'cup', U.cpt.me ? U.cpt.me.handle : t('Pour publier tes tasses au comptoir')), row('foyer', 'users', [tn(n, '{n} membre', '{n} membres'), t('code d’invitation')].join(' · ')), row('communaute', 'globe', d.household?.share_community ? t('Partage des réglages activé') : t('Partage des réglages désactivé')), row('recette', 'share', t('Coller un lien ou un code')), U.cpt.admin ? row('avant', 'star', t('Mise en avant et signalements')) : ''])}
+${group(t('Partage'), [row('comptoir', 'cup', U.cpt.me ? U.cpt.me.handle : t('Pour publier tes tasses au comptoir')), row('foyer', 'users', [tn(n, '{n} membre', '{n} membres'), t('code d’invitation')].join(' · ')), row('communaute', 'globe', d.household?.share_community ? t('Partage des réglages activé') : t('Partage des réglages désactivé')), row('recette', 'share', t('Coller un lien ou un code'))])}
 ${group(t('Sur ce téléphone'), [notificationsAvailable() ? row('rappels', 'bell', remindersOn() ? t('Activés') : t('Désactivés')) : '', row('langue', 'lang', langPref() ? LANGS[langPref()] : t('Automatique'))])}
 ${group(t('Mes données'), [row('exports', 'download', t('Carnet PDF, tasses et cafés en CSV')), row('donnees', 'shield', t('Sauvegarde, restauration, suppression'))])}
+${U.cpt.admin ? adminGroup(row) : ''}
 ${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : Coffeegeny se met à jour toute seule.')}</span><button class="lnk" data-act="opennews">${t('Voir les nouveautés')}</button>${credits()}`)}
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
 }
@@ -2244,16 +2273,19 @@ const ACT = {
       if (Number.isNaN(+start)) throw new Error(t('Choisis une date de début'));
       const end = new Date(start);
       end.setDate(end.getDate() + 7);
+      const name = find('roasters', c.roaster_id)?.name || '';
+      const from = start.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
+      if (!window.confirm(t('Afficher {name} chez tous les utilisateurs pendant 7 jours, à partir du {day} ?', { name, day: from }))) return;
       const coffee = {};
       for (const k of COFFEE_KEYS) if (c[k]) coffee[k] = c[k];
       const photo = await data.getPhoto(c.id).catch(() => '');
-      await cpt.saveSpotlight({ starts_on: localDay(start), ends_on: localDay(end), roaster: find('roasters', c.roaster_id)?.name || '', intro: S.intro.trim(), shop_url: S.shop_url.trim(), coffee, photo: photo || '', sponsored: !!S.sponsored });
+      await cpt.saveSpotlight({ starts_on: localDay(start), ends_on: localDay(end), roaster: name, intro: S.intro.trim(), shop_url: S.shop_url.trim(), coffee, photo: photo || '', sponsored: !!S.sponsored });
       U.spot = null;
       Object.assign(U.cpt, { adm: await cpt.admin(), at: 0 });
       flash(t('Mise en avant programmée'));
     }),
   delspot: (v) => {
-    if (!window.confirm(t('Supprimer cette mise en avant ?'))) return;
+    if (!window.confirm(t('Supprimer cette mise en avant pour tout le monde ?'))) return;
     return busy(async () => {
       await cpt.deleteSpotlight(v);
       Object.assign(U.cpt, { adm: await cpt.admin(), at: 0 });

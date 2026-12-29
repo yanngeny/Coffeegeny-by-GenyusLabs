@@ -497,3 +497,14 @@ label.chk.left input{margin-top:2px;flex:none}
 .swt.on{background:#7a3e1d}
 .swt.on::after{transform:translateX(20px)}
 @media (prefers-reduced-motion:reduce){.pop{animation:none}.swt,.swt::after{transition:none}}
+
+/* administration : une couleur à elle, absente du reste de l'appli */
+:root{--adm:#1e4a73;--adm-soft:#e3edf7}
+@media (prefers-color-scheme:dark){:root{--adm:#a8c8ea;--adm-soft:#1b2b3d}}
+.adm{background:var(--adm-soft);border-radius:22px;padding:14px;margin-top:10px}
+.adm .sg-t{display:flex;align-items:center;gap:7px;color:var(--adm);padding-left:2px}
+.adm .sg-t .ic{width:18px;height:18px}
+.adm .stile{background:var(--adm-soft);color:var(--adm)}
+.admbar{display:flex;align-items:center;gap:10px;background:var(--adm-soft);color:var(--adm);border-radius:16px;padding:12px 14px;font-size:14.5px;font-weight:650;line-height:1.35}
+.admbar~.card .btn{background:var(--adm);color:var(--bg)}
+.fld select{border:0;background:var(--card);color:inherit;font:inherit;font-weight:600;padding:4px 0;width:100%;min-height:30px}

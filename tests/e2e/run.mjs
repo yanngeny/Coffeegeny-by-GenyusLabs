@@ -1005,7 +1005,7 @@ await scenario('comptoir : publier, réagir, chercher, essayer, bloquer', async 
   check(!/max\.expresso/.test(await text(p, 'main')), 'bloqué : plus dans le fil');
   await settingsPage(p, 'comptoir');
   await tick(500);
-  check((await p.locator('[data-v="set-avant"]').count()) === 0, 'mise en avant réservée à l’administrateur');
+  check((await p.locator('.adm, [data-v="set-avant"], [data-v="set-signal"]').count()) === 0, 'mise en avant réservée à l’administrateur');
   check(/max\.expresso/.test(await text(p, 'main')), 'liste des personnes bloquées');
   await shot('cpt-reglages');
   await p.click('[data-act="unblock"]');
@@ -1022,8 +1022,11 @@ await scenario(
     const tick = (ms = 500) => p.clock.runFor(ms);
     await p.click('[data-act="go"][data-v="settings"]');
     await tick();
+    check((await p.locator('.adm .srow').count()) === 2 && /pour tout le monde/.test(await text(p, '.adm')) && (await p.locator('.sgroup:not(.adm) [data-v="set-avant"]').count()) === 0, 'rubrique Administration à part');
+    if (process.env.SHOTS) await p.locator('.adm').scrollIntoViewIfNeeded(), await p.waitForTimeout(250), await p.screenshot({ path: `${process.env.SHOTS}/adm-reglages.png` });
     await p.click('[data-act="go"][data-v="set-avant"]');
     await tick();
+    check(/chez tout le monde/.test(await text(p, '.admbar')), 'rappel en haut de l’écran');
     await p.selectOption('[data-in="sp.coffee"]', 'c1');
     await p.fill('[data-in="sp.intro"]', 'Une petite maison près de chez nous.');
     await p.fill('[data-in="sp.shop_url"]', 'http://pas-securise.example');
@@ -1033,6 +1036,7 @@ await scenario(
     await p.fill('[data-in="sp.shop_url"]', 'https://boutique.example/burundi');
     await p.click('[data-act="savespot"]');
     await tick(900);
+    if (process.env.SHOTS) await p.waitForTimeout(250), await p.screenshot({ path: `${process.env.SHOTS}/adm-avant.png` });
     const s = await p.evaluate(() => window.__CPT.spot);
     check(s && s.roaster === 'Les Cafés Félix' && s.coffee.name === 'Burundi Kayanza' && !('notes' in s.coffee) && (new Date(s.ends_on) - new Date(s.starts_on)) / 864e5 === 7, `mise en avant : ${JSON.stringify(s)}`);
     await p.click('[data-act="back"]');

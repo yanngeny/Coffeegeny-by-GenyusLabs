@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.40.1',
+    fr: { title: 'des réglages mieux rangés', notes: ['Les outils d’administration du comptoir ont leur propre rubrique, bien séparée de tes réglages. Elle n’apparaît que chez les administrateurs.'] },
+    en: { title: 'tidier settings', notes: ['The counter’s administration tools have their own section, clearly separate from your settings. Only administrators see it.'] },
+  },
+  {
     v: '2.40.0',
     fr: { title: 'le comptoir ouvre', notes: ['Un nouvel écran, « Comptoir » : les tasses publiées par les autres, et leur recette à essayer en un geste.', 'Après ta tasse, touche « Publier au comptoir ». Rien n’est publié sans ton accord, et jamais ton prénom, ton e-mail ni tes notes.', 'Offre un ☕, suis quelqu’un, trouve ceux qui ont le même moulin ou la même machine que toi.'] },
     en: { title: 'the counter opens', notes: ['A new screen, “Counter”: cups shared by others, and their recipe to try in one tap.', 'After your cup, tap “Share at the counter”. Nothing is shared without your say, and never your first name, email or notes.', 'Offer a ☕, follow someone, find people with the same grinder or machine as you.'] },
