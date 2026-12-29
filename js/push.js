@@ -5,7 +5,7 @@
 import { sb } from './supa.js';
 
 // Clé publique VAPID (la clé privée reste dans les secrets de la fonction Edge). Vide : rappels indisponibles.
-export const VAPID_PUBLIC_KEY = '';
+export const VAPID_PUBLIC_KEY = 'BIQmOayIfn0Fks-Y88-9GfPS-3czgS6mpYaOLwatyM2GC0Sq7iiDeVO7-rlezXPZ8itAvT1rcxtjx9OLG-nUxRs';
 const vapid = () => (typeof window !== 'undefined' && window.__VAPID) || VAPID_PUBLIC_KEY; // les tests posent window.__VAPID
 
 const b64ToBytes = (b64) => {
