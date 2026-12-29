@@ -5,7 +5,7 @@ import * as supa from './supa.js';
 import {
   FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, TASTE_HELP, HELP, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
   headline, summary, targetOf, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
-  freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
+  freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, gearSuggest, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
   SET_PAGES,
 } from './model.js';
 import { radar, ratedCount } from './radar.js';
@@ -1069,9 +1069,15 @@ const gearList = (kind, id) => `<datalist id="${id}">${D().catalog.filter((g) =>
 // Nom du moulin saisi dans le formulaire de poste : celui de la machine quand le moulin y est intégré.
 const formGrinder = (F) => (F.grinder_builtin ? F.machine : F.grinder);
 function gearNote(F) {
-  const unknown = [['grinder', formGrinder(F)], ['machine', F.machine]].filter(([k, v], i, all) => String(v || '').trim() && !findGear(D().catalog, k, v) && !(i === 1 && F.grinder_builtin && all[0][1] === v));
-  if (!unknown.length) return formGrinder(F) && findGear(D().catalog, 'grinder', formGrinder(F)) ? `<span class="sm">${ic('check')} ${t('Moulin du catalogue commun : ses réglages pourront être comparés à ceux de la communauté.')}</span>` : '';
-  return `<span class="sm">${t('{x} n’est pas encore dans notre catalogue : on le vérifie et on l’ajoute. En attendant, ce poste marche normalement, seuls les réglages de la communauté ne sont pas proposés.', { x: unknown.map(([, v]) => `« ${E(String(v).trim())} »`).join(t(' et ')) })}</span>`;
+  const fields = [['grinder', formGrinder(F)], ['machine', F.machine]].filter(([k, v], i, all) => String(v || '').trim() && !findGear(D().catalog, k, v) && !(i === 1 && F.grinder_builtin && all[0][1] === v));
+  // Nom proche d'un modèle du catalogue (mot oublié, faute de frappe) : on propose le bon nom, d'un appui.
+  const close = fields.map(([k, v]) => [k, v, gearSuggest(D().catalog, k, v)]).filter(([, , g]) => g);
+  const unknown = fields.filter(([k]) => !close.some(([c]) => c === k));
+  const tips = close
+    .map(([k, v, g]) => `<span class="sm gearsug">${t('« {x} » : tu voulais dire « {y} » ?', { x: E(String(v).trim()), y: E(gearLabel(g)) })} <button class="chip on" data-act="gearpick" data-v="${k === 'grinder' && !F.grinder_builtin ? 'grinder' : 'machine'}" data-g="${E(gearLabel(g))}">${t('Oui, c’est ça')}</button></span>`)
+    .join('');
+  if (!unknown.length) return tips || (formGrinder(F) && findGear(D().catalog, 'grinder', formGrinder(F)) ? `<span class="sm">${ic('check')} ${t('Moulin du catalogue commun : ses réglages pourront être comparés à ceux de la communauté.')}</span>` : '');
+  return `${tips}<span class="sm">${t('{x} n’est pas encore dans notre catalogue : on le vérifie et on l’ajoute. En attendant, ce poste marche normalement, seuls les réglages de la communauté ne sont pas proposés.', { x: unknown.map(([, v]) => `« ${E(String(v).trim())} »`).join(t(' et ')) })}</span>`;
 }
 function setupForm() {
   const F = U.form;
@@ -1599,6 +1605,10 @@ const ACT = {
     await data.setProfile({ measure_mode: v });
     flash(t('Mesure : {m}', { m: t(MEASURE_MODES[v].label) }));
   },
+  gearpick: (v, el) => {
+    if (!U.form) return;
+    U.form[v === 'grinder' ? 'grinder' : 'machine'] = el.dataset.g;
+  },
   pumprec: () => {
     stopPump();
     U.pumpRec = { phase: 'intro' };
@@ -2000,12 +2010,23 @@ const ACT = {
         if (!v) return null;
         const g = findGear(D().catalog, kind, v);
         if (g) return g.id;
+        // Nom proche d'un seul modèle (mot oublié, faute de frappe) : on le relie et on écrit son vrai nom.
+        const near = gearSuggest(D().catalog, kind, v);
+        if (near) {
+          if (kind === 'machine') F.machine = gearLabel(near);
+          else if (F.grinder_builtin) F.machine = gearLabel(near);
+          else F.grinder = gearLabel(near);
+          fixed.push(gearLabel(near));
+          return near.id;
+        }
         data.requestGear(kind, v);
         return null;
       };
+      const fixed = [];
       if (F.grinder_builtin && !String(F.machine || '').trim()) throw new Error(t('Indique la machine : son moulin intégré porte son nom.'));
       const grinder_id = await link('grinder', formGrinder(F));
       const machine_id = await link('machine', F.machine);
+      if (fixed.length) flash(t('Reconnu dans le catalogue : {x}', { x: [...new Set(fixed)].join(t(' et ')) }));
       const saved = await data.save('setups', { ...(F.id ? { id: F.id } : {}), grinder_id, machine_id, name: F.name.trim(), machine: String(F.machine || '').trim(), grinder: String(formGrinder(F) || '').trim(), grinder_builtin: !!F.grinder_builtin, basket: String(F.basket || '').trim(), water: String(F.water || '').trim(), scale: String(F.scale || '').trim(), refractometer: !!F.refractometer, grind_stepless: !!F.grind_stepless, grind_step: step, grind_min: lo, grind_max: hi, coarser_up: !!F.coarser_up, methods: F.methods });
       if (!F.id && !find('setups', D().profile.current_setup_id)) await data.setProfile({ current_setup_id: saved.id });
       back();

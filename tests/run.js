@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, startingPoint,
-  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearLabel, splitGear,
+  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearSuggest, gearLabel, splitGear,
   costPerCup, money, cleanBlend, blendLine, blendTotal, stars, ratingAverage, extraction, extractionLine, tdsRange, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
@@ -186,6 +186,23 @@ t('temps au dixième de seconde', () => {
   assert.match(fmtTime(65.3), /^1:05[.,]3$/);
   assert.equal(fmtTime(240), '4:00');
   assert.match(timeInput(27.4), /^27[.,]4$/);
+});
+
+t('catalogue : tolérance aux mots oubliés et aux fautes de frappe', () => {
+  const C = [
+    ['machine', 'Lelit', 'Anna'], ['machine', 'Lelit', 'Anna PL41EM'], ['machine', 'De’Longhi', 'Magnifica Evo'], ['machine', 'De’Longhi', 'Magnifica S'],
+    ['machine', 'De’Longhi', 'Magnifica Plus'], ['grinder', 'DF', 'DF54'], ['grinder', 'DF', 'DF64'], ['grinder', 'Eureka', 'Mignon Specialità'], ['machine', 'Nespresso', 'U'],
+  ].map(([kind, brand, model], i) => ({ id: `g${i}`, kind, brand, model, verified: true }));
+  const s = (kind, x) => gearSuggest(C, kind, x)?.model ?? null;
+  assert.equal(s('machine', 'Lelit PL41EM'), 'Anna PL41EM'); // mot oublié
+  assert.equal(s('machine', 'PL41EM'), 'Anna PL41EM');
+  assert.equal(s('machine', 'Magnica evo'), 'Magnifica Evo'); // faute de frappe
+  assert.equal(s('grinder', 'Mignon Specilita'), 'Mignon Specialità');
+  assert.equal(s('machine', 'Nespreso U'), 'U');
+  assert.equal(s('machine', 'Magnifica'), null); // plusieurs modèles possibles : pas de choix à sa place
+  assert.equal(s('machine', 'Lelit'), null); // la marque seule
+  assert.equal(s('machine', 'Ma machine perso'), null);
+  assert.equal(s('grinder', 'DF54'), null); // nom exact : pas de suggestion
 });
 
 t('conseil : le temps d’abord, puis la dégustation choisit entre ratio et mouture', () => {

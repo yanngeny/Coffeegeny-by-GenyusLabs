@@ -491,6 +491,56 @@ export function findGear(catalog, kind, text) {
   const list = catalog.filter((g) => g.kind === kind).sort((a, b) => (b.verified === true) - (a.verified === true));
   return list.find((g) => gearKey(gearLabel(g)) === k) || list.find((g) => gearKey(g.model) === k) || null;
 }
+// Modèle du catalogue le plus proche d'un nom qui ne correspond exactement à aucun : un mot oublié (« Lelit
+// PL41EM » pour « Lelit Anna PL41EM ») ou une faute de frappe (« Magnica evo » pour « Magnifica Evo »). Renvoie
+// le modèle seulement s'il n'y a pas d'hésitation (un seul candidat, ou un nettement meilleur), sinon null.
+const tokens = (s) => norm(s).split(' ').filter(Boolean);
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      best = Math.min(best, cur[j]);
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+export function gearSuggest(catalog, kind, text) {
+  const k = gearKey(text);
+  if (!k || k.length < 4 || findGear(catalog, kind, text)) return null;
+  const list = catalog.filter((g) => g.kind === kind && g.verified !== false);
+  // 1. Tous les mots tapés se retrouvent dans le nom du catalogue, dont un assez parlant (un code avec des chiffres
+  //    ou un mot de 5 lettres et plus) : on garde le nom le plus court qui les contient.
+  const words = tokens(text).map((w) => gearKey(w)).filter(Boolean);
+  if (words.some((w) => /\d/.test(w) || w.length >= 5)) {
+    // La marque seule (« Lelit ») ne désigne aucun modèle.
+    const hits = list.filter((g) => {
+      const gk = gearKey(gearLabel(g));
+      return words.every((w) => gk.includes(w)) && words.some((w) => !gearKey(g.brand).includes(w));
+    });
+    if (hits.length === 1) return hits[0];
+    // Plusieurs modèles contiennent ces mots (« Magnifica » : S, Evo, Plus…) : on ne choisit pas à sa place.
+    if (hits.length > 1) return null;
+  }
+  // 2. Faute de frappe : au plus une erreur pour 5 lettres (2 au maximum), avec ou sans la marque.
+  const max = Math.min(2, Math.max(1, Math.floor(k.length / 5)));
+  let best = null;
+  let second = Infinity;
+  for (const g of list) {
+    const d = Math.min(editDistance(k, gearKey(gearLabel(g)), max), editDistance(k, gearKey(g.model), max));
+    if (d > max) continue;
+    if (!best || d < best.d) {
+      second = best ? best.d : second;
+      best = { g, d };
+    } else if (d <= second) second = d;
+  }
+  return best && best.d < second ? best.g : null;
+}
 // « Eureka Mignon Specialità » → marque « Eureka », modèle « Mignon Specialità » ; un seul mot : les deux.
 export function splitGear(text) {
   const s = String(text || '').trim().replace(/\s+/g, ' ');

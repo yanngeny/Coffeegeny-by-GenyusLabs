@@ -634,6 +634,26 @@ await scenario('poste avec moulin intégré, catalogue tenu par l’équipe', as
   check((await db(p, () => window.__DB.catalog_gear.length)) === before, 'catalogue inchangé');
   const req = await db(p, () => window.__DB.gear_requests);
   check(req.some((r) => r.kind === 'grinder' && r.name === 'Moulin Mystère 3000'), `demande d’ajout : ${JSON.stringify(req)}`);
+  // Mot oublié : « Lelit PL41EM » propose « Lelit Anna PL41EM », accepté d'un appui.
+  await p.click('[data-act="newsetup"]');
+  await p.clock.runFor(300);
+  await p.fill('[data-in="s.name"]', 'Atelier');
+  await p.fill('[data-in="s.machine"]', 'Lelit PL41EM');
+  await p.locator('[data-in="s.machine"]').blur();
+  await p.clock.runFor(300);
+  check(/tu voulais dire « Lelit Anna PL41EM »/.test(await text(p, 'main')), 'suggestion du bon nom');
+  await p.click('[data-act="gearpick"]');
+  await p.clock.runFor(200);
+  check((await p.inputValue('[data-in="s.machine"]')) === 'Lelit Anna PL41EM', 'nom corrigé');
+  // Faute de frappe laissée telle quelle : reliée quand même à l'enregistrement, avec son vrai nom.
+  await p.fill('[data-in="s.grinder"]', 'Baratza Encor');
+  await p.locator('[data-in="s.grinder"]').blur();
+  await p.clock.runFor(300);
+  await p.click('[data-act="savesetup"]');
+  await p.clock.runFor(800);
+  const s3 = await db(p, () => window.__DB.setups.find((x) => x.name === 'Atelier'));
+  const reqs2 = await db(p, () => window.__DB.gear_requests.length);
+  check(s3.machine_id === 'm-lelit' && s3.grinder_id === 'g-encore' && s3.grinder === 'Baratza Encore' && reqs2 === req.length, `poste relié malgré la faute : ${JSON.stringify(s3)}`);
 });
 
 await scenario('aide des mots de la dégustation', async (p) => {
