@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.44.0',
+    fr: { title: 'le programme du comptoir', notes: ['Administrateurs : le torréfacteur de la semaine se prépare maintenant plusieurs semaines à l’avance, dans un programme où l’on voit les semaines libres.'] },
+    en: { title: 'the counter’s schedule', notes: ['Admins: the roaster of the week can now be prepared several weeks ahead, in a schedule that shows the free weeks.'] },
+  },
+  {
     v: '2.43.1',
     fr: { title: 'connexion Google plus claire', notes: ['La fenêtre de Google affiche maintenant l’adresse de Coffeegeny, au lieu d’une suite de lettres.', 'Les questions (« Supprimer ce café ? »…) et le calendrier s’affichent maintenant dans l’appli, à ses couleurs.'] },
     en: { title: 'clearer Google sign-in', notes: ['Google’s window now shows Coffeegeny’s address, instead of a string of letters.', 'Questions (“Delete this coffee?”…) and the calendar now appear inside the app, in its own style.'] },

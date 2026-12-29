@@ -123,7 +123,14 @@
     if (name === 'report_post') { C.reports.push(a.p_post); return okd(null); }
     if (name === 'current_spotlight') return okd(C.spot);
     if (name === 'admin_comptoir') return okd({ spotlights: C.spots, reports: C.reports.map((id) => ({ post_id: id, handle: 'max.expresso', coffee: 'Alizée', roaster: '', method: '', n: 1, hidden: false })) });
-    if (name === 'admin_save_spotlight') { C.spots.push({ ...a.p, id: 'sp' + C.spots.length }); C.spot = C.spots.at(-1); return okd(C.spot.id); }
+    if (name === 'admin_save_spotlight') {
+      if (C.spots.some((x) => x.id !== a.p.id && x.starts_on < a.p.ends_on && x.ends_on > a.p.starts_on)) return ko('semaine déjà prise');
+      const old = C.spots.find((x) => x.id === a.p.id);
+      if (old) Object.assign(old, a.p);
+      else C.spots.push({ ...a.p, id: 'sp' + C.spots.length });
+      C.spot = old || C.spots.at(-1);
+      return okd(C.spot.id);
+    }
     if (name === 'admin_delete_spotlight') { C.spots = C.spots.filter((x) => x.id !== a.p_id); return okd(null); }
     if (name === 'admin_review') { C.reports = C.reports.filter((x) => x !== a.p_post); return okd(null); }
     return { data: null, error: { message: 'rpc inconnue ' + name } };

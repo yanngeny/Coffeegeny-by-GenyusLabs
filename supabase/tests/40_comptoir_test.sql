@@ -105,6 +105,9 @@ select public.t_assert(public.current_spotlight() is null, 'pas de mise en avant
 select public.t_refused($$select public.admin_save_spotlight('{"starts_on":"2026-01-01","ends_on":"2026-01-08","roaster":"X","shop_url":"javascript:alert(1)","coffee":{"name":"x"}}')$$, 'adresse dangereuse');
 select public.admin_save_spotlight(jsonb_build_object('starts_on', current_date - 1, 'ends_on', current_date + 6, 'roaster', 'Atelier Test', 'coffee', jsonb_build_object('name', 'Alizée')));
 select public.admin_save_spotlight(jsonb_build_object('starts_on', current_date + 10, 'ends_on', current_date + 17, 'roaster', 'Plus tard', 'coffee', jsonb_build_object('name', 'Y')));
+select public.t_refused($$select public.admin_save_spotlight(jsonb_build_object('starts_on', current_date + 12, 'ends_on', current_date + 19, 'roaster', 'En double', 'coffee', jsonb_build_object('name', 'Z')))$$, 'semaines qui se chevauchent');
+select public.admin_save_spotlight(jsonb_build_object('starts_on', current_date + 17, 'ends_on', current_date + 24, 'roaster', 'Juste après', 'coffee', jsonb_build_object('name', 'Z')));
+select public.admin_delete_spotlight((s ->> 'id')::uuid) from jsonb_array_elements(public.admin_comptoir() -> 'spotlights') s where s ->> 'roaster' = 'Juste après';
 select public.t_as(3);
 select public.t_assert(public.current_spotlight() ->> 'roaster' = 'Atelier Test', 'mise en avant de la semaine');
 -- Quitter le comptoir efface tout ce qui était public.

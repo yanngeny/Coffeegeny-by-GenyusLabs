@@ -16,6 +16,7 @@ const KNOWN = [
   [/réglage impossible|réglage vide/, () => t('Vérifie les valeurs de ton réglage.')],
   [/ton propre SOS/, () => t('C’est ton propre SOS.')],
   [/trop de SOS/, () => t('5 SOS aujourd’hui, c’est le maximum : reviens demain.')],
+  [/semaine déjà prise/, () => t('Cette semaine est déjà prise.')],
   [/failed to fetch|network|load failed/i, () => t('Pas de connexion Internet.')],
 ];
 async function rpc(name, args) {

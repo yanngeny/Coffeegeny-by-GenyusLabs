@@ -228,6 +228,11 @@ export function goBack() {
     render();
     return true;
   }
+  if (U.screen === 'set-avant' && U.spot) {
+    U.spot = null;
+    render();
+    return true;
+  }
   if (U.demo || (U.screen === 'wiz' && U.wiz)) {
     if (U.demo) demoGo(+U.screen.slice(4) - 1);
     else wizBack();
@@ -1189,27 +1194,25 @@ function askSheet() {
   return `<div class="scrim top" data-act="askno"></div><div class="sheet top ask" role="alertdialog" aria-modal="true" aria-label="${E(title)}"><span class="grab"></span><h2>${E(nb(title))}</h2>${rest ? `<p>${E(nb(rest))}</p>` : ''}<button class="btn ${danger ? 'red' : ''}" data-act="askyes">${E(yes)}</button><button class="btn sec" id="askno" data-act="askno">${t('Annuler')}</button></div>`;
 }
 const linkSheet = () => sheetWrap(t('Copier le lien'), `<h2>${t('Copier le lien')}</h2><p class="sm">${t('Garde le doigt appuyé sur le lien pour le copier.')}</p><textarea class="linkbox" readonly rows="4">${E(U.link || '')}</textarea><button class="btn sec" data-act="closesheet">${t('Fermer')}</button>`);
-// Date : un champ qui ouvre notre calendrier. limit : 'past' (pas de jour à venir) ou 'future' (pas de jour passé).
+// Date : un champ qui ouvre notre calendrier. limit : 'past' = pas de jour à venir.
 const isoDay = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const dayLabel = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? new Date(`${iso}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const dateField = (label, key, val, limit, wide) => `<button type="button" class="fld datef${wide ? ' wide' : ''}${U.form?.scanned?.includes(key.split('.').pop()) && key.startsWith('c.') ? ' scanned' : ''}" data-act="cal" data-v="${key}|${limit}" data-day="${E(val || '')}"><span>${E(label)}</span><span class="fv"><b class="${val ? '' : 'none'}">${dayLabel(val) || t('Choisir')}</b>${ic('calendar')}</span></button>`;
-const calTarget = (key) => (key.startsWith('sp.') ? U.spot : U.form);
 function calSheet() {
   const { y, m, value, limit, label } = U.cal;
   const first = new Date(y, m, 1, 12);
   const pad = (first.getDay() + 6) % 7;
   const count = new Date(y, m + 1, 0, 12).getDate();
   const now = localDay(new Date());
-  const off = (iso) => (limit === 'past' ? iso > now : iso < now);
+  const off = (iso) => limit === 'past' && iso > now;
   const names = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i, 12).toLocaleDateString(locale(), { weekday: 'narrow' }));
   const cells = Array.from({ length: count }, (_, i) => {
     const iso = isoDay(y, m, i + 1);
     return `<button class="cday${iso === value ? ' on' : ''}${iso === now ? ' now' : ''}" data-act="calpick" data-v="${iso}" ${off(iso) ? 'disabled' : ''} aria-label="${dayLabel(iso)}" ${iso === value ? 'aria-pressed="true"' : ''}>${i + 1}</button>`;
   }).join('');
-  const noPrev = limit === 'future' && isoDay(y, m, 1) <= now;
   const noNext = limit === 'past' && isoDay(y, m + 1, 1) > now && !(m === 11 && y < +now.slice(0, 4));
   return `<div class="scrim top" data-act="calclose"></div><div class="sheet top" role="dialog" aria-label="${E(label)}"><span class="grab"></span><h2>${E(label)}</h2>
-<div class="calh"><button class="ib" data-act="calmove" data-v="-1" ${noPrev ? 'disabled' : ''} aria-label="${t('Mois précédent')}">${ic('back')}</button><b>${first.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })}</b><button class="ib" data-act="calmove" data-v="1" ${noNext ? 'disabled' : ''} aria-label="${t('Mois suivant')}">${ic('right')}</button></div>
+<div class="calh"><button class="ib" data-act="calmove" data-v="-1" aria-label="${t('Mois précédent')}">${ic('back')}</button><b>${first.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })}</b><button class="ib" data-act="calmove" data-v="1" ${noNext ? 'disabled' : ''} aria-label="${t('Mois suivant')}">${ic('right')}</button></div>
 <div class="cal">${names.map((n) => `<i>${n}</i>`).join('')}${'<span></span>'.repeat(pad)}${cells}</div>
 <div class="calf"><button class="lnk" data-act="calpick" data-v="">${t('Effacer')}</button><button class="lnk" data-act="calpick" data-v="${now}">${t('Aujourd’hui')}</button></div></div>`;
 }
@@ -1457,11 +1460,24 @@ ${me.blocked?.length ? `<div class="card col"><b>${t('Personnes bloquées')}</b>
 <div class="dzone"><span class="dz-t">${t('Zone sensible')}</span><button class="btn dng light" data-act="leavecomptoir">${t('Quitter le comptoir')}</button><span class="sm">${t('Ton pseudo, tes tasses publiées et tes abonnements disparaissent. Ton historique reste chez toi.')}</span></div>` : ''}`;
 }
 // Réglages › Torréfacteur de la semaine (administrateur) : on part d'un de ses cafés, sa fiche et sa photo suivent.
-const nextMonday = () => {
-  const x = new Date();
-  x.setDate(x.getDate() + ((8 - x.getDay()) % 7 || 7));
-  return localDay(x);
-};
+// Le programme va de lundi à lundi. La semaine en cours peut encore être prise : elle commence alors aujourd'hui.
+function spotWeeks(count) {
+  const now = new Date();
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12);
+  return Array.from({ length: count }, (_, i) => {
+    const a = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 7 * i, 12);
+    const from = localDay(a);
+    const to = localDay(new Date(a.getFullYear(), a.getMonth(), a.getDate() + 7, 12));
+    return { from: i ? from : localDay(now), to, now: !i, spot: (U.cpt.adm?.spotlights || []).find((x) => x.starts_on < to && x.ends_on > from) || null };
+  });
+}
+// « 4 – 10 janv. » : dernier jour compris.
+function weekLabel(from, to) {
+  const a = new Date(`${from}T12:00:00`);
+  const b = new Date(`${to}T12:00:00`);
+  b.setDate(b.getDate() - 1);
+  return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).formatRange(a, b);
+}
 const localDay = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 // Administration : à part du reste des réglages, avec sa couleur et un rappel sur chaque écran, pour ne jamais confondre
 // ce qui change chez soi et ce qui change chez tout le monde.
@@ -1498,21 +1514,32 @@ function reportsPage() {
 ${U.cpt.adm.reports.map((x) => `<div class="card col"><b>${E([x.coffee, x.roaster].filter(Boolean).join(' · ') || x.method)}</b><span class="sm">${E(x.handle)} · ${tn(x.n, '{n} signalement', '{n} signalements')}${x.hidden ? ` · ${t('masquée')}` : ''}</span><div class="chips"><button class="chip" data-act="review" data-v="${x.post_id}:0">${t('Laisser')}</button><button class="chip" data-act="review" data-v="${x.post_id}:1">${t('Masquer')}</button></div></div>`).join('') || `<div class="card empty"><b>${t('Aucun signalement.')}</b></div>`}`;
 }
 function spotPage() {
-  const C = U.cpt;
-  U.spot ||= { coffee: '', intro: '', shop_url: '', starts_on: nextMonday(), sponsored: false };
   const S = U.spot;
-  const now = localDay(new Date());
-  const day = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
-  return `<div class="card col"><b>${t('Nouvelle mise en avant')}</b>
-<button type="button" class="fld wide datef" data-act="sheet" data-v="spotcoffee"><span>${t('Café')}</span><span class="fv"><b class="${S.coffee ? '' : 'none'}">${E(find('coffees', S.coffee)?.name || '') || t('Choisis un de tes cafés')}</b>${ic('down')}</span></button>
+  if (!S) {
+    const W = spotWeeks(U.spotMore || 8);
+    const row = (w) =>
+      w.spot
+        ? `<div class="wkrow on"><button class="wk-b" data-act="spotedit" data-v="${w.spot.id}"><span class="wk-d">${weekLabel(w.spot.starts_on, w.spot.ends_on)}${w.now ? `<i>${t('en ce moment')}</i>` : ''}</span><span class="grow2"><b>${E(w.spot.roaster)}</b><span class="sm">${E(w.spot.coffee?.name || '')}</span></span>${ic('edit')}</button><button class="ib x" data-act="delspot" data-v="${w.spot.id}" aria-label="${t('Supprimer')}">${ic('trash')}</button></div>`
+        : `<div class="wkrow"><button class="wk-b" data-act="spotnew" data-v="${w.from}|${w.to}"><span class="wk-d">${weekLabel(w.from, w.to)}${w.now ? `<i>${t('cette semaine')}</i>` : ''}</span><span class="grow2 wk-free">${t('Libre')}</span>${ic('plus')}</button></div>`;
+    const n = W.filter((w) => w.spot).length;
+    return `<div class="card col"><b>${t('Le programme')}</b><span class="sm">${n ? tn(n, '{n} semaine prise sur {m}', '{n} semaines prises sur {m}', { m: W.length }) : t('Touche une semaine libre pour y mettre un café.')}</span></div>
+<div class="wks">${W.map(row).join('')}</div>${W.length < 26 ? `<button class="lnk" data-act="spotmore">${t('Voir plus loin')}</button>` : ''}`;
+  }
+  return `<div class="card col"><b>${S.id ? t('Modifier la mise en avant') : t('Nouvelle mise en avant')}</b>
+<button type="button" class="fld wide datef" data-act="sheet" data-v="spotweek"><span>${t('Semaine')}</span><span class="fv"><b>${weekLabel(S.starts_on, S.ends_on)}</b>${ic('down')}</span></button>
+<button type="button" class="fld wide datef" data-act="sheet" data-v="spotcoffee"><span>${t('Café')}</span><span class="fv"><b class="${S.coffee || S.old ? '' : 'none'}">${E(find('coffees', S.coffee)?.name || S.old || '') || t('Choisis un de tes cafés')}</b>${ic('down')}</span></button>
 <label class="fld wide"><span>${t('Deux lignes sur la maison')}</span><textarea rows="3" maxlength="280" data-in="sp.intro">${E(S.intro)}</textarea></label>
 <label class="fld wide"><span>${t('Lien de la boutique')}</span><input type="url" data-in="sp.shop_url" value="${E(S.shop_url)}" placeholder="https://"></label>
-${dateField(t('À partir du'), 'sp.starts_on', S.starts_on, 'future', true)}
 <label class="chk"><input type="checkbox" data-in="sp.sponsored" ${S.sponsored ? 'checked' : ''}> ${t('C’est une publicité payée')}</label>
-<span class="sm">${t('Affichée 7 jours, puis retirée toute seule. La fiche et la photo du café sont reprises telles quelles.')}</span>
-<button class="btn" data-act="savespot" ${U.busy ? 'disabled' : ''}>${t('Programmer')}</button></div>
-${C.adm.spotlights.map((s) => `<div class="card cperson"><span class="grow2"><b>${E(s.roaster)}</b><span class="sm">${E(s.coffee?.name || '')} · ${day(s.starts_on)} – ${day(s.ends_on)}${s.starts_on <= now && now < s.ends_on ? ` · ${t('en ce moment')}` : ''}</span></span><button class="ib x" data-act="delspot" data-v="${s.id}" aria-label="${t('Supprimer')}">${ic('trash')}</button></div>`).join('')}`;
+<span class="sm">${t('Retirée toute seule à la fin de la semaine. La fiche et la photo du café sont reprises telles quelles.')}</span>
+<button class="btn" data-act="savespot" ${U.busy ? 'disabled' : ''}>${S.id ? t('Enregistrer') : t('Programmer')}</button><button class="lnk" data-act="spotcancel">${t('Annuler')}</button></div>`;
 }
+const spotWeekSheet = () =>
+  sheetWrap(t('Choisis une semaine'), `<h2>${t('Choisis une semaine')}</h2><div class="sheet-list"><div class="wlist">${spotWeeks(26)
+    .filter((w) => !w.spot || w.spot.id === U.spot.id)
+    .map((w) => (w.spot ? { ...w, from: w.spot.starts_on, to: w.spot.ends_on } : w))
+    .map((w) => `<button class="wrow ${U.spot.starts_on === w.from ? 'on' : ''}" data-act="spotweek" data-v="${w.from}|${w.to}"><span class="grow2">${weekLabel(w.from, w.to)}</span>${U.spot.starts_on === w.from ? ic('check') : ''}</button>`)
+    .join('')}</div></div>`);
 /* ---------- barre du bas ---------- */
 // Seulement sur ses quatre écrans : pas pendant une tasse, ni sur le conseil qui la suit, ni sur une fiche.
 function tabBar() {
@@ -2070,7 +2097,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   slide = '';
   trapBack();
   if (U.screen === 'auth' && !U.busy) mountGoogle(root.querySelector('.gslot'), googleToken, googleClick);
@@ -2344,7 +2371,7 @@ const ACT = {
   },
   cal: (v, el) => {
     const [key, limit] = v.split('|');
-    const value = calTarget(key)[key.split('.')[1]] || '';
+    const value = U.form[key.split('.')[1]] || '';
     const from = new Date(`${/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : localDay(new Date())}T12:00:00`);
     document.activeElement?.blur?.();
     U.cal = { key, limit, value, y: from.getFullYear(), m: from.getMonth(), label: el.querySelector('span').textContent };
@@ -2354,10 +2381,24 @@ const ACT = {
     Object.assign(U.cal, { y: d.getFullYear(), m: d.getMonth() });
   },
   calpick: (v) => {
-    calTarget(U.cal.key)[U.cal.key.split('.')[1]] = v;
+    U.form[U.cal.key.split('.')[1]] = v;
     U.cal = null;
   },
   calclose: () => (U.cal = null),
+  spotnew: (v) => {
+    const [from, to] = v.split('|');
+    U.spot = { coffee: '', intro: '', shop_url: '', starts_on: from, ends_on: to, sponsored: false };
+  },
+  spotedit: (v) => {
+    const x = U.cpt.adm.spotlights.find((y) => y.id === v);
+    U.spot = { id: x.id, coffee: '', old: x.coffee?.name || '', intro: x.intro || '', shop_url: x.shop_url || '', starts_on: x.starts_on, ends_on: x.ends_on, sponsored: !!x.sponsored };
+  },
+  spotweek: (v) => {
+    [U.spot.starts_on, U.spot.ends_on] = v.split('|');
+    U.sheet = '';
+  },
+  spotmore: () => (U.spotMore = 26),
+  spotcancel: () => (U.spot = null),
   spotcoffee: (v) => {
     U.spot.coffee = v;
     U.sheet = '';
@@ -2918,20 +2959,20 @@ const ACT = {
   savespot: () =>
     busy(async () => {
       const S = U.spot;
+      const was = S.id && U.cpt.adm.spotlights.find((x) => x.id === S.id);
       const c = find('coffees', S.coffee);
-      if (!c) throw new Error(t('Choisis un de tes cafés'));
+      if (!c && !was) throw new Error(t('Choisis un de tes cafés'));
       if (S.shop_url && !/^https:\/\/\S+$/.test(S.shop_url.trim())) throw new Error(t('Le lien de la boutique doit commencer par https://'));
-      const start = new Date(`${S.starts_on}T12:00:00`);
-      if (Number.isNaN(+start)) throw new Error(t('Choisis une date de début'));
-      const end = new Date(start);
-      end.setDate(end.getDate() + 7);
-      const name = find('roasters', c.roaster_id)?.name || '';
-      const from = start.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
-      if (!(await ask(t('Afficher {name} chez tous les utilisateurs pendant 7 jours, à partir du {day} ?', { name, day: from }), t('Programmer')))) return;
-      const coffee = {};
-      for (const k of COFFEE_KEYS) if (c[k]) coffee[k] = c[k];
-      const photo = await data.getPhoto(c.id).catch(() => '');
-      await cpt.saveSpotlight({ starts_on: localDay(start), ends_on: localDay(end), roaster: name, intro: S.intro.trim(), shop_url: S.shop_url.trim(), coffee, photo: photo || '', sponsored: !!S.sponsored });
+      const name = c ? find('roasters', c.roaster_id)?.name || '' : was.roaster;
+      if (!(await ask(t('Afficher {name} chez tous les utilisateurs ? Semaine du {week}.', { name, week: weekLabel(S.starts_on, S.ends_on) }), was ? t('Enregistrer') : t('Programmer')))) return;
+      const out = { ...(was ? { id: was.id } : {}), starts_on: S.starts_on, ends_on: S.ends_on, roaster: name, intro: S.intro.trim(), shop_url: S.shop_url.trim(), coffee: was?.coffee, sponsored: !!S.sponsored };
+      // Café choisi : sa fiche et sa photo du moment. Sinon, celles déjà programmées restent.
+      if (c) {
+        out.coffee = {};
+        for (const k of COFFEE_KEYS) if (c[k]) out.coffee[k] = c[k];
+        out.photo = (await data.getPhoto(c.id).catch(() => '')) || '';
+      }
+      await cpt.saveSpotlight(out);
       U.spot = null;
       Object.assign(U.cpt, { adm: await cpt.admin(), at: 0 });
       flash(t('Mise en avant programmée'));
