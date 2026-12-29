@@ -85,6 +85,7 @@ self.addEventListener('fetch', (e) => {
 });
 
 // Rappels envoyés par le serveur (fonction Edge send-reminders) : { title, body, tag }.
+// badge : petite icône de la barre d'état ; Android n'en garde que la silhouette, il faut donc un fond transparent.
 self.addEventListener('push', (e) => {
   let d = {};
   try {
@@ -92,7 +93,7 @@ self.addEventListener('push', (e) => {
   } catch {
     d = { title: 'Coffeegeny', body: e.data ? e.data.text() : '' };
   }
-  e.waitUntil(self.registration.showNotification(d.title || 'Coffeegeny', { body: d.body || '', tag: d.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: './' } }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Coffeegeny', { body: d.body || '', tag: d.tag, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: { url: './' } }));
 });
 // Appui sur la notification : on rouvre l'appli (ou on la ramène devant si elle est déjà ouverte).
 self.addEventListener('notificationclick', (e) => {

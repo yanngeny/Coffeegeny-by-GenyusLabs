@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.36.1',
+    fr: { title: 'l’icône des rappels', notes: ['Dans la barre du haut d’Android, un rappel affiche maintenant la petite tasse au lieu d’un carré blanc.'] },
+    en: { title: 'the reminder icon', notes: ['In Android’s top bar, a reminder now shows the little cup instead of a white square.'] },
+  },
+  {
     v: '2.36.0',
     fr: { title: 'un démarrage animé', notes: ['À l’ouverture, la tasse se remplit, le café tourne, puis elle devient le bouton de lancement. Touche l’écran pour passer.', 'Le bouton Lancer reprend le logo : une tasse vue de dessus, avec la lecture au milieu.'] },
     en: { title: 'an animated start', notes: ['When you open the app, the cup fills, the coffee swirls, then it becomes the launch button. Tap the screen to skip.', 'The Start button now uses the logo: a cup seen from above, with the play sign in the middle.'] },
