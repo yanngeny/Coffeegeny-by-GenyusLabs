@@ -33,7 +33,7 @@ Ensuite, Coffeegeny propose le réglage de la prochaine tasse, avec un visuel du
 
 ## Ce que fait l’appli
 
-- **Tout sous le pouce** : une barre en bas mène aux paquets, à l’historique, au café du matin et aux réglages ; on peut aussi glisser d’un écran à l’autre.
+- **Tout sous le pouce** : une barre en bas mène aux paquets, à l’historique, au café du matin, au comptoir et aux réglages ; on peut aussi glisser d’un écran à l’autre.
 - **Mes cafés** : la fraîcheur de chaque paquet et ce qu’il en reste, d’un coup d’œil.
 - **Photo de l’étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes, date de torréfaction, poids du paquet). La lecture se fait dans le téléphone (le lecteur se télécharge une fois, au premier usage) ; seule une miniature peut être gardée comme photo du paquet.
 - **Une mouture qui apprend** : tu indiques ton moulin (à crans, avec la taille d’un cran, ou sans cran, au dixième près) et sa graduation (mini et maxi), l’appli mesure sur tes tasses combien de secondes fait gagner un cran et calcule le réglage idéal à partir des dernières tasses du café. Un nouveau café démarre avec une mouture estimée d’après tes autres cafés.
@@ -45,6 +45,7 @@ Ensuite, Coffeegeny propose le réglage de la prochaine tasse, avec un visuel du
 - **Postes café** : une machine, un moulin (séparé ou intégré à la machine), un panier, une eau, une balance, des méthodes. Plus de 750 machines et moulins au catalogue, tenu par l’équipe : un modèle absent devient une demande d’ajout. Une recette réglée sur un poste sert de point de départ sur un autre.
 - **Fraîcheur et stock** : l’âge du café (au repos, au top, encore bon, vieillit, avec des repères différents pour l’espresso et les filtres) et ce qu’il reste dans le paquet, déduit de chaque tasse. L’appli prévient quand le paquet est presque fini. Elle mesure sur tes tasses de combien ton café se décale en vieillissant et recale d’avance la mouture du jour ; chaque nouveau paquet repart de ses propres tasses, et pendant le repos les corrections sont réduites de moitié.
 - **Profil en toile d’araignée** : après chaque tasse notée, son profil comparé à la moyenne des précédentes ; dans l’historique, le profil moyen du café.
+- **Le comptoir** (facultatif) : publier une tasse sous un pseudo, essayer la recette des autres, offrir un ☕, suivre quelqu’un, trouver ceux qui ont le même moulin ou la même machine, et découvrir le torréfacteur de la semaine. Rien n’est publié sans une action de ta part.
 - **Communauté** (facultatif) : un catalogue commun de moulins et de machines, et des réglages de départ tirés des recettes validées d’autres foyers avec le même moulin — seulement des médianes d’au moins 3 foyers, sans rien qui permette de les reconnaître.
 - **Fiche café complète** : producteur, lot, récolte, photo du paquet, composition des assemblages, prix et coût de la tasse.
 - **Note globale** en étoiles, les meilleures tasses, et l’**évolution** de chaque café (mouture, temps, extraction, note).

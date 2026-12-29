@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.40.0',
+    fr: { title: 'le comptoir ouvre', notes: ['Un nouvel écran, « Comptoir » : les tasses publiées par les autres, et leur recette à essayer en un geste.', 'Après ta tasse, touche « Publier au comptoir ». Rien n’est publié sans ton accord, et jamais ton prénom, ton e-mail ni tes notes.', 'Offre un ☕, suis quelqu’un, trouve ceux qui ont le même moulin ou la même machine que toi.'] },
+    en: { title: 'the counter opens', notes: ['A new screen, “Counter”: cups shared by others, and their recipe to try in one tap.', 'After your cup, tap “Share at the counter”. Nothing is shared without your say, and never your first name, email or notes.', 'Offer a ☕, follow someone, find people with the same grinder or machine as you.'] },
+  },
+  {
     v: '2.39.0',
     fr: { title: 'tout sous le pouce', notes: ['Une barre en bas : Cafés, Historique, ton café au centre et Réglages. On touche, ou on glisse d’un écran à l’autre.', 'Nouvel écran « Mes cafés » : fraîcheur de chaque paquet, ce qu’il en reste, et l’ajout d’un paquet par photo.', 'Le bouton Retour du téléphone revient en arrière dans l’appli au lieu de la fermer.'] },
     en: { title: 'everything under your thumb', notes: ['A bar at the bottom: Coffees, History, your coffee in the middle and Settings. Tap, or swipe from one screen to the next.', 'New “My coffees” screen: how fresh each bag is, how much is left, and adding a bag with a photo.', 'The phone’s Back button now goes back inside the app instead of closing it.'] },

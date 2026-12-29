@@ -336,7 +336,7 @@ await scenario('réglages : accueil en groupes et sous-pages', async (p) => {
   check(['MON CAFÉ', 'PARTAGE', 'SUR CE TÉLÉPHONE', 'MES DONNÉES'].every((g) => home.toUpperCase().includes(g)), `groupes : ${home.slice(0, 200)}`);
   check(/Cuisine · Lelit · DF54/.test(home) && /Chrono intégré/.test(home), `états affichés : ${home.slice(0, 300)}`);
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/reglages-accueil.png`, fullPage: true });
-  for (const [page, title] of [['compte', 'Mon compte'], ['postes', 'Postes café'], ['mesure', 'Mesure et chrono'], ['foyer', 'Foyer et membres'], ['communaute', 'Communauté'], ['recette', 'Recette reçue'], ['langue', 'Langue'], ['exports', 'Exports'], ['donnees', 'Données et confidentialité']]) {
+  for (const [page, title] of [['compte', 'Mon compte'], ['comptoir', 'Mon pseudo'], ['postes', 'Postes café'], ['mesure', 'Mesure et chrono'], ['foyer', 'Foyer et membres'], ['communaute', 'Communauté'], ['recette', 'Recette reçue'], ['langue', 'Langue'], ['exports', 'Exports'], ['donnees', 'Données et confidentialité']]) {
     await p.click(`[data-act="go"][data-v="set-${page}"]`);
     await p.clock.runFor(200);
     check((await text(p, '.hd-t')) === title, `titre de la sous-page ${page} : ${await text(p, '.hd-t')}`);
@@ -883,7 +883,7 @@ await scenario('barre du bas, glissement, bouton Retour, mes cafés', async (p, 
     await p.clock.runFor(400);
     return mid;
   };
-  check((await p.locator('.tabbar .tb').count()) === 4 && (await p.locator('.tb-c.on').count()) === 1, 'barre à quatre entrées, café au centre');
+  check((await p.locator('.tabbar .tb').count()) === 5 && (await p.locator('.tb-c.on').count()) === 1, 'barre à cinq entrées, café au centre');
   check(await p.evaluate(() => document.querySelector('.tabbar').getBoundingClientRect().bottom <= innerHeight + 1), 'barre entière à l’écran');
   await shot('nav-matin');
   // Glisser vers la droite : historique, puis cafés ; au bout, on reste.
@@ -904,7 +904,10 @@ await scenario('barre du bas, glissement, bouton Retour, mes cafés', async (p, 
   await p.clock.runFor(300);
   check((await screen(p)) === 'matin', 'touché deux fois : on va le préparer');
   await swipe(330, 80);
-  check((await screen(p)) === 'settings', 'glissé vers les réglages');
+  check((await screen(p)) === 'comptoir', 'glissé vers le comptoir');
+  await p.clock.runFor(500);
+  await swipe(330, 80, 300);
+  check((await screen(p)) === 'settings', `glissé vers les réglages : ${await screen(p)}`);
   await shot('nav-reglages');
   // Fiche d'un café, puis bouton Retour du téléphone : fiche → cafés → matin.
   await p.click('[data-act="go"][data-v="cafes"]');
@@ -922,6 +925,127 @@ await scenario('barre du bas, glissement, bouton Retour, mes cafés', async (p, 
   await p.clock.runFor(300);
   check((await p.locator('.tabbar').count()) === 0, 'pas de barre pendant le chrono');
 });
+
+// Le comptoir : publier avec un pseudo, offrir un café, suivre, chercher, essayer, signaler, bloquer.
+await scenario('comptoir : publier, réagir, chercher, essayer, bloquer', async (p) => {
+  const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
+  const tick = (ms = 400) => p.clock.runFor(ms);
+  await brew(p, 28, async () => p.click('[data-act="rate"][data-v="5"]'));
+  await tick(800);
+  check((await screen(p)) === 'done', 'fin de tasse');
+  // Première publication : le pseudo est demandé ; pris, invalide, puis bon.
+  await p.click('.pubrow');
+  await tick();
+  check((await p.inputValue('[data-in="cp.handle"]')) === '', 'le prénom n’est pas proposé comme pseudo');
+  await shot('cpt-pseudo');
+  for (const [h, msg] of [['a', /Entre 3 et 20/], ['max.expresso', /déjà pris/]]) {
+    await p.fill('[data-in="cp.handle"]', h);
+    await p.click('[data-act="savepseudo"]');
+    await tick();
+    check(msg.test(await text(p, '.toast')), `refus du pseudo « ${h} »`);
+  }
+  await p.fill('[data-in="cp.handle"]', 'Yann DF54');
+  await p.click('[data-act="savepseudo"]');
+  await tick(900);
+  check((await p.locator('.sheet').count()) === 0 && (await p.getAttribute('.pubrow', 'aria-checked')) === 'true' && /yann_df54/.test(await text(p, '.pubrow')), `publiée : ${await text(p, '.pubrow')}`);
+  await shot('cpt-fin');
+  const sent = await p.evaluate(() => window.__CPT.calls.filter(([n]) => n === 'publish_brew').map(([, a]) => Object.keys(a).join()));
+  check(sent.length === 1 && sent[0] === 'p_brew', 'seul l’identifiant de la tasse est envoyé');
+  await p.click('[data-act="finish"], [data-act="applyadv"]');
+  await tick();
+  // Le fil : ma tasse, les autres ; un nom de café piégé reste du texte.
+  await p.click('[data-act="go"][data-v="comptoir"]');
+  await tick(800);
+  check((await p.locator('.cpost').count()) === 3 && /yann_df54/.test(await text(p, '.cpost >> nth=0')), 'le fil');
+  check(/Santa <b>Rosa<\/b>/.test(await text(p, 'main')), 'nom de café affiché tel quel');
+  await shot('cpt-fil');
+  await p.click('[data-act="like"][data-v="p1"]');
+  await tick();
+  check(/5/.test(await text(p, '[data-act="like"][data-v="p1"]')) && (await p.evaluate(() => window.__CPT.likes.has('p1'))), 'café offert');
+  await p.click('.cpost [data-act="follow"][data-v="u-max"]');
+  await tick();
+  await p.click('[data-act="cptonly"][data-v="1"]');
+  await tick();
+  check((await p.locator('.cpost').count()) === 2 && !/lea_v60/.test(await text(p, 'main')), 'mes abonnements');
+  await p.click('[data-act="cptonly"][data-v=""]');
+  await tick();
+  // Recherche : même moulin, puis au clavier.
+  await p.click('[data-act="samegear"][data-v="grinder"]');
+  await tick();
+  check((await p.locator('.cperson').count()) === 1 && /max\.expresso/.test(await text(p, '.cperson')), 'même moulin');
+  await p.click('[data-act="samegear"][data-v="grinder"]');
+  await p.click('[data-in="cp.q"]');
+  await p.keyboard.type('comandante');
+  await tick(800);
+  check((await p.locator('.cperson').count()) === 1 && /lea_v60/.test(await text(p, '.cperson')) && (await p.inputValue('[data-in="cp.q"]')) === 'comandante', 'recherche par matériel');
+  await p.click('.cperson [data-act="who"]');
+  await tick();
+  check(/lea_v60/.test(await text(p, '.cwho')) && (await p.locator('.sheet .cpost').count()) === 1, 'profil');
+  await shot('cpt-profil');
+  await p.click('.scrim', { position: { x: 20, y: 20 } });
+  await p.fill('[data-in="cp.q"]', '');
+  await tick(500);
+  // Essayer : même moulin, la mouture suit.
+  await p.click('[data-act="trypost"][data-v="p1"]');
+  await tick();
+  check((await screen(p)) === 'import' && /Alizée/.test(await text(p, 'main')) && /Même moulin/.test(await text(p, 'main')), 'essayer la recette');
+  await p.click('[data-act="importdo"]');
+  await tick(900);
+  check(await db(p, () => window.__DB.recipes.some((r) => r.params.grind === 16.5 && r.params.out === 38)), 'recette ajoutée');
+  // Signaler, bloquer, débloquer.
+  await p.click('[data-act="go"][data-v="comptoir"]');
+  await tick(500);
+  await p.click('[data-act="postmenu"][data-v="p1"]');
+  await p.click('[data-act="reportpost"]');
+  await tick();
+  check(await p.evaluate(() => window.__CPT.reports.includes('p1')), 'signalée');
+  await p.click('[data-act="postmenu"][data-v="p1"]');
+  await p.click('.sheet [data-act="blockuser"]');
+  await tick(600);
+  check(!/max\.expresso/.test(await text(p, 'main')), 'bloqué : plus dans le fil');
+  await settingsPage(p, 'comptoir');
+  await tick(500);
+  check((await p.locator('[data-v="set-avant"]').count()) === 0, 'mise en avant réservée à l’administrateur');
+  check(/max\.expresso/.test(await text(p, 'main')), 'liste des personnes bloquées');
+  await shot('cpt-reglages');
+  await p.click('[data-act="unblock"]');
+  await tick(600);
+  await p.click('[data-act="leavecomptoir"]');
+  await tick(600);
+  check(await p.evaluate(() => !window.__CPT.me && window.__CPT.posts.every((x) => x.user_id !== 'u-yann')), 'comptoir quitté');
+});
+
+// Torréfacteur de la semaine : programmé par l'administrateur depuis un de ses cafés, ajouté en un geste par les autres.
+await scenario(
+  'comptoir : torréfacteur de la semaine',
+  async (p) => {
+    const tick = (ms = 500) => p.clock.runFor(ms);
+    await p.click('[data-act="go"][data-v="settings"]');
+    await tick();
+    await p.click('[data-act="go"][data-v="set-avant"]');
+    await tick();
+    await p.selectOption('[data-in="sp.coffee"]', 'c1');
+    await p.fill('[data-in="sp.intro"]', 'Une petite maison près de chez nous.');
+    await p.fill('[data-in="sp.shop_url"]', 'http://pas-securise.example');
+    await p.click('[data-act="savespot"]');
+    await tick();
+    check(/https:/.test(await text(p, '.toast')), 'lien sans https refusé');
+    await p.fill('[data-in="sp.shop_url"]', 'https://boutique.example/burundi');
+    await p.click('[data-act="savespot"]');
+    await tick(900);
+    const s = await p.evaluate(() => window.__CPT.spot);
+    check(s && s.roaster === 'Les Cafés Félix' && s.coffee.name === 'Burundi Kayanza' && !('notes' in s.coffee) && (new Date(s.ends_on) - new Date(s.starts_on)) / 864e5 === 7, `mise en avant : ${JSON.stringify(s)}`);
+    await p.click('[data-act="back"]');
+    await p.click('[data-act="go"][data-v="comptoir"]');
+    await tick(800);
+    check(/Les Cafés Félix/.test(await text(p, '.cspot')) && (await p.getAttribute('.cspot a', 'href')) === 'https://boutique.example/burundi', 'carte de la semaine');
+    if (process.env.SHOTS) await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/cpt-semaine.png` });
+    await p.click('[data-act="spotadd"]');
+    await tick();
+    check((await screen(p)) === 'coffee' && (await p.inputValue('[data-in="c.name"]')) === 'Burundi Kayanza' && (await p.inputValue('[data-in="c.roaster"]')) === 'Les Cafés Félix', 'fiche déjà remplie');
+  },
+  { init: 'window.__cptAdmin = true;' },
+);
 
 // Première ouverture après une mise à jour : les nouveautés, une seule fois ; on les relit dans les réglages.
 await scenario(

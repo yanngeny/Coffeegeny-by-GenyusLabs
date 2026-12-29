@@ -607,4 +607,4 @@ export const extractionLine = (method, p) => {
 };
 
 // Sous-pages des réglages (écrans « set-<clé> ») et leur titre.
-export const SET_PAGES = { compte: 'Mon compte', postes: 'Postes café', mesure: 'Mesure et chrono', foyer: 'Foyer et membres', communaute: 'Communauté', recette: 'Recette reçue', rappels: 'Rappels', sante: 'Santé Connect', langue: 'Langue', exports: 'Exports', donnees: 'Données et confidentialité' };
+export const SET_PAGES = { compte: 'Mon compte', comptoir: 'Mon pseudo', avant: 'Torréfacteur de la semaine', postes: 'Postes café', mesure: 'Mesure et chrono', foyer: 'Foyer et membres', communaute: 'Communauté', recette: 'Recette reçue', rappels: 'Rappels', sante: 'Santé Connect', langue: 'Langue', exports: 'Exports', donnees: 'Données et confidentialité' };

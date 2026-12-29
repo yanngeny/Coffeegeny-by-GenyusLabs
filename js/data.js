@@ -411,7 +411,7 @@ export async function deleteAccount() {
   clear();
 }
 // Droit à la portabilité : toutes les données du compte et de son foyer, en JSON lisible.
-export function exportJson() {
+export function exportJson(comptoir = null) {
   const me = D.user?.id;
   const strip = (rows) => rows.map(({ household_id, ...r }) => r);
   return JSON.stringify(
@@ -420,6 +420,7 @@ export function exportJson() {
       app: 'Coffeegeny',
       account: { id: me, email: D.user?.email, display_name: D.profile?.display_name, privacy_accepted_at: D.profile?.privacy_accepted_at },
       household: D.household ? { name: D.household.name, members: D.people.map((p) => ({ display_name: p.display_name, role: p.role, me: p.user_id === me })) } : null,
+      ...(comptoir ? { comptoir } : {}),
       setups: strip(D.setups),
       roasters: strip(D.roasters),
       coffees: strip(D.coffees),

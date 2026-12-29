@@ -22,6 +22,10 @@ Toi, et les membres du foyer que tu rejoins ou que tu invites avec ton code : il
 
 Si le propriétaire du foyer l’active dans Réglages › Communauté, les recettes validées du foyer (moulin, méthode, nom du café et du torréfacteur, mouture, ratio, temps) servent à calculer des réglages médians proposés aux autres utilisateurs. Ils ne sont jamais montrés foyer par foyer : seulement des médianes d’au moins 3 foyers, sans prénom, e-mail ni notes. Désactiver le partage les retire aussitôt des calculs. Les modèles de moulin ou de machine que tu ajoutes au catalogue commun sont visibles de tous, sans ton nom.
 
+## Le comptoir (facultatif)
+
+Si tu choisis un pseudo, il est visible des autres utilisateurs connectés, avec le nom de ta machine et de ton moulin, ton nombre d’abonnés et les tasses que tu publies une par une : café et torréfacteur, réglages, étoiles, arômes et jour de publication. Ne sont jamais montrés : ton e-mail, ton prénom, ton foyer, les prix, tes notes écrites, l’heure, ni les tasses que tu n’as pas publiées. Les cafés offerts (☕), abonnements, blocages et signalements sont gardés pour faire fonctionner le comptoir ; la personne que tu suis est prévenue avec ton pseudo. Les signalements sont lus par l’éditeur. Tu peux retirer une tasse à tout moment, ou tout effacer avec « Quitter le comptoir » dans Réglages › Mon pseudo ; supprimer ton compte efface aussi tout cela. Base légale : ton choix de publier, que tu peux retirer quand tu veux.
+
 ## Où elles sont stockées
 
 Chez Supabase (sous-traitant), dans un centre de données situé en Irlande (Union européenne). La connexion avec Google passe par Google. Les photos d’étiquettes et de balance sont lues sur ton téléphone et effacées aussitôt. Si tu actives le chrono au bruit de la pompe, le micro est écouté seulement pendant l’enregistrement de la pompe et pendant le chrono : le son est analysé sur le téléphone, jamais enregistré ni envoyé. Seule une miniature de la photo du paquet (480 pixels) est gardée avec la fiche du café, visible des membres du foyer ; tu peux la retirer à tout moment. Une copie de tes données reste sur le téléphone pour que l’appli fonctionne sans réseau, avec les modifications pas encore envoyées ; elle est effacée à la déconnexion.
@@ -36,4 +40,4 @@ Dans Réglages : « Exporter mes données » (portabilité) et « Supprimer mon 
 
 ## Sécurité
 
-Connexions chiffrées, mots de passe gérés par Supabase (jamais visibles par l’éditeur), et règles d’accès dans la base : chaque compte ne voit que les données de son foyer.
+Connexions chiffrées, mots de passe gérés par Supabase (jamais visibles par l’éditeur), et règles d’accès dans la base : chaque compte ne voit que les données de son foyer, et ce que les autres ont choisi de publier au comptoir.
