@@ -73,6 +73,8 @@
     if (name === 'delete_my_account') { DB.brews = DB.brews.filter((b) => b.user_id !== u); DB.household_members = DB.household_members.filter((m) => m.user_id !== u); DB.profiles = DB.profiles.filter((p) => p.id !== u); window.__deleted = true; return { data: null, error: null }; }
     if (name === 'community_settings') { window.__comm = a; return { data: a.p_grinder === 'g-df54' && a.p_method === 'm-chemex' ? [{ scope: 'grinder', grind: 61.4, ratio: 16.5, secs: 210, households: 6 }] : [], error: null }; }
     if (name === 'household_people') return { data: DB.household_members.filter((m) => m.household_id === a.p_id).map((m) => ({ user_id: m.user_id, display_name: DB.profiles.find((p) => p.id === m.user_id)?.display_name || '', role: m.role })), error: null };
+    if (name === 'save_push_subscription') { window.__push = { endpoint: a.p_endpoint, p256dh: a.p_p256dh, auth: a.p_auth }; return { data: null, error: null }; }
+    if (name === 'set_reminders') { window.__reminders = a.p_items; return { data: null, error: null }; }
     return { data: null, error: { message: 'rpc inconnue ' + name } };
   };
   const signIn = (user) => {

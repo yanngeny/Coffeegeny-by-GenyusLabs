@@ -27,26 +27,20 @@ await new Promise((ok) => server.listen(0, ok));
 const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
 
 const LABEL = 'Brûlerie de Pithecus\nMOKA SIDAMO\nÉthiopie\nSCA 85\n1900-2100 m\nNature\nFloral & fruité : fruits rouges, abricot\nTorréfié le 12/12/2026\nPoids net 250 g';
-// Faux modules natifs, et traces des appels pour les vérifier.
-const NATIVE = `
-window.__ln = []; window.__vib = []; window.__widget = []; window.__appL = {}; window.__perm = 'prompt'; window.__hc = { granted: false, rec: {} };
-window.Capacitor = { Plugins: {
-  App: { addListener: (n, f) => { (window.__appL[n] ||= []).push(f); return { remove() {} }; }, getLaunchUrl: async () => ({}) },
-  Haptics: { vibrate: async (o) => window.__vib.push(o) },
-  LocalNotifications: {
-    checkPermissions: async () => ({ display: window.__perm }),
-    requestPermissions: async () => { window.__perm = 'granted'; return { display: 'granted' }; },
-    schedule: async (o) => window.__ln.push(o), cancel: async () => {}, getPending: async () => ({ notifications: [] }),
-  },
-  CoffeegenyWidget: { update: async (p) => window.__widget.push(p) },
-  CoffeegenyHealth: {
-    status: async () => ({ available: true, granted: window.__hc.granted }),
-    request: async () => { window.__hc.granted = true; return { available: true, granted: true }; },
-    writeCaffeine: async (o) => { window.__hc.rec[o.id] = o; },
-    remove: async (o) => { delete window.__hc.rec[o.id]; },
-  },
-  CoffeegenyOcr: { scan: async (o) => ((window.__scanOpts = o), o && o.thumbSize ? { text: window.__scaleText || '', thumb: window.__scaleThumb } : { text: o && o.ocr === false ? '' : ${JSON.stringify(LABEL)}, thumb: o && o.thumbnail ? '/9j/' : undefined }) },
-} };`;
+// Fausses fonctions du téléphone (vibration, notifications push, lecture d'étiquette), et traces des appels.
+const FAKES = `
+window.__vib = []; navigator.vibrate = (p) => (window.__vib.push(p), true);
+window.__VAPID = 'AAAA'; window.__fakeOcr = ${JSON.stringify(LABEL)};
+window.__perm = 'default';
+window.Notification = { get permission() { return window.__perm; }, requestPermission: async () => (window.__perm = 'granted') };
+window.PushManager = function () {};
+(() => {
+  let on = false;
+  const sub = { endpoint: 'https://push.example/test', toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'k', auth: 'a' } }; } };
+  const reg = { pushManager: { getSubscription: async () => (on ? sub : null), subscribe: async () => ((on = true), sub) } };
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register: async () => reg, getRegistration: async () => reg, ready: Promise.resolve(reg) } });
+})();
+`;
 
 // Données d'un foyer type : un poste, trois cafés, des recettes et des tasses.
 const SEED = (hid) => {
@@ -80,14 +74,18 @@ const SEED = (hid) => {
 
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
 const results = [];
+const ONLY = process.env.ONLY;
 
 // Ouvre l'appli sur un compte neuf avec le foyer type ; `run` déroule le scénario.
-// native: false → version web (aucun window.Capacitor, comme dans Safari) ; `start` passe avant la connexion,
+// install: true → la popup d'installation peut s'ouvrir (sinon « Ne plus afficher » est déjà choisi) ;
+// query : paramètres ajoutés à l'adresse (raccourcis de l'icône) ; `start` passe avant la connexion,
 // `init` est un script ajouté au chargement de chaque page, `setup` prépare le contexte (fausses réponses…).
-async function scenario(name, run, { locale = 'fr-FR', native = true, start, init, setup, userAgent } = {}) {
+async function scenario(name, run, { locale = 'fr-FR', install = false, query = '', start, init, setup, userAgent } = {}) {
+  if (ONLY && !name.includes(ONLY)) return;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale, ...(userAgent ? { userAgent } : {}) });
   await ctx.route('**/vendor/supabase.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK }));
-  if (native) await ctx.addInitScript(NATIVE);
+  await ctx.addInitScript(FAKES);
+  if (!install) await ctx.addInitScript("localStorage.getItem('coffeegeny.web.install') || localStorage.setItem('coffeegeny.web.install', JSON.stringify({ never: true }));");
   if (init) await ctx.addInitScript(init);
   if (setup) await setup(ctx);
   const page = await ctx.newPage();
@@ -97,7 +95,7 @@ async function scenario(name, run, { locale = 'fr-FR', native = true, start, ini
   await page.clock.install();
   const t0 = Date.now();
   try {
-    await page.goto(BASE);
+    await page.goto(BASE + query);
     await page.clock.runFor(1500);
     if (start) await start(page);
     await page.click('[data-act="google"]');
@@ -376,7 +374,7 @@ await scenario('chrono au dixième de seconde', async (p) => {
   check((await db(p, () => window.__DB.brews.at(-1).params.time)) === 27.6, 'tasse enregistrée à 27,6 s');
 });
 
-await scenario('minuteur guidé du piston, dose du jour, notifications', async (p) => {
+await scenario('minuteur guidé du piston, dose du jour, vibrations', async (p) => {
   await p.click('[data-act="sheet"][data-v="coffees"]');
   await p.click('[data-act="pickcoffee"][data-v="c3"]');
   await p.clock.runFor(800);
@@ -384,12 +382,9 @@ await scenario('minuteur guidé du piston, dose du jour, notifications', async (
   await p.click('[data-act="doseset"]:has-text("2 tasses")');
   await p.click('.sheet .btn[data-act="closesheet"]');
   check(/60 g · 960 g d’eau/.test(await text(p, '.recipe-big')), 'dose du jour');
-  await p.evaluate(() => (window.__perm = 'granted'));
   await p.click('[data-act="launch"]');
   await p.clock.runFor(62000);
   check(/Remue doucement/.test(await text(p, '#steps')), 'étape 2');
-  const notif = await db(p, () => window.__ln.flatMap((x) => x.notifications.map((n) => n.title)));
-  check(notif?.includes('Presse et sers'), `notifications des étapes : ${notif}`);
   await p.clock.runFor(180000);
   check((await db(p, () => window.__vib.length)) >= 2, 'vibrations');
   await p.click('[data-act="stop"]');
@@ -402,8 +397,13 @@ await scenario('étiquette : nouveau café rempli depuis la photo', async (p) =>
   await p.click('[data-act="sheet"][data-v="coffees"]');
   await p.click('[data-act="photosrc"][data-v="scanphoto"]');
   await p.clock.runFor(200);
+  const chooser = p.waitForEvent('filechooser');
   await p.click('.sheet [data-act="scanphoto"][data-v="camera"]');
-  await p.clock.runFor(1500);
+  const fc = await chooser;
+  check(fc.element() && (await fc.element().getAttribute('capture')) === 'environment', 'appareil photo arrière demandé');
+  await fc.setFiles(new URL('../../icons/icon-512.png', import.meta.url).pathname);
+  await until(p, () => !!document.querySelector('[data-in="c.country"]')?.value, 'étiquette lue', 80);
+  await p.clock.runFor(300);
   check((await p.inputValue('[data-in="c.country"]')) === 'Éthiopie', 'pays lu');
   check((await p.inputValue('[data-in="c.roast_date"]')) === '2026-12-12', 'date de torréfaction lue');
   await p.click('[data-act="savecoffee"]');
@@ -473,9 +473,22 @@ await scenario('notifications : bandeau d’autorisation et rappels', async (p) 
   await p.click('.note.notif [data-act="notifask"]');
   await p.clock.runFor(3000);
   check((await p.locator('.note.notif').count()) === 0, 'bandeau fermé');
-  const titles = await db(p, () => (window.__ln.at(-1)?.notifications || []).map((n) => n.title));
-  check(titles.some((x) => /vieillit|est prêt/.test(x)), `rappels : ${titles}`);
+  check((await db(p, () => window.__push?.endpoint)) === 'https://push.example/test', 'abonnement rangé sur le compte');
+  const titles = await db(p, () => (window.__reminders || []).map((n) => n.title));
+  check(titles.some((x) => /vieillit|est prêt/.test(x)), `rappels déposés : ${titles}`);
+  check((await db(p, () => (window.__reminders || []).every((n) => n.rid && n.at && Date.parse(n.at) > Date.now()))), 'rappels datés dans le futur');
 });
+
+const SHARED = (await import('../../js/share.js')).shareLink((await import('../../js/share.js')).sharePayload({ coffee: { name: 'Gesha Village' }, roaster: 'Café Lomi', recipe: { method_id: 'm-espresso', params: { dose: 17, out: 40, grind: 15, time: 30 } }, setup: {} }), '');
+await scenario(
+  'partage : lien de recette ouvert dans le navigateur',
+  async (p) => {
+    await until(p, () => document.querySelector('.screen')?.dataset.s === 'import', 'aperçu de la recette reçue', 40);
+    check(/Gesha Village/.test(await text(p, 'main')), 'café de la recette');
+    check(!/r=/.test(await p.evaluate(() => location.search)), 'lien retiré de l’adresse');
+  },
+  { query: SHARED },
+);
 
 await scenario('sauvegarde : exporter, perdre un café, restaurer', async (p) => {
   const json = await p.evaluate(async () => (await import('/js/data.js')).exportJson());
@@ -500,41 +513,28 @@ await scenario('sauvegarde : exporter, perdre un café, restaurer', async (p) =>
   check((await db(p, () => window.__DB.coffees.length)) === n + 1, 'pas de doublon');
 });
 
-await scenario('raccourcis de l’icône et bouton du widget', async (p) => {
-  const open = (url) => p.evaluate((u) => window.__appL.appUrlOpen.forEach((f) => f({ url: u })), url);
-  await open('com.genyuslabs.coffeegeny://newcoffee');
-  await p.clock.runFor(500);
-  check((await screen(p)) === 'coffee', 'raccourci Nouveau paquet');
-  await open('com.genyuslabs.coffeegeny://history');
-  await p.clock.runFor(500);
-  check((await screen(p)) === 'history', 'raccourci Historique');
-  await open('com.genyuslabs.coffeegeny://launch');
-  await p.clock.runFor(2500);
-  check((await screen(p)) === 'chrono', 'Refaire mon café');
-  const w = await db(p, () => window.__widget.at(-1));
-  check(w?.title === 'Burundi Kayanza', `widget : ${JSON.stringify(w)}`);
-});
+await scenario(
+  'raccourci de l’icône : Refaire mon café',
+  async (p) => {
+    await until(p, () => document.querySelector('.screen')?.dataset.s === 'chrono', 'chrono lancé par le raccourci', 60);
+    check(!/go=/.test(await p.evaluate(() => location.search)), 'paramètre retiré de l’adresse');
+  },
+  { query: '?go=brew' },
+);
+await scenario(
+  'raccourci de l’icône : Nouveau paquet',
+  async (p) => {
+    check((await screen(p)) === 'coffee', 'fiche d’un nouveau café');
+  },
+  { query: '?go=newcoffee' },
+);
 
-await scenario('coût de la tasse, dépenses et caféine dans Santé Connect', async (p) => {
-  await p.click('[data-act="go"][data-v="settings"]');
-  await p.clock.runFor(300);
-  check((await text(p, 'main')).includes('Santé Connect'), 'ligne Santé Connect');
-  await p.click('[data-act="go"][data-v="set-sante"]');
-  await p.clock.runFor(300);
-  await p.check('[data-in="x.health"]');
-  await p.clock.runFor(500);
-  check(await db(p, () => window.__hc.granted), 'autorisation demandée');
-  await p.click('[data-act="back"]');
-  await p.clock.runFor(300);
-  await p.click('[data-act="back"]');
-  await p.clock.runFor(300);
+await scenario('coût de la tasse, dépenses et caféine', async (p) => {
   await brew(p, 29);
   const b = await db(p, () => window.__DB.brews.at(-1));
   check(b.params.cost === 1.08, `coût figé : ${JSON.stringify(b.params)}`);
   const doneTxt = await text(p, '.donep');
   check(/1,08\s€ la tasse/.test(doneTxt) && /≈ 175 mg de caféine/.test(doneTxt), `fin : ${doneTxt}`);
-  const rec = await db(p, (id) => window.__hc.rec[id], b.id);
-  check(rec?.mg === 175 && rec.name === 'Burundi Kayanza', `Santé Connect : ${JSON.stringify(rec)}`);
   // Le paquet suivant coûte plus cher : la tasse déjà bue garde son prix.
   await p.evaluate(() => (window.__DB.coffees.find((c) => c.id === 'c1').price = 30));
   await p.click('[data-act="finish"]');
@@ -550,7 +550,7 @@ await scenario('coût de la tasse, dépenses et caféine dans Santé Connect', a
   await p.clock.runFor(300);
   await p.locator(`[data-act="delbrew"][data-v="${b.id}"]`).click();
   await p.clock.runFor(800);
-  check(!(await db(p, (id) => window.__hc.rec[id], b.id)), 'tasse supprimée de Santé Connect');
+  check(!(await db(p, (id) => window.__DB.brews.some((x) => x.id === id), b.id)), 'tasse supprimée');
 });
 
 // Photo de l'écran d'une balance à LED (chiffres à segments) : le poids et le temps doivent être lus sur l'image,
@@ -572,33 +572,27 @@ async function scalePhotoFlow(p, pick) {
   const v = await fieldValues(p);
   check(/39[.,]7/.test(v) && /\b31\b/.test(v), `poids et temps lus sur la photo : ${v.slice(0, 300)}`);
 }
-await scenario(
-  'photo de la balance (Android) : chiffres à segments lus sur l’image, ou photo importée',
-  async (p) => {
-    await scalePhotoFlow(p, async () => {
-      await p.click('[data-act="launch"]:not([data-v])');
-    });
-    check((await p.evaluate(() => window.__scanOpts?.source)) === 'camera', 'appareil photo pour Lancer');
-    // Même chose avec une photo déjà prise, choisie dans la photothèque.
-    await p.click('[data-act="back"]');
-    await p.clock.runFor(300);
+await scenario('photo de la balance : photo importée de la photothèque', async (p) => {
+  await scalePhotoFlow(p, async () => {
+    const chooser = p.waitForEvent('filechooser');
     await p.click('[data-act="launch"][data-v="gallery"]');
-    await until(p, () => document.querySelector('.screen')?.dataset.s === 'result', 'résultat depuis la photothèque', 80);
-    check((await p.evaluate(() => window.__scanOpts?.source)) === 'gallery', 'photothèque demandée');
-    check(/39[.,]7/.test(await fieldValues(p)), 'poids lu sur la photo importée');
-  },
-  { init: `window.__scaleThumb = ${JSON.stringify(readFileSync(BALANCE).toString('base64'))}; window.__scaleText = 'M U 3 1 g 3 9 7 @/T';` },
-);
+    const fc = await chooser;
+    check(!(await fc.element().getAttribute('capture')), 'photothèque (pas l’appareil photo forcé)');
+    await fc.setFiles(BALANCE.pathname);
+  });
+});
 await scenario(
-  'photo de la balance (version web) : choix d’image et lecture des segments',
+  'photo de la balance : appareil photo et lecture des segments',
   async (p) => {
     await scalePhotoFlow(p, async () => {
       const chooser = p.waitForEvent('filechooser');
-      await p.click('[data-act="launch"]');
-      await (await chooser).setFiles(BALANCE.pathname);
+      await p.click('[data-act="launch"]:not([data-v])');
+      const fc = await chooser;
+      check((await fc.element().getAttribute('capture')) === 'environment', 'appareil photo pour Lancer');
+      await fc.setFiles(BALANCE.pathname);
     });
   },
-  { native: false, init: `localStorage.setItem('coffeegeny.web.install', JSON.stringify({ never: true }));` },
+  {},
 );
 
 await scenario('poste avec moulin intégré, catalogue tenu par l’équipe', async (p) => {
@@ -727,23 +721,19 @@ await scenario(
   { locale: 'en-GB' },
 );
 
-// Version web (GitHub Pages, Safari sur iPhone) : pas de Capacitor du tout.
+// iPhone (Safari) : popup d'installation, carte des réglages, photo du paquet, lien de recette web.
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
-const FAKE_RELEASE = [{ tag_name: 'v99.0.0', draft: false, prerelease: false, body: 'Coffeegeny 99.0.0 : test\n- nouveauté', assets: [{ name: 'Coffeegeny-99.0.0.apk', browser_download_url: 'https://example.invalid/a.apk' }] }];
 await scenario(
-  'version web : popup d’installation, carte Version web, pas de bouton mort',
+  'iPhone : popup d’installation, carte Installer, photo du paquet, lien web',
   async (p) => {
-    check((await p.locator('.sheet').count()) === 0, 'aucune popup après connexion (ni installation déjà vue, ni mise à jour)');
-    check((await p.locator('.note.notif').count()) === 0, 'pas de bandeau de notifications');
-    // Réglages : carte Version web, pas de bouton de mise à jour d'APK, pas de Santé Connect ni de rappels.
+    check((await p.locator('.sheet').count()) === 0, 'aucune popup après connexion (installation déjà proposée)');
+    // Réglages : carte « Installer Coffeegeny », rappels annoncés après installation, pas d'APK ni de Santé Connect.
     await p.click('[data-act="go"][data-v="settings"]');
     await p.clock.runFor(300);
     const card = await text(p, '.webcard');
-    check(/Version web/.test(card) && /étiquette/.test(card) && /Widget/.test(card) && /Santé Connect/.test(card) && /Rappels/.test(card), `carte Version web : ${card}`);
-    check((await p.locator('.webcard [data-act="getandroid"]').count()) === 1, 'lien vers l’appli Android');
-    check((await p.locator('[data-act="checkupd"], [data-act="getupd"], [data-in="x.health"], [data-in="x.reminders"]').count()) === 0, 'ni mise à jour d’APK, ni Santé Connect, ni rappels');
+    check(/Installer Coffeegeny/.test(card) && /rappels/.test(card), `carte Installer : ${card}`);
+    check((await p.locator('[data-act="getandroid"], [data-act="checkupd"], [data-act="getupd"], [data-v="set-sante"]').count()) === 0, 'ni APK, ni mise à jour à télécharger, ni Santé Connect');
     check(/se met à jour toute seule/.test(await text(p, 'main')), 'mise à jour automatique expliquée');
-    // La popup d'installation se rouvre depuis la carte.
     await p.click('[data-act="installopen"]');
     await p.clock.runFor(300);
     check(/Sur l’écran d’accueil/.test(await text(p, '.sheet.install')) && (await p.locator('.sheet.install .ios-share').count()) === 1, 'étapes Safari avec l’icône Partager');
@@ -753,19 +743,22 @@ await scenario(
     check(JSON.parse(await p.evaluate(() => localStorage.getItem('coffeegeny.web.install'))).never === true, '« Ne plus afficher » retenu');
     await p.click('[data-act="back"]');
     await p.clock.runFor(300);
-    // Pas de lecture d'étiquette par photo ; la photo du paquet passe par un choix d'image.
+    // La lecture d'étiquette est proposée ; la photo du paquet passe par un choix d'image, réduite à 480 px.
     await p.click('[data-act="sheet"][data-v="coffees"]');
-    check((await p.locator('[data-act="scanphoto"], [data-act="photosrc"][data-v="scanphoto"]').count()) === 0, 'pas de bouton Photographier un nouveau paquet');
+    check((await p.locator('[data-act="photosrc"][data-v="scanphoto"]').count()) === 1, 'Photographier un nouveau paquet');
     await p.click('[data-act="newcoffee"]');
     await p.clock.runFor(300);
-    check((await p.locator('[data-act="scanlabel"], [data-act="bagphoto"], [data-act="photosrc"]').count()) === 0, 'pas de bouton d’étiquette');
-    await p.setInputFiles('[data-in="x.bagphoto"]', { name: 'paquet.png', mimeType: 'image/png', buffer: readFileSync(new URL('../../icons/icon-512.png', import.meta.url)) });
+    await p.click('[data-act="photosrc"][data-v="bagphoto"]');
+    await p.clock.runFor(200);
+    const chooser = p.waitForEvent('filechooser');
+    await p.click('.sheet [data-act="bagphoto"][data-v="gallery"]');
+    await (await chooser).setFiles(new URL('../../icons/icon-512.png', import.meta.url).pathname);
     await until(p, () => !!document.querySelector('img.bagph'), 'miniature du paquet');
     const w = await p.evaluate(() => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.src = document.querySelector('img.bagph').src; }));
     check(w === 480, `miniature réduite à 480 px : ${w}`);
     await p.click('[data-act="back"]');
     await p.clock.runFor(300);
-    // Recette partagée : un lien web, pas le lien de l'appli Android.
+    // Recette partagée : un lien web.
     await p.click('[data-act="editrecipe"]');
     await p.clock.runFor(300);
     await p.click('[data-act="sheet"][data-v="share"]');
@@ -777,22 +770,19 @@ await scenario(
     check(/http:\/\/127\.0\.0\.1:\d+\/index\.html\?r=/.test(shared) && !/com\.genyuslabs/.test(shared), `lien partagé : ${shared}`);
   },
   {
-    native: false,
+    install: true,
     userAgent: IPHONE,
-    init: 'window.__forceUpdateCheck = true; navigator.share = async (o) => { window.__shared = o; };',
-    setup: (ctx) => ctx.route('https://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FAKE_RELEASE) })),
+    init: 'navigator.share = async (o) => { window.__shared = o; }; delete window.PushManager;',
     start: async (p) => {
-      // Premier lancement : popup d'installation, avec en une ligne ce qui manque sur le web.
+      // Premier lancement : popup d'installation qui explique l'intérêt.
       const pop = await text(p, '.sheet.install');
-      check(/Installer Coffeegeny/.test(pop) && /pas de lecture d’étiquette/.test(pop) && /Partager/.test(pop), `popup d’installation : ${pop}`);
+      check(/Installer Coffeegeny/.test(pop) && /rappels/.test(pop) && /Partager/.test(pop), `popup d’installation : ${pop}`);
       await p.click('.sheet.install [data-act="installlater"]');
       await p.clock.runFor(300);
       check((await p.locator('.sheet').count()) === 0, '« Plus tard » ferme la popup');
-      // Rechargée le même jour : pas reproposée.
       await p.reload();
       await p.clock.runFor(1500);
       check((await p.locator('.sheet').count()) === 0, 'pas reproposée le jour même');
-      // Le lendemain : reproposée (2e fois sur 3).
       await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('coffeegeny.web.install')); s.last -= 86400000; localStorage.setItem('coffeegeny.web.install', JSON.stringify(s)); });
       await p.reload();
       await p.clock.runFor(1500);
@@ -804,16 +794,27 @@ await scenario(
 );
 
 await scenario(
-  'version web déjà installée sur l’écran d’accueil',
+  'iPhone : rappels seulement une fois l’appli installée',
+  async (p) => {
+    await p.click('[data-act="go"][data-v="settings"]');
+    await p.clock.runFor(300);
+    await p.click('[data-act="go"][data-v="set-rappels"]');
+    await p.clock.runFor(300);
+    check(/une fois Coffeegeny installée/.test(await text(p, 'main')) && (await p.locator('main [data-act="installopen"]').count()) === 1, 'rappels : installer d’abord');
+  },
+  { userAgent: IPHONE, init: 'delete window.PushManager;' },
+);
+
+await scenario(
+  'appli déjà installée sur l’écran d’accueil',
   async (p) => {
     check((await p.locator('.sheet').count()) === 0, 'pas de popup d’installation');
     await p.click('[data-act="go"][data-v="settings"]');
     await p.clock.runFor(300);
-    check((await p.locator('.webcard').count()) === 1 && (await p.locator('[data-act="installopen"]').count()) === 0, 'carte sans bouton d’installation');
-    check(/installé sur ton écran d’accueil/.test(await text(p, '.webcard')), 'installation reconnue');
+    check((await p.locator('.webcard').count()) === 0 && (await p.locator('[data-act="installopen"]').count()) === 0, 'plus de carte d’installation');
   },
   {
-    native: false,
+    install: true,
     userAgent: IPHONE,
     // display-mode standalone simulé (ouverte depuis l'écran d'accueil)
     init: `const mm = window.matchMedia.bind(window); window.matchMedia = (q) => (/display-mode: standalone/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q));`,

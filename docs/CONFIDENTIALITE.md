@@ -16,7 +16,7 @@ Uniquement pour faire fonctionner l’appli : te connecter, retrouver tes régla
 
 ## Qui y a accès
 
-Toi, et les membres du foyer que tu rejoins ou que tu invites avec ton code : ils voient les cafés, recettes, postes et tasses du foyer, ainsi que ton prénom. Si tu partages une recette (lien ou QR code), il contient seulement ce café, cette recette et ton prénom, et part où tu l’envoies. Les rappels sont calculés et programmés sur le téléphone. Aucune donnée n’est vendue ni cédée.
+Toi, et les membres du foyer que tu rejoins ou que tu invites avec ton code : ils voient les cafés, recettes, postes et tasses du foyer, ainsi que ton prénom. Si tu partages une recette (lien ou QR code), il contient seulement ce café, cette recette et ton prénom, et part où tu l’envoies. Si tu autorises les notifications, l’abonnement de ton téléphone et tes rappels à venir (heure, titre et texte du rappel) sont gardés chez Supabase pour t’être envoyés à l’heure dite, via le service de notifications de ton navigateur (Google, Apple ou Mozilla) ; ils sont effacés avec ton compte. Aucune donnée n’est vendue ni cédée.
 
 ## Partage avec la communauté (facultatif)
 
@@ -24,7 +24,7 @@ Si le propriétaire du foyer l’active dans Réglages › Communauté, les rece
 
 ## Où elles sont stockées
 
-Chez Supabase (sous-traitant), dans un centre de données situé en Irlande (Union européenne). La connexion avec Google passe par Google. Les photos d’étiquettes et de balance sont lues sur ton téléphone et effacées aussitôt. Seule une miniature de la photo du paquet (480 pixels) est gardée avec la fiche du café, visible des membres du foyer ; tu peux la retirer à tout moment. Une copie de tes données reste sur le téléphone pour que l’appli fonctionne sans réseau, avec les modifications pas encore envoyées ; elle est effacée à la déconnexion.
+Chez Supabase (sous-traitant), dans un centre de données situé en Irlande (Union européenne). La connexion avec Google passe par Google. Les photos d’étiquettes et de balance sont lues sur ton téléphone et effacées aussitôt. Si tu actives le chrono au bruit de la pompe, le micro est écouté seulement pendant l’enregistrement de la pompe et pendant le chrono : le son est analysé sur le téléphone, jamais enregistré ni envoyé. Seule une miniature de la photo du paquet (480 pixels) est gardée avec la fiche du café, visible des membres du foyer ; tu peux la retirer à tout moment. Une copie de tes données reste sur le téléphone pour que l’appli fonctionne sans réseau, avec les modifications pas encore envoyées ; elle est effacée à la déconnexion.
 
 ## Combien de temps
 

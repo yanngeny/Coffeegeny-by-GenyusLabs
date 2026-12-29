@@ -27,7 +27,6 @@ import { allKeys } from './i18n-keys.js';
 import { SECTIONS as PRIVACY } from '../js/privacy.js';
 
 setLang('fr'); // les tests de logique sont écrits en français
-import { isNewer, releaseNotes, missedReleases, releaseTitle, notesIn } from '../js/update.js';
 import { parseLabel } from '../js/label.js';
 import { parseScale } from '../js/scale.js';
 import { installOffer, installTarget, DAY } from '../js/install.js';
@@ -420,29 +419,7 @@ t('balance : chiffres à segments mal lus et virgule perdue', () => {
   assert.deepEqual(parseScale('TARE\nMODE', E), {});
 });
 
-t('notes de version lisibles', () => {
-  assert.deepEqual(releaseNotes("Coffeegeny 2.3.0 : choix de la mesure\n\n- Trois façons de mesurer\n- Photo de la balance\n"), ['Trois façons de mesurer', 'Photo de la balance']);
-  assert.deepEqual(releaseNotes('Coffeegeny 2.2.1 : adresse de contact'), ['adresse de contact']);
-  assert.deepEqual(releaseNotes('**Full Changelog**: https://github.com/x/y/compare/a...b'), []);
-});
 
-t('mise à jour : nouveautés cumulées des versions manquées', () => {
-  const rel = (tag, body, extra = {}) => ({ tag_name: tag, body, ...extra });
-  const list = [
-    rel('v2.7.1', 'Coffeegeny 2.7.1 : moulins à crans\n\n- Moulin sans cran'),
-    rel('v2.8.0-beta', 'x', { prerelease: true }),
-    rel('v2.6.0', 'Coffeegeny 2.6.0 : anglais\n\n- Toute l’appli en anglais'),
-    rel('v2.7.0', 'Coffeegeny 2.7.0 : une mouture qui apprend\n\n- Graduation\n- Ratio'),
-    rel('v2.5.0', 'Coffeegeny 2.5.0 : stock'),
-    rel('v2.9.0', 'brouillon', { draft: true }),
-  ];
-  const m = missedReleases(list, '2.5.0');
-  assert.deepEqual(m.map((r) => r.version), ['2.7.1', '2.7.0', '2.6.0']);
-  assert.deepEqual(m[1].notes, ['Graduation', 'Ratio']);
-  assert.equal(m[1].title, 'une mouture qui apprend');
-  assert.deepEqual(missedReleases(list, '2.7.1'), []);
-  assert.equal(releaseTitle('- seulement une liste'), '');
-});
 
 t('recherche : cafés et tasses, sans accents ni casse, tous les mots', () => {
   const d = {
@@ -568,19 +545,6 @@ t('exports : CSV au format de la langue, texte du PDF', () => {
   assert.equal(pdfText('咖啡 ok'), ' ok');
 });
 
-t('notes de version : français ou anglais selon la langue', () => {
-  const body = 'Coffeegeny 2.14.0 : extraction\n\n- Mesure du TDS\n- Rendement d’extraction\n\nEnglish:\nCoffeegeny 2.14.0: extraction\n\n- TDS measurement\n- Extraction yield\n';
-  assert.deepEqual(releaseNotes(notesIn(body, 'fr')), ['Mesure du TDS', 'Rendement d’extraction']);
-  assert.deepEqual(releaseNotes(notesIn(body, 'en')), ['TDS measurement', 'Extraction yield']);
-  assert.equal(releaseTitle(notesIn(body, 'en')), 'extraction');
-  assert.equal(notesIn('- seulement français', 'en'), '- seulement français');
-  setLang('en');
-  try {
-    assert.deepEqual(missedReleases([{ tag_name: 'v2.14.0', body }], '2.13.0')[0].notes, ['TDS measurement', 'Extraction yield']);
-  } finally {
-    setLang('fr');
-  }
-});
 
 t('réfractomètre : extraction et conseil', () => {
   const esp = methodOf('m-espresso');
@@ -769,10 +733,6 @@ t('sauvegarde : restauration sans doublon, liens refaits', () => {
   assert.equal(readBackup('pas du json'), null);
 });
 
-t('isNewer (mises à jour)', () => {
-  assert.equal(isNewer('2.0.1', '2.0.0'), true);
-  assert.equal(isNewer('v1.0.0', '2.0.0'), false);
-});
 
 t('fraîcheur : repos, pic, vieillissement selon la méthode', () => {
   const now = new Date('2026-12-20T10:00:00');

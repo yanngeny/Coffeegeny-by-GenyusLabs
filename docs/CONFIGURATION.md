@@ -31,10 +31,10 @@ Vérification : Table Editor doit montrer `households`, `household_members`, `pr
 
 Supabase › Authentication › URL Configuration :
 
-- **Redirect URLs** › Add URL : `com.genyuslabs.coffeegeny://auth`
-- **Redirect URLs** › Add URL : `https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/**` (version web)
+- **Site URL** : `https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/`
+- **Redirect URLs** › Add URL : `https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/**`
 
-Ces liens ramènent dans l'appli (Android ou version web) après Google, après le clic sur l'e-mail de confirmation et après « mot de passe oublié ». Sans la seconde, Supabase renvoie la version web vers la « Site URL » et la connexion n'aboutit pas.
+Ce lien ramène dans l'appli après Google, après le clic sur l'e-mail de confirmation et après « mot de passe oublié ». L'ancienne adresse de l'APK (`com.genyuslabs.coffeegeny://auth`) peut être retirée.
 
 ## 2 bis. Version web (GitHub Pages)
 
@@ -71,3 +71,7 @@ Réglages › Foyer affiche un code d'invitation. L'autre personne crée son com
 - Code d'invitation de 12 caractères, renouvelable par le propriétaire, 10 essais ratés par heure au maximum.
 - Dans l'appli : export des données, suppression du compte (efface aussi l'identifiant de connexion), politique de confidentialité (`docs/CONFIDENTIALITE.md`, à relire avant une diffusion publique).
 - Supabase › Settings › Legal : l'accord de sous-traitance (DPA) de Supabase s'y accepte, à conserver avec le registre des traitements.
+
+## Rappels (notifications push)
+
+Voir [`NOTIFICATIONS.md`](NOTIFICATIONS.md).

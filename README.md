@@ -9,12 +9,12 @@
   <img src="docs/captures/conseil.png" width="200" alt="Conseil pour la tasse suivante">
 </p>
 
-Coffeegeny remplace le carnet (ou le Google Doc) où l’on note ses réglages de café. Espresso, piston, pour-over, AeroPress, moka, filtre ou cold brew : chaque café garde sa recette, chaque tasse est notée, et l’appli te dit quoi changer pour la suivante.
+Coffeegeny est une appli web à installer sur l’écran d’accueil (Android, iPhone, ordinateur) : **https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/**. Elle remplace le carnet (ou le Google Doc) où l’on note ses réglages de café. Espresso, piston, pour-over, AeroPress, moka, filtre ou cold brew : chaque café garde sa recette, chaque tasse est notée, et l’appli te dit quoi changer pour la suivante.
 
 ## Le matin, trois gestes
 
 1. **Lancer** : l’écran du matin affiche le café en cours et sa recette en très gros (18 g → 36 g, mouture 18, cible 25–33 s).
-2. **Mesurer**, à ta façon, et l’appli retient ton choix : le chrono intégré en plein écran (avec les **étapes guidées** pour le piston, le pour-over, l’AeroPress… et un bip à chacune, même écran verrouillé), une **photo de l’écran de ta balance** (poids et temps se remplissent tout seuls), ou une saisie directe. Pour l’espresso, le chrono peut aussi **démarrer et s’arrêter tout seul au bruit de la pompe** : on enregistre une fois le bruit de sa machine (pompe vibrante ou rotative), le son est analysé sur le téléphone et jamais enregistré.
+2. **Mesurer**, à ta façon, et l’appli retient ton choix : le chrono intégré en plein écran (avec les **étapes guidées** pour le piston, le pour-over, l’AeroPress… et un bip à chacune ; l’écran reste allumé pendant le minuteur), une **photo de l’écran de ta balance** (poids et temps se remplissent tout seuls), ou une saisie directe. Pour l’espresso, le chrono peut aussi **démarrer et s’arrêter tout seul au bruit de la pompe** : on enregistre une fois le bruit de sa machine (pompe vibrante ou rotative), le son est analysé sur le téléphone et jamais enregistré.
 3. **Enregistrer** : temps et poids déjà remplis (+ / −), cinq curseurs facultatifs pour la dégustation (acidité, amertume, corps, douceur, astringence) et une note en étoiles. Un curseur que tu ne touches pas n’est pas noté. Avec un réfractomètre, tu ajoutes le TDS et l’appli calcule l’extraction.
 
 Ensuite, Coffeegeny propose le réglage de la prochaine tasse, avec un visuel du changement à faire (où tu es, où aller, dans quel sens tourner le moulin), appris sur tes dernières tasses : la mouture quand le temps n’y est pas (« Trop lent : ouvre la mouture à 18,5 »), le ratio quand c’est le goût qui cloche (« Amer : passe au ratio 1:1,75 »). Un geste pour le retenir, ou pour valider la recette.
@@ -33,7 +33,7 @@ Ensuite, Coffeegeny propose le réglage de la prochaine tasse, avec un visuel du
 
 ## Ce que fait l’appli
 
-- **Photo de l’étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes, date de torréfaction, poids du paquet). La lecture se fait sur le téléphone, hors ligne ; seule une miniature peut être gardée comme photo du paquet.
+- **Photo de l’étiquette** : un nouveau paquet se remplit tout seul (nom, torréfacteur, pays, région, procédé, altitude, variété, score SCA, torréfaction, notes, date de torréfaction, poids du paquet). La lecture se fait dans le téléphone (le lecteur se télécharge une fois, au premier usage) ; seule une miniature peut être gardée comme photo du paquet.
 - **Une mouture qui apprend** : tu indiques ton moulin (à crans, avec la taille d’un cran, ou sans cran, au dixième près) et sa graduation (mini et maxi), l’appli mesure sur tes tasses combien de secondes fait gagner un cran et calcule le réglage idéal à partir des dernières tasses du café. Un nouveau café démarre avec une mouture estimée d’après tes autres cafés.
 - **Mouture ou ratio** : quand le temps est bon, la dégustation décide. Acide, la tasse s’allonge ; amère ou plate, elle se raccourcit ; acide et amère à la fois, c’est la préparation qu’il faut soigner.
 - **Dose du jour** : « pour 2 tasses » ou un paquet presque fini, la recette suit (eau, poids en tasse, étapes), la mouture ne bouge pas.
@@ -48,14 +48,13 @@ Ensuite, Coffeegeny propose le réglage de la prochaine tasse, avec un visuel du
 - **Note globale** en étoiles, les meilleures tasses, et l’**évolution** de chaque café (mouture, temps, extraction, note).
 - **Roue des arômes** : pêche, jasmin, chocolat noir… à toucher après la tasse ; les arômes perçus de chaque café.
 - **Statistiques et bilan de l’année** : tasses par semaine, café consommé et dépensé, cafés, torréfacteurs et origines préférés, calendrier de l’année, signature aromatique.
-- **Rappels** sur le téléphone : café prêt après son repos, café qui vieillit, paquet presque vide, cold brew prêt.
+- **Rappels** par notification, appli fermée comprise : café prêt après son repos, café qui vieillit, paquet presque vide, cold brew prêt (sur iPhone, une fois l’appli installée sur l’écran d’accueil).
 - **Partager une recette** avec n’importe qui, par lien ou QR code : elle s’ajoute à ses cafés, avec la mouture si vous avez le même moulin.
 - **Comparer deux tasses** côte à côte, différences en couleur et profils superposés.
 - **Exports** : ton carnet en PDF, tes tasses et tes cafés en tableau (CSV pour Excel, Numbers ou Google Sheets), et une image de ta tasse à partager.
 - **Coût de la tasse** figé au prix du paquet, dépenses par mois et coût moyen dans les statistiques.
-- **Caféine** estimée pour chaque tasse et, si tu l’actives, ajoutée à **Santé Connect** (Android 14 et plus).
-- **Raccourcis de l’icône** (appui long) : Refaire mon café, Nouveau paquet, Historique.
-- **Widget Android « Refaire mon café »** : le café en cours et sa recette sur l’écran d’accueil, et un bouton qui ouvre l’appli directement sur le chrono.
+- **Caféine** estimée pour chaque tasse, et par jour dans les statistiques.
+- **Raccourcis de l’icône** (appui long, sur Android) : Refaire mon café, Nouveau paquet, Historique.
 - **Hors ligne** : sans réseau, tout continue de marcher ; les modifications partent toutes seules au retour du réseau, dans l’ordre.
 - **Historique** de toutes les tasses, par café ou pour tout le foyer.
 - **Foyer partagé** : on partage cafés et recettes avec les personnes qui utilisent la même machine ; chacun signe ses tasses. On rejoint un foyer avec un code d’invitation.
@@ -71,56 +70,46 @@ Ensuite, Coffeegeny propose le réglage de la prochaine tasse, avec un visuel du
 
 ## Installer
 
-L’appli Android se télécharge depuis la page [Releases](../../releases) (fichier `.apk`). Les mises à jour se vérifient depuis les réglages de l’appli.
+Ouvre **https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/** sur ton téléphone, puis mets-la sur l’écran d’accueil : sur iPhone, dans Safari, bouton Partager › « Sur l’écran d’accueil » ; sur Android, menu ⋮ › « Installer l’application ». L’appli te le propose et l’explique au premier lancement. Elle se met à jour toute seule.
 
-### Version web (iPhone, ordinateur…)
-
-Pas d’Android ? Coffeegeny s’ouvre aussi dans le navigateur : **https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/**. Même compte, mêmes cafés, mêmes recettes et mêmes tasses que dans l’appli Android ; la version web se met à jour toute seule.
-
-Pour l’avoir comme une appli : sur iPhone, dans Safari, bouton Partager › « Sur l’écran d’accueil » ; sur Android ou ordinateur, menu ⋮ › « Installer l’application ». L’appli l’explique au premier lancement.
-
-Ce qui n’y est pas (des fonctions propres à Android) : lecture de l’étiquette par photo (la photo du paquet et celle de l’écran de la balance, elles, marchent), widget et raccourcis de l’icône, Santé Connect, rappels et notifications (le bip du minuteur marche tant que l’appli est à l’écran). La liste est aussi dans l’appli, réglages › carte « Version web ». Une recette partagée depuis la version web donne un lien qui s’ouvre dans n’importe quel navigateur.
+Il n’y a plus d’appli Android à télécharger (APK) depuis la version 2.33.0 : la version web fait tout, sauf Santé Connect et le widget d’écran d’accueil, qui n’existent pas pour une appli web. Ton compte et tes données sont les mêmes : il suffit de te connecter.
 
 ---
 
 ## Pour les développeurs
 
-Tests : `npm test` (logique, traductions) et `npm run test:e2e` (15 parcours dans un vrai navigateur, avec une fausse base et de faux modules Android, dont deux sans Capacitor pour la version web) ; les deux tournent sur GitHub à chaque modification.
+Tests : `npm test` (logique, traductions) et `npm run test:e2e` (parcours dans un vrai navigateur, avec une fausse base) ; les deux tournent sur GitHub à chaque modification.
 
-
-**Stack** : HTML, CSS et JavaScript sans framework, empaquetés avec [Capacitor](https://capacitorjs.com) pour Android. Comptes et données sur [Supabase](https://supabase.com) (Postgres, règles d’accès par ligne). Lecture d’étiquette avec ML Kit, sur le téléphone.
+**Stack** : HTML, CSS et JavaScript sans framework, appli web installable (PWA : manifeste, service worker, notifications push). Comptes et données sur [Supabase](https://supabase.com) (Postgres, règles d’accès par ligne, fonction Edge pour les rappels). Lecture d’étiquette avec [Tesseract.js](https://github.com/naptha/tesseract.js), dans le navigateur.
 
 | Dossier | Contenu |
 | --- | --- |
-| `js/` | l’appli : écrans (`ui.js`), logique de réglage (`model.js`), données (`data.js`), connexion (`supa.js`), lecture d’étiquette (`label.js`) |
+| `js/` | l’appli : écrans (`ui.js`), logique de réglage (`model.js`), données (`data.js`), connexion (`supa.js`), lecture d’étiquette (`label.js`, `ocr.js`), notifications (`push.js`) |
 | `supabase/migrations/` | schéma et règles d’accès de la base |
+| `supabase/functions/send-reminders/` | envoi des rappels (fonction Edge, appelée toutes les 5 minutes) |
 | `supabase/tests/` | tests de sécurité de la base, joués en CI |
-| `native/android/` | plugin de lecture photo, icônes |
-| `sw.js`, `manifest.webmanifest`, `icons/` | version web installable (service worker, manifeste, icônes) |
-| `docs/` | configuration Supabase et Google, politique de confidentialité, captures |
+| `sw.js`, `manifest.webmanifest`, `icons/` | appli installable (service worker, manifeste, raccourcis, icônes) |
+| `vendor/` | Supabase, jsPDF, QR code, Tesseract.js (moteur et modèle français) |
+| `docs/` | configuration Supabase et Google, notifications, politique de confidentialité, captures |
 
 ```
 npm test            # tests de la logique et de la lecture d’étiquette
-npm run build:web   # copie l’appli dans www/
-npm run build:pages # version web dans _site/ (publiée sur GitHub Pages par .github/workflows/pages.yml)
+npm run build:pages # appli dans _site/ (publiée sur GitHub Pages par .github/workflows/pages.yml)
 ```
-
-Le projet Android n’est pas versionné : il est généré à chaque build (`npx cap add android`, puis `npm run android:setup`).
 
 **Automatisation (GitHub Actions)**
 
 - *Tests* à chaque push.
+- *Version web* : à chaque push sur main, l’appli est publiée sur GitHub Pages.
 - *Base Supabase* : à chaque modification de `supabase/`, les migrations sont rejouées sur une base jetable avec les tests de sécurité, puis appliquées à la vraie base si tout passe.
-- *Release APK* : sur un tag `vX.Y.Z`, un APK signé est publié dans les Releases.
 
-La configuration (secrets, connexion Google, base) est décrite dans [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
+La configuration (secrets, connexion Google, base) est décrite dans [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md), celle des rappels dans [`docs/NOTIFICATIONS.md`](docs/NOTIFICATIONS.md).
 
 ## Feuille de route
 
 - D’autres langues (le français et l’anglais sont en place ; ajouter une langue = un fichier dans `js/lang/`).
-- Notes de version : écrire les nouveautés en français, puis une ligne « English: » suivie des mêmes en anglais ; l’appli montre celles de la langue choisie.
+- Notes de version : écrire les nouveautés en français, puis une ligne « English: » suivie des mêmes en anglais.
 - Balances Bluetooth (selon les marques).
-- Version iPhone.
 
 ## Droits
 

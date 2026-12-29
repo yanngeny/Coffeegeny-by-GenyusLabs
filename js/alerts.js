@@ -1,6 +1,6 @@
-// Signaux du minuteur guidé et rappels : bip et vibration quand l'appli est à l'écran, notifications du
-// téléphone quand elle ne l'est plus (écran verrouillé, autre appli). Tout est local : rien ne passe par Internet.
-const P = () => window.Capacitor?.Plugins || {};
+// Signaux du minuteur guidé et rappels. Minuteur : bip et vibration à l'écran (l'écran reste allumé pendant le
+// minuteur). Rappels : notifications push envoyées par Supabase à l'heure dite, appli fermée comprise (push.js).
+import { pushState, subscribePush, syncPushReminders } from './push.js';
 const SOUND_KEY = 'coffeegeny.sound';
 
 export const soundOn = () => {
@@ -42,8 +42,7 @@ export function beep(final = false) {
     }
   }
   try {
-    if (P().Haptics) P().Haptics.vibrate({ duration: final ? 600 : 250 });
-    else navigator.vibrate?.(final ? [200, 100, 200, 100, 300] : [180, 80, 180]);
+    navigator.vibrate?.(final ? [200, 100, 200, 100, 300] : [180, 80, 180]);
   } catch {
     /* pas de vibration */
   }
@@ -58,81 +57,38 @@ export function unlockAudio() {
   }
 }
 
-const LN = () => P().LocalNotifications;
-export const notificationsAvailable = () => !!LN();
-// État de l'autorisation : 'granted', 'denied', 'prompt' (pas encore demandée) ou 'unavailable'.
+// État des notifications : 'granted', 'denied', 'prompt', 'install' (iPhone : appli à installer d'abord) ou
+// 'unavailable'. Mis en cache pour les écrans, rafraîchi par notificationState().
+let state = 'unavailable';
+export const notificationsAvailable = () => state !== 'unavailable';
 export async function notificationState() {
-  const ln = LN();
-  if (!ln) return 'unavailable';
   try {
-    const st = await ln.checkPermissions();
-    return st.display === 'granted' ? 'granted' : st.display === 'denied' ? 'denied' : 'prompt';
+    state = await pushState();
   } catch {
-    return 'unavailable';
+    state = 'unavailable';
   }
+  return state;
 }
 // Demande explicite (bouton) : renvoie le nouvel état.
 export async function askNotifications() {
-  const ln = LN();
-  if (!ln) return 'unavailable';
   try {
-    const st = await ln.requestPermissions();
-    asked = true;
-    return st.display === 'granted' ? 'granted' : st.display === 'denied' ? 'denied' : 'prompt';
+    state = await subscribePush();
   } catch {
-    return 'denied';
+    state = await notificationState();
   }
-}
-let asked = false;
-async function allowed() {
-  const ln = LN();
-  if (!ln) return false;
-  try {
-    let st = await ln.checkPermissions();
-    if (st.display !== 'granted' && !asked) {
-      asked = true;
-      st = await ln.requestPermissions();
-    }
-    return st.display === 'granted';
-  } catch {
-    return false;
-  }
+  return state;
 }
 
-// Notifications des étapes à venir : identifiants 500 à 599, annulées à l'arrêt du minuteur.
-const STEP_IDS = Array.from({ length: 100 }, (_, i) => 500 + i);
-export async function scheduleSteps(items) {
-  await cancelSteps();
-  if (!items.length || !(await allowed())) return;
-  try {
-    await LN().schedule({
-      notifications: items.slice(0, 100).map((it, i) => ({ id: STEP_IDS[i], title: it.title, body: it.body || '', schedule: { at: new Date(it.at), allowWhileIdle: true } })),
-    });
-  } catch {
-    /* sans notification : le bip à l'écran reste */
-  }
-}
-export async function cancelSteps() {
-  try {
-    await LN()?.cancel({ notifications: STEP_IDS.map((id) => ({ id })) });
-  } catch {
-    /* ignore */
-  }
-}
+// Étapes du minuteur : signalées à l'écran (bip, vibration), l'écran restant allumé ; pas de notification.
+export async function scheduleSteps() {}
+export async function cancelSteps() {}
 
-// Rappels (fraîcheur, paquet, cold brew) : identifiants 1000 à 1999, remplacés à chaque calcul.
+// Rappels (fraîcheur, paquet, cold brew) : déposés sur le serveur, qui les enverra à l'heure dite.
 export async function scheduleReminders(items) {
-  const ln = LN();
-  if (!ln) return;
+  if (state !== 'granted') return;
   try {
-    const { notifications } = await ln.getPending();
-    const old = (notifications || []).filter((n) => n.id >= 1000 && n.id < 2000).map((n) => ({ id: n.id }));
-    if (old.length) await ln.cancel({ notifications: old });
-    const future = items.filter((it) => it.at > Date.now() + 60000).slice(0, 60);
-    // Les rappels ne demandent jamais l'autorisation d'eux-mêmes : c'est le bandeau ou les réglages qui le font.
-    if (!future.length || (await notificationState()) !== 'granted') return;
-    await ln.schedule({ notifications: future.map((it) => ({ id: it.id, title: it.title, body: it.body, schedule: { at: new Date(it.at), allowWhileIdle: true } })) });
+    await syncPushReminders(items);
   } catch {
-    /* rappels indisponibles : sans gravité */
+    /* hors ligne : on réessaiera au prochain calcul */
   }
 }

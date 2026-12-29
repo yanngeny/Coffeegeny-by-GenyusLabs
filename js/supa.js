@@ -4,26 +4,18 @@
 export const SUPABASE_URL = 'https://eptsdtqyqyopkkratzay.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_VYqK9IqLn5i_ckwSbIYT1Q_VK_OW0My';
 
-// Retour dans l'appli Android après Google, la confirmation d'e-mail ou le changement de mot de passe.
-export const APP_REDIRECT = 'com.genyuslabs.coffeegeny://auth';
-
-const Cap = () => window.Capacitor;
-export const isNative = () => !!Cap()?.isNativePlatform?.();
-// Version web (GitHub Pages, ouverte dans Safari ou Chrome) : aucun pont Capacitor, donc ni appareil photo
-// natif, ni widget, ni notifications, ni Santé Connect. Dans l'appli Android, le pont est toujours là.
-export const isWeb = () => !Cap();
-const Browser = () => Cap()?.Plugins?.Browser;
-const App = () => Cap()?.Plugins?.App;
+// Coffeegeny est une appli web installable (PWA) : plus d'APK depuis la 2.33.0.
+export const isWeb = () => true;
 
 export const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: !isNative() },
+  auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
 
 import { t } from './i18n.js';
 
 // Sur le web, retour sur la page même (https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/), sans ses
 // paramètres : l'adresse doit figurer dans les Redirect URLs de Supabase (voir docs/CONFIGURATION.md).
-const redirect = () => (isNative() ? APP_REDIRECT : window.location.origin + window.location.pathname);
+const redirect = () => window.location.origin + window.location.pathname;
 
 const FR = [
   [/invalid login credentials/i, () => t('E-mail ou mot de passe incorrect.')],
@@ -64,21 +56,12 @@ export const signOut = async () => ok(await sb.auth.signOut());
 // Partage ou téléchargement d'un fichier texte (export des données).
 // Texte à partager (lien d'une recette) : feuille de partage du téléphone, sinon presse-papiers.
 export async function shareText(text, title = 'Coffeegeny') {
-  const P = Cap()?.Plugins;
-  if (isNative() && P?.Share) return P.Share.share({ title, text, dialogTitle: t('Enregistrer ou envoyer') });
   if (navigator.share) return navigator.share({ title, text }).catch(() => {});
   await navigator.clipboard?.writeText(text);
 }
 
 // Fichier binaire : data en base64 avec { base64: true, mime }. title : texte de la feuille de partage.
 export async function shareFile(name, data, { base64 = false, mime = 'application/json', title = t('Mes données Coffeegeny') } = {}) {
-  const P = Cap()?.Plugins;
-  if (isNative() && P?.Filesystem && P?.Share) {
-    await P.Filesystem.writeFile({ path: name, data, directory: 'CACHE', ...(base64 ? {} : { encoding: 'utf8' }) });
-    const { uri } = await P.Filesystem.getUri({ path: name, directory: 'CACHE' });
-    await P.Share.share({ title, url: uri, dialogTitle: t('Enregistrer ou envoyer') });
-    return;
-  }
   const blob = base64 ? new Blob([Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0))], { type: mime }) : new Blob([data], { type: mime });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -88,39 +71,9 @@ export async function shareFile(name, data, { base64 = false, mime = 'applicatio
 }
 
 export async function signInGoogle() {
-  if (!isNative()) {
-    ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirect() } }));
-    return;
-  }
-  const data = ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: APP_REDIRECT, skipBrowserRedirect: true } }));
-  await Browser().open({ url: data.url, presentationStyle: 'popover' });
-}
-
-// Android : le lien com.genyuslabs.coffeegeny://auth?code=… rouvre l'appli ; on échange le code contre une session.
-export function listenDeepLinks(onError) {
-  App()?.addListener?.('appUrlOpen', async ({ url }) => {
-    if (!url || !url.startsWith(APP_REDIRECT)) return;
-    try {
-      await Browser()?.close?.();
-    } catch {
-      /* déjà fermé */
-    }
-    const u = new URL(url.replace(APP_REDIRECT, 'https://app.local/auth'));
-    const q = new URLSearchParams(u.search);
-    const h = new URLSearchParams(u.hash.replace(/^#/, ''));
-    const err = q.get('error_description') || h.get('error_description');
-    if (err) return onError(frError(err));
-    try {
-      const code = q.get('code');
-      if (code) ok(await sb.auth.exchangeCodeForSession(code));
-      else if (h.get('access_token')) ok(await sb.auth.setSession({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token') }));
-    } catch (e) {
-      onError(frError(e));
-    }
-  });
+  ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirect() } }));
 }
 
 export async function openUrl(url) {
-  if (isNative() && Browser()) return Browser().open({ url });
   window.open(url, '_blank', 'noopener');
 }

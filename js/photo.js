@@ -1,5 +1,5 @@
-// Photo du paquet sur la version web : l'image choisie (appareil photo ou galerie, selon le téléphone) est
-// réduite dans le navigateur en miniature JPEG, comme celle de l'appli Android (480 px au plus grand côté).
+// Photos (paquet, étiquette, balance) : l'image choisie (appareil photo ou photothèque) est réduite dans le
+// navigateur en miniature JPEG (480 px au plus grand côté).
 // Rien n'est envoyé ailleurs que dans la fiche du café.
 export const MAX = 480;
 
@@ -60,11 +60,13 @@ export async function imageDataFromFile(file, max) {
 // Ouvre le choix d'une image (le téléphone propose l'appareil photo ou la photothèque) et renvoie le fichier,
 // ou null si on annule. À appeler pendant le toucher de l'utilisateur, avant toute attente : les navigateurs
 // refusent d'ouvrir le sélecteur autrement.
-export function pickImage() {
+// gallery : photothèque ; sinon le téléphone ouvre directement l'appareil photo (arrière).
+export function pickImage(gallery = false) {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
+    if (!gallery) input.setAttribute('capture', 'environment');
     let done = false;
     const finish = (f) => {
       if (done) return;

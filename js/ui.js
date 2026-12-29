@@ -13,20 +13,17 @@ import { nextAdvice, grindScale, learnedStart, communityStart, ageAdjust } from 
 import { searchBrews, searchCoffees } from './search.js';
 import { evolution } from './charts.js';
 import { brewsCsv, coffeesCsv, journalPdf, cupImage } from './export.js';
-import { updateWidget, listenWidgetLaunch } from './widget.js';
 import { computeStats, yearHeatmap, monthlySpend } from './stats.js';
 import { brewCaffeine } from './caffeine.js';
-import * as health from './health.js';
 import { readBackup, planRestore } from './backup.js';
 import { planReminders, remindersOn, setReminders } from './reminders.js';
-import { sharePayload, shareLink, readShare, importParams, sameGrinder, IMPORT_URL, COFFEE_KEYS } from './share.js';
+import { sharePayload, shareLink, readShare, importParams, sameGrinder, COFFEE_KEYS } from './share.js';
 import { FAMILIES, noteName, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
 import { stepsOf, defaultSteps, cleanSteps, stepLabel, stepAt, scaleParams, STEP_KEYS } from './steps.js';
 import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, scheduleReminders, notificationsAvailable, notificationState, askNotifications } from './alerts.js';
 import { ic, logo, methodTag } from './icons.js';
-import { checkUpdate } from './update.js';
 import * as ocr from './ocr.js';
-import { thumbFromFile, pickImage, imageDataFromFile, imageDataFromBase64 } from './photo.js';
+import { thumbFromFile, pickImage, imageDataFromFile } from './photo.js';
 import { readSevenSegment } from './sevenseg.js';
 import { installOffer, installState, saveInstallState, isStandalone, installTarget } from './install.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
@@ -106,7 +103,7 @@ function currentRecipe() {
 }
 // Photo de la balance : appareil photo de l'appli Android, ou choix d'image sur la version web (le lecteur
 // d'afficheur à segments tourne dans le navigateur).
-const scalePhotoOk = () => ocr.available() || supa.isWeb();
+const scalePhotoOk = () => true;
 // Façon de mesurer, retenue par compte ; sans photo possible, la photo devient une saisie directe.
 const measureMode = () => {
   const m = D().profile?.measure_mode || 'chrono';
@@ -235,16 +232,6 @@ const refreshNotif = () =>
       render();
     }
   });
-// Santé Connect : proposé dans les réglages seulement si le téléphone le permet (Android 14+).
-U.health = { available: false, granted: false };
-const refreshHealth = () =>
-  health.status().then((s) => {
-    if (s.available !== U.health.available || s.granted !== U.health.granted) {
-      U.health = s;
-      if (!s.granted) health.disable();
-      render();
-    }
-  });
 const NOTIF_SEEN = 'coffeegeny.notif.asked';
 function notifBanner() {
   let seen = false;
@@ -254,35 +241,28 @@ function notifBanner() {
     /* ignore */
   }
   if (U.notif !== 'prompt' || seen) return '';
-  return `<div class="note notif">${ic('clock')}<span>${t('Autorise les notifications pour les rappels (café prêt, paquet presque vide…) et les étapes du minuteur quand l’écran est verrouillé.')}</span><div class="chips"><button class="chip on" data-act="notifask">${t('Autoriser')}</button><button class="chip" data-act="notiflater">${t('Plus tard')}</button></div></div>`;
+  return `<div class="note notif">${ic('clock')}<span>${t('Autorise les notifications pour recevoir tes rappels : café prêt après son repos, café qui vieillit, paquet presque vide, cold brew prêt.')}</span><div class="chips"><button class="chip on" data-act="notifask">${t('Autoriser')}</button><button class="chip" data-act="notiflater">${t('Plus tard')}</button></div></div>`;
 }
 const notifStatus = () =>
   ({
     granted: `<span class="sm ok">${ic('check')} ${t('Notifications autorisées.')}</span>`,
-    denied: `<span class="sm low">${t('Notifications refusées. Pour les activer : Paramètres du téléphone › Applications › Coffeegeny › Notifications.')}</span>`,
+    denied: `<span class="sm low">${t('Notifications refusées. Pour les activer : réglages du téléphone, rubrique Notifications de Coffeegeny (ou du navigateur).')}</span>`,
+    install: `<span class="sm">${t('Sur iPhone, les rappels arrivent une fois Coffeegeny installée sur l’écran d’accueil.')}</span><button class="chip on" data-act="installopen">${ic('plus')}${t('Installer sur l’écran d’accueil')}</button>`,
     prompt: `<button class="chip on" data-act="notifask">${t('Autoriser les notifications')}</button>`,
   })[U.notif] || '';
 /* ---------- version web (navigateur, iPhone compris) ---------- */
-const ANDROID_URL = `https://github.com/${REPO}/releases/latest`;
 // Adresse de la page, sans paramètres : base des liens de recette partagés depuis la version web.
 const webBase = () => window.location.origin + window.location.pathname;
-const linkOf = (payload) => (supa.isWeb() ? shareLink(payload, webBase()) : shareLink(payload));
+const linkOf = (payload) => shareLink(payload, webBase());
 // Installation sur l'écran d'accueil : Chrome (Android, ordinateur) prévient qu'il sait installer l'appli ;
 // on garde son événement pour le bouton « Installer ». Safari (iPhone) ne le fait jamais : on montre les étapes.
 let installEvt = null;
-const WEB_MISSING = () => [
-  t('Lecture de l’étiquette par photo : tu remplis la fiche du café à la main (la photo du paquet et celle de l’écran de la balance, elles, marchent).'),
-  t('Widget d’écran d’accueil et raccourcis de l’icône.'),
-  t('Santé Connect (caféine de tes tasses).'),
-  t('Rappels et notifications : café prêt, paquet presque vide, étapes du minuteur écran verrouillé. Le bip du minuteur marche tant que l’appli est à l’écran.'),
-];
+// Carte des réglages : installer l'appli sur l'écran d'accueil (rien une fois installée).
 function webCard() {
-  return `<div class="card col webcard"><div class="stitle">${ic('globe')}${t('Version web')}</div>
-<span class="sm">${t('Tu utilises Coffeegeny dans ton navigateur : ton compte, tes cafés, tes recettes et tes tasses sont les mêmes que dans l’appli Android. Quelques fonctions du téléphone n’y sont pas :')}</span>
-<ul class="webmiss">${WEB_MISSING().map((x) => `<li>${E(x)}</li>`).join('')}</ul>
-<span class="sm">${t('L’appli Android complète est gratuite.')}</span>
-<div class="chips">${isStandalone() ? '' : `<button class="chip on" data-act="installopen">${ic('plus')}${t('Installer sur l’écran d’accueil')}</button>`}<button class="chip" data-act="getandroid">${ic('download')}${t('Télécharger l’appli Android')}</button></div>
-${isStandalone() ? `<span class="sm ok">${ic('check')} ${t('Coffeegeny est installé sur ton écran d’accueil.')}</span>` : ''}</div>`;
+  if (isStandalone()) return '';
+  return `<div class="card col webcard"><div class="stitle">${ic('plus')}${t('Installer Coffeegeny')}</div>
+<span class="sm">${t('Mets Coffeegeny sur ton écran d’accueil : elle s’ouvre en plein écran comme une vraie appli, marche sans réseau et peut t’envoyer des rappels.')}</span>
+<div class="chips"><button class="chip on" data-act="installopen">${ic('plus')}${t('Installer sur l’écran d’accueil')}</button></div></div>`;
 }
 // Bouton Partager de Safari (carré et flèche vers le haut), dessiné pour qu'on le reconnaisse.
 const SHARE_IOS = '<svg class="ios-share" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2"/></svg>';
@@ -299,11 +279,10 @@ function installSteps() {
 }
 // Popup d'installation : au premier lancement de la version web, puis rouvrable depuis la carte Version web.
 function installSheet() {
-  const inHouse = !!D().profile?.household_id;
   return `<div class="scrim" data-act="installlater"></div><div class="sheet install" role="dialog" aria-label="${t('Installer Coffeegeny')}"><span class="grab"></span>
 <div class="upd-head">${logo(44)}<div><h2>${t('Installer Coffeegeny')}</h2><span class="sm">${t('Sur ton écran d’accueil, comme une vraie appli')}</span></div></div>
 ${installSteps()}
-<p class="sm">${t('Sur le web, pas de lecture d’étiquette par photo, de widget, de raccourcis, de Santé Connect ni de rappels.')} ${inHouse ? `<button class="lnk inl" data-act="installdetail">${t('Voir le détail')}</button>` : t('Le détail est dans les réglages, carte « Version web ».')}</p>
+<p class="sm">${t('Installée, elle s’ouvre en plein écran, marche sans réseau et peut t’envoyer des rappels (fin du repos d’un café, paquet presque fini…).')}</p>
 <div class="chips"><button class="chip on" data-act="installlater">${t('Plus tard')}</button><button class="chip" data-act="installnever">${t('Ne plus afficher')}</button></div></div>`;
 }
 const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>${['history', 'settings'].includes(U.screen) || setPage() ? offlineBar() : ''}`;
@@ -507,16 +486,6 @@ function measureSheet() {
 <div class="sheet-list">${modes
     .map(([k, m]) => `<button class="crow ${k === cur ? 'on' : ''}" data-act="setmode" data-v="${k}"><span class="grow2"><b>${E(t(m.label))}</b><span class="sm">${E(t(m.hint))}</span></span>${k === cur ? ic('check') : ''}</button>`)
     .join('')}</div></div>`;
-}
-function updateSheet() {
-  const u = U.upd;
-  const missed = u.missed || [];
-  const many = missed.length > 1;
-  return `<div class="scrim" data-act="laterupd"></div><div class="sheet" role="dialog" aria-label="${t('Nouvelle version disponible')}"><span class="grab"></span>
-<div class="upd-head">${logo(44)}<div><h2>${t('Nouvelle version {v}', { v: E(u.version) })}</h2><span class="sm">${t('Tu as la version {v}', { v: E(VERSION) })}</span></div></div>
-<div class="upd-list">${missed.map((r) => `${many ? `<h3 class="upd-v">${E(r.version)}${r.title ? ` · <span>${E(r.title)}</span>` : ''}</h3>` : ''}${r.notes.length ? `<ul class="upd-notes">${r.notes.map((n) => `<li>${E(n)}</li>`).join('')}</ul>` : ''}`).join('')}</div>${many ? `<p class="sm">${tn(missed.length, '{n} nouvelle version depuis la tienne', '{n} nouvelles versions depuis la tienne')}</p>` : ''}
-<button class="btn big" data-act="getupd">${ic('download')}${t('Télécharger la mise à jour')}</button>
-<button class="lnk" data-act="laterupd">${t('Plus tard')}</button></div>`;
 }
 function dayWord(iso) {
   const when = new Date(iso);
@@ -896,7 +865,6 @@ const setPage = () => (String(U.screen).startsWith('set-') ? U.screen.slice(4) :
 function settings() {
   const d = D();
   const setup = currentSetup();
-  const upd = U.upd;
   const card = (icon, title, body) => `<div class="card col"><div class="stitle">${ic(icon)}${title}</div>${body}</div>`;
   const coffees = searchCoffees(d, U.cq).sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'done' ? 1 : -1));
   const page = setPage();
@@ -918,7 +886,6 @@ ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share"
 <span class="sm">${t('Les réglages de la communauté te sont proposés dans tous les cas, si ton moulin est dans le catalogue commun.')}</span>`),
       recette: () => card('share', t('Recette partagée'), `<span class="sm">${t('Quelqu’un t’a envoyé une recette Coffeegeny ? Colle le lien ou le code ici.')}</span><label class="fld wide"><span>${t('Lien ou code')}</span><textarea rows="2" data-in="x.importtext">${E(U.importText || '')}</textarea></label><button class="chip" data-act="importpaste">${t('Voir la recette')}</button>`),
       rappels: () => notificationsAvailable() ? card('clock', t('Rappels'), `${notifStatus()}<label class="chk"><input type="checkbox" data-in="x.reminders" ${remindersOn() ? 'checked' : ''}> ${t('Me prévenir sur le téléphone')}</label><span class="sm">${t('Quand un café a fini son repos ou commence à vieillir, quand un paquet est presque vide, et quand un cold brew est prêt.')}</span>`) : '',
-      sante: () => U.health.available ? card('heart', t('Santé Connect'), `<label class="chk"><input type="checkbox" data-in="x.health" ${health.enabled() && U.health.granted ? 'checked' : ''}> ${t('Ajouter la caféine de mes tasses')}</label><span class="sm">${t('Chaque tasse que tu bois ajoute sa caféine estimée (selon la dose, l’espèce et la méthode) à ton suivi santé Android. Rien ne quitte le téléphone.')}</span>`) : '',
       langue: () => card('globe', t('Langue'), `<div class="chips">${[['', t('Automatique')], ...Object.entries(LANGS)].map(([k, l]) => `<button class="chip ${langPref() === k ? 'on' : ''}" data-act="setlang" data-v="${k}">${E(l)}</button>`).join('')}</div>${langPref() ? '' : `<span class="sm">${t('Celle du téléphone : {l}', { l: LANGS[lang()] })}</span>`}`),
       exports: () => card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imprimer ou envoyer, et tes tasses et tes cafés en tableau (Excel, Numbers, Google Sheets).')}</span>
 <div class="chips"><button class="chip" data-act="exppdf" ${U.busy ? 'disabled' : ''}>${t('Carnet PDF')}</button><button class="chip" data-act="expcsv" data-v="brews">${t('Tasses (CSV)')}</button><button class="chip" data-act="expcsv" data-v="coffees">${t('Cafés (CSV)')}</button></div>`),
@@ -940,9 +907,9 @@ ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share"
 ${supa.isWeb() ? webCard() : ''}
 ${group(t('Mon café'), [row('postes', 'home', setup ? [setup.name, setup.machine, setup.grinder].filter(Boolean).join(' · ') : ''), row('cafes', 'bean', [tn(active, '{n} en cours', '{n} en cours'), done ? tn(done, '{n} terminé', '{n} terminés') : ''].filter(Boolean).join(' · ')), row('mesure', 'clock', measure)])}
 ${group(t('Partage'), [row('foyer', 'users', [tn(n, '{n} membre', '{n} membres'), t('code d’invitation')].join(' · ')), row('communaute', 'globe', d.household?.share_community ? t('Partage des réglages activé') : t('Partage des réglages désactivé')), row('recette', 'share', t('Coller un lien ou un code'))])}
-${group(t('Sur ce téléphone'), [notificationsAvailable() ? row('rappels', 'bell', remindersOn() ? t('Activés') : t('Désactivés')) : '', U.health.available ? row('sante', 'heart', health.enabled() && U.health.granted ? t('Activé') : t('Désactivé')) : '', row('langue', 'lang', langPref() ? LANGS[langPref()] : t('Automatique'))])}
+${group(t('Sur ce téléphone'), [notificationsAvailable() ? row('rappels', 'bell', remindersOn() ? t('Activés') : t('Désactivés')) : '', row('langue', 'lang', langPref() ? LANGS[langPref()] : t('Automatique'))])}
 ${group(t('Mes données'), [row('exports', 'download', t('Carnet PDF, tasses et cafés en CSV')), row('donnees', 'shield', t('Sauvegarde, restauration, suppression'))])}
-${supa.isWeb() ? card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : la version web se met à jour toute seule.')}</span>${credits()}`) : card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${!upd ? t('Vérifie s’il existe une nouvelle version.') : upd.state === 'checking' ? t('Vérification…') : upd.state === 'error' ? E(upd.msg) : upd.newer ? t('Version {v} disponible.', { v: E(upd.version) }) : t('Tu as la dernière version.')}</span><div class="chips"><button class="chip" data-act="checkupd">${t('Vérifier')}</button>${upd?.newer ? `<button class="chip on" data-act="getupd">${t('Télécharger')}</button>` : ''}</div>${credits()}`)}
+${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : Coffeegeny se met à jour toute seule.')}</span>${credits()}`)}
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
 }
 // Sous-page Mesure et chrono : comment on mesure, le chrono au bruit de la pompe, le bip du minuteur.
@@ -1198,17 +1165,6 @@ ${PRIVACY().map(([title, body]) => `<section class="priv"><h2>${E(title)}</h2><p
 }
 
 /* ---------- rendu ---------- */
-// Widget : le café en cours, sa recette et la mouture, ou rien (textes par défaut) tant que rien n'est choisi.
-function syncWidget() {
-  const setup = D().profile?.household_id ? currentSetup() : null;
-  const coffee = setup ? currentCoffee() : null;
-  if (!coffee) return updateWidget({ title: '', subtitle: '', action: t('Lancer') });
-  const r = currentRecipe();
-  const m = methodOf(r?.method_id || setupMethods(setup)[0].id);
-  const p = r?.params || firstParams(coffee, m.id, setup).params;
-  const sub = [r ? recipeLabel(r) : mName(m), headline(m, p), num(p.grind) !== null ? `${grinderName(setup)} ${fr(num(p.grind), 2)}` : ''].filter(Boolean).join(' · ');
-  updateWidget({ title: coffee.name, subtitle: sub, action: t('Lancer') });
-}
 // Rappels : recalculés quand les données changent (fraîcheur, stock, cold brew), au plus une fois par minute.
 let remindersT;
 function syncReminders() {
@@ -1219,20 +1175,6 @@ function syncReminders() {
   }, 1500);
 }
 data.onChange(syncReminders);
-// Bouton du widget : on lance la tasse dès que les données du foyer sont là.
-let launchWanted = false;
-function widgetLaunch() {
-  launchWanted = true;
-  tryWidgetLaunch();
-}
-function tryWidgetLaunch() {
-  if (!launchWanted || !D().profile?.household_id || !currentSetup() || !currentCoffee()) return;
-  if (['chrono', 'result'].includes(U.screen)) return (launchWanted = false);
-  launchWanted = false;
-  home();
-  ACT.launch();
-  render();
-}
 const WEB_IMPORT = 'coffeegeny.web.import';
 let installShown = false; // une seule proposition automatique par ouverture
 function takeWebImport() {
@@ -1253,17 +1195,11 @@ function render() {
   } finally {
     rendering = false;
   }
-  syncWidget();
 }
 function renderNow() {
-  // Popup de nouvelle version : jamais pendant une tasse, un formulaire ou un autre panneau.
-  if (U.updPending && (['matin', 'history', 'settings'].includes(U.screen) || setPage()) && !U.sheet) {
-    U.updPending = false;
-    U.sheet = 'update';
-  }
-  // Version web pas encore installée : popup d'installation au premier lancement, puis au plus une fois par
+  // Appli pas encore installée : popup d'installation au premier lancement, puis au plus une fois par
   // jour après « Plus tard », 3 fois en tout (voir install.js).
-  if (supa.isWeb() && !U.sheet && !installShown && ['auth', 'household', 'matin'].includes(U.screen) && installOffer(installState(), Date.now(), isStandalone())) {
+  if (!U.sheet && !installShown && ['auth', 'household', 'matin'].includes(U.screen) && installOffer(installState(), Date.now(), isStandalone())) {
     installShown = true;
     const st = installState();
     saveInstallState({ ...st, shown: (st.shown || 0) + 1, last: Date.now() });
@@ -1291,7 +1227,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'update' ? updateSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (focus) {
@@ -1343,29 +1279,20 @@ async function ensureRecipe(R) {
   return data.save('recipes', { coffee_id: R.coffeeId, setup_id: currentSetup().id, method_id: m.id, variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim(), status: 'test', params, notes: R.note || '' });
 }
 // Photo de l'écran de la balance → poids en tasse et temps ; ce qui est lu est surligné dans le résultat.
-// Les chiffres à segments sont lus sur l'image (sevenseg.js) ; le texte de ML Kit ne sert qu'en secours.
+// Les chiffres à segments sont lus sur l'image (sevenseg.js).
 async function readScale(first, gallery = false) {
   const R = U.run;
   const m = methodOf(R.methodId);
-  const web = !ocr.available();
-  // Sur le web, le sélecteur d'image doit s'ouvrir tout de suite, pendant le toucher.
-  const picking = web ? pickImage() : null;
-  let text = '';
+  // Le sélecteur d'image doit s'ouvrir tout de suite, pendant le toucher.
+  const picking = pickImage(gallery);
+  const text = '';
   let img = null;
   try {
-    if (web) {
-      const file = await picking;
-      if (file) {
-        U.busy = true;
-        render();
-        img = await imageDataFromFile(file, 1200).catch(() => null);
-      }
-    } else {
+    const file = await picking;
+    if (file) {
       U.busy = true;
       render();
-      const r = await ocr.scanScale(gallery);
-      text = r.text;
-      if (r.thumb) img = await imageDataFromBase64(r.thumb, 1200).catch(() => null);
+      img = await imageDataFromFile(file, 1200).catch(() => null);
     }
   } finally {
     U.busy = false;
@@ -1527,7 +1454,7 @@ const ACT = {
       /* ignore */
     }
     U.notif = await askNotifications();
-    flash(t(U.notif === 'granted' ? 'Notifications autorisées.' : 'Sans notifications : les rappels et les signaux écran verrouillé ne pourront pas s’afficher.'));
+    flash(t(U.notif === 'granted' ? 'Notifications autorisées.' : 'Sans notifications, les rappels ne pourront pas s’afficher.'));
     if (U.notif === 'granted') syncReminders();
   },
   notiflater: () => {
@@ -1718,7 +1645,6 @@ const ACT = {
       const byDate = (a, b) => String(b.brewed_at).localeCompare(String(a.brewed_at));
       const pool = D().brews.filter((b) => b.setup_id === setup.id && b.method_id === m.id).sort(byDate);
       const learn = { pool, history: pool.filter((b) => b.coffee_id === R.coffeeId) };
-      health.logBrew(brew, find('coffees', R.coffeeId));
       const advice = nextAdvice(m, params, brew.taste, R.target, setup, freshOf(find('coffees', R.coffeeId), m.id), learn);
       // Mouture recalée sur l'âge et pas de nouvelle mouture conseillée : la recette suit la mouture du jour.
       let rec = recipe;
@@ -1768,7 +1694,6 @@ const ACT = {
     if (!window.confirm(t('Supprimer cette tasse ?'))) return;
     return busy(async () => {
       await data.remove('brews', v);
-      health.forgetBrew(v);
     });
   },
 
@@ -2107,15 +2032,6 @@ const ACT = {
       Object.assign(U.auth, { mode: 'in', info: t('Ton compte et tes données ont été supprimés.'), password: '' });
     });
   },
-  checkupd: async () => {
-    U.upd = { state: 'checking' };
-    render();
-    try {
-      U.upd = { state: 'done', ...(await checkUpdate()) };
-    } catch (e) {
-      U.upd = { state: 'error', msg: e?.message || t('Erreur') };
-    }
-  },
   installopen: () => (U.sheet = 'install'),
   installlater: () => (U.sheet = ''),
   installnever: () => {
@@ -2141,20 +2057,6 @@ const ACT = {
       flash(t('Lien copié : colle-le dans Safari.'));
     } catch {
       flash(webBase());
-    }
-  },
-  getandroid: () => supa.openUrl(ANDROID_URL),
-  getupd: () => {
-    U.sheet = '';
-    return supa.openUrl(U.upd.url);
-  },
-  // « Plus tard » : on ne reparle de cette version qu'au bout de 3 jours.
-  laterupd: () => {
-    U.sheet = '';
-    try {
-      localStorage.setItem('coffeegeny.upd.later', JSON.stringify({ version: U.upd?.version, until: Date.now() + 3 * 86400000 }));
-    } catch {
-      /* ignore */
     }
   },
 };
@@ -2238,16 +2140,6 @@ async function onChange(el) {
     if (v === myName()) return;
     await data.setProfile({ display_name: v });
     return flash(t('Prénom mis à jour'));
-  }
-  if (k === 'x.health') {
-    if (!el.checked) {
-      health.disable();
-      return flash(t('Caféine : plus envoyée à Santé Connect'));
-    }
-    const ok = await health.enable();
-    U.health = await health.status();
-    render();
-    return flash(t(ok ? 'Caféine envoyée à Santé Connect' : 'Autorisation refusée dans Santé Connect'));
   }
   if (k === 'x.reminders') {
     setReminders(el.checked);
@@ -2369,36 +2261,8 @@ async function enter(session) {
   if (!D().profile?.household_id) U.screen = 'household';
   else if (['loading', 'auth', 'household'].includes(U.screen)) U.screen = 'matin';
   render();
-  tryWidgetLaunch();
-  autoUpdateCheck();
 }
-// À l'ouverture et au retour dans l'appli (au plus toutes les 6 h) : nouvelle version publiée ?
-let lastUpdCheck = 0;
-async function autoUpdateCheck() {
-  if (supa.isWeb()) return; // la version web se met à jour toute seule : jamais de popup d'APK
-  if (!supa.isNative() && !window.__forceUpdateCheck) return; // l'APK seulement
-  if (Date.now() - lastUpdCheck < 6 * 3600000) return;
-  lastUpdCheck = Date.now();
-  try {
-    const u = await checkUpdate();
-    if (!u.newer) return;
-    let later = null;
-    try {
-      later = JSON.parse(localStorage.getItem('coffeegeny.upd.later'));
-    } catch {
-      /* ignore */
-    }
-    if (later && later.version === u.version && later.until > Date.now()) return;
-    U.upd = { state: 'done', ...u };
-    U.updPending = true; // affiché dès qu'on est sur un écran calme (voir render)
-    render();
-  } catch {
-    /* hors ligne : on réessaiera plus tard */
-  }
-}
-
 export function refresh() {
-  autoUpdateCheck();
   if (D().user && !['chrono', 'result'].includes(U.screen)) data.refresh().then(reportSync, () => render());
 }
 // Retour du réseau : on envoie ce qui attend, puis on recharge (un autre membre a pu écrire entre-temps).
@@ -2448,20 +2312,10 @@ export function init(el) {
   data.onChange(() => {
     if (!['chrono', 'result', 'coffee', 'recipe', 'setup', 'auth'].includes(U.screen)) render();
   });
-  listenWidgetLaunch(widgetLaunch);
   refreshNotif();
-  refreshHealth();
-  document.addEventListener('visibilitychange', () => !document.hidden && (refreshNotif(), refreshHealth()));
+  document.addEventListener('visibilitychange', () => !document.hidden && refreshNotif());
   // Lien de recette partagée (QR code scanné, lien touché) : aperçu dès que les données sont là.
-  const onImport = (url) => {
-    if (!url || !url.startsWith(IMPORT_URL)) return;
-    U.importing = readShare(url);
-    U.stack = ['matin'];
-    U.screen = 'import';
-    render();
-  };
-  window.Capacitor?.Plugins?.App?.addListener?.('appUrlOpen', ({ url }) => onImport(url));
-  if (supa.isWeb()) {
+  {
     // Lien de recette https://…/?r=… : gardé jusqu'à l'écran du matin (connexion Google comprise), puis retiré
     // de l'adresse pour ne pas le rouvrir à chaque rechargement.
     const q = new URLSearchParams(window.location.search);
@@ -2473,7 +2327,7 @@ export function init(el) {
       }
       q.delete('r');
       const rest = q.toString();
-      history.replaceState(history.state, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+      window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
     }
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -2486,22 +2340,28 @@ export function init(el) {
       render();
     });
   }
-  // Raccourcis de l'icône : nouveau paquet, historique (« Refaire mon café » passe par le lien du widget).
-  const onShortcut = (url) => {
-    const m = String(url || '').match(/^com\.genyuslabs\.coffeegeny:\/\/(newcoffee|history)/);
-    if (!m) return;
+  // Raccourcis de l'icône (appui long sur l'icône, Android) : ./?go=brew (refaire mon café), newcoffee, history.
+  // Déclarés dans manifest.webmanifest ; on attend que les données du foyer soient là.
+  const shortcut = new URLSearchParams(window.location.search).get('go');
+  if (['brew', 'newcoffee', 'history'].includes(shortcut)) {
+    const q = new URLSearchParams(window.location.search);
+    q.delete('go');
+    const rest = q.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+    let tries = 0;
     const goThere = () => {
-      if (!D().profile?.household_id) return setTimeout(goThere, 500);
+      // « Refaire mon café » attend aussi le poste et le café en cours (au plus une minute).
+      const ready = D().profile?.household_id && (shortcut !== 'brew' || (currentSetup() && currentCoffee()));
+      if (!ready) return tries++ < 120 && setTimeout(goThere, 500);
+      if (['chrono', 'result'].includes(U.screen)) return;
       home();
-      if (m[1] === 'newcoffee') ACT.newcoffee();
-      else go('history');
+      if (shortcut === 'newcoffee') ACT.newcoffee();
+      else if (shortcut === 'history') go('history');
+      else ACT.launch();
       render();
     };
     goThere();
-  };
-  window.Capacitor?.Plugins?.App?.addListener?.('appUrlOpen', ({ url }) => onShortcut(url));
-  window.Capacitor?.Plugins?.App?.getLaunchUrl?.().then((r) => onShortcut(r?.url)).catch(() => {});
-  window.Capacitor?.Plugins?.App?.getLaunchUrl?.().then((r) => onImport(r?.url)).catch(() => {});
+  }
   // Le réseau annoncé n'est pas toujours prêt à la seconde : on attend un peu, et on réessaie tant que des
   // modifications attendent.
   window.addEventListener('online', () => setTimeout(syncNow, 1500));
@@ -2509,10 +2369,6 @@ export function init(el) {
     if (data.pending() && navigator.onLine !== false && !['chrono', 'result'].includes(U.screen)) syncNow();
   }, 30000);
   window.addEventListener('offline', () => render());
-  supa.listenDeepLinks((msg) => {
-    U.auth.info = msg;
-    render();
-  });
   supa.onAuth((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
       Object.assign(U.auth, { mode: 'newpw', info: t('Choisis ton nouveau mot de passe.') });
