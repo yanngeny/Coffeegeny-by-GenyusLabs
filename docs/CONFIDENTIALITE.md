@@ -16,7 +16,7 @@ Uniquement pour faire fonctionner l’appli : te connecter, retrouver tes régla
 
 ## Qui y a accès
 
-Toi, et les membres du foyer que tu rejoins ou que tu invites avec ton code : ils voient les cafés, recettes, postes et tasses du foyer, ainsi que ton prénom. Si tu partages une recette (lien ou QR code), il contient seulement ce café, cette recette et ton prénom, et part où tu l’envoies. Si tu autorises les notifications, l’abonnement de ton téléphone et tes rappels à venir (heure, titre et texte du rappel) sont gardés chez Supabase pour t’être envoyés à l’heure dite, via le service de notifications de ton navigateur (Google, Apple ou Mozilla) ; ils sont effacés avec ton compte. Aucune donnée n’est vendue ni cédée.
+Toi, et les membres du foyer que tu rejoins ou que tu invites avec ton code : ils voient les cafés, recettes, postes et tasses du foyer, ainsi que ton prénom. Si tu partages une recette (lien ou QR code), il contient seulement ce café, cette recette et ton prénom, et part où tu l’envoies. Si tu partages un café, le lien contient sa fiche, tes étoiles, tes arômes, ta phrase, ta recette et le nom de ton moulin, sans ton prénom ; il n’est pas enregistré sur nos serveurs, et toute personne qui l’a peut l’ouvrir. Si tu autorises les notifications, l’abonnement de ton téléphone et tes rappels à venir (heure, titre et texte du rappel) sont gardés chez Supabase pour t’être envoyés à l’heure dite, via le service de notifications de ton navigateur (Google, Apple ou Mozilla) ; ils sont effacés avec ton compte. Aucune donnée n’est vendue ni cédée.
 
 ## Partage avec la communauté (facultatif)
 

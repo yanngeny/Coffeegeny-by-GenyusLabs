@@ -1231,6 +1231,104 @@ await scenario('SOS : lien terminé', async () => {}, {
   },
 });
 
+// Partager un café : depuis la fin d'une bonne tasse et depuis sa fiche ; puis la page du lien, avec et sans compte.
+let CAFELINK = '';
+await scenario(
+  'café partagé : image, phrase, lien, puis ajout avec un compte',
+  async (p) => {
+    const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
+    const tick = (ms = 500) => p.clock.runFor(ms);
+    const image = async (n) => process.env.SHOTS && writeFileSync(`${process.env.SHOTS}/${n}.png`, Buffer.from((await p.evaluate(() => document.querySelector('.sosimg').src)).split(',')[1], 'base64'));
+    await brew(p, 28, async () => p.click('[data-act="rate"][data-v="5"]'));
+    await tick(800);
+    check((await p.locator('[data-act="sharecup"]').count()) === 0, 'un seul bouton de partage');
+    await p.click('[data-act="sharecafe"]');
+    await until(p, () => !!document.querySelector('.sosimg'), 'feuille de partage');
+    await tick();
+    const before = await p.evaluate(() => document.querySelector('.sosimg').src.length);
+    await p.fill('[data-in="cf.word"]', 'Un régal <b>le matin</b>');
+    check((await p.evaluate(() => document.querySelector('.sosimg').src.length)) !== before && (await p.inputValue('[data-in="cf.word"]')) === 'Un régal <b>le matin</b>', 'image refaite avec la phrase');
+    await p.click('[data-act="cafeshare"]');
+    await p.waitForTimeout(100);
+    await tick();
+    const sent = await p.evaluate(() => ({ s: window.__shared, c: window.__clip }));
+    check(sent.s.type === 'image/png' && /\?cafe=/.test(sent.c) && sent.s.text.endsWith(sent.c), `partage : ${JSON.stringify(sent)}`);
+    CAFELINK = new URL(sent.c).search;
+    check(CAFELINK.length < 700, `lien court : ${CAFELINK.length}`);
+    await p.click('[data-act="finish"], [data-act="applyadv"]');
+    await tick();
+    // Depuis la fiche, avec la photo du paquet.
+    const b64 = readFileSync(new URL('../../icons/icon-512.png', import.meta.url)).toString('base64');
+    await p.evaluate((x) => {
+      (window.__DB.coffee_photos ||= []).push({ coffee_id: 'c1', data: x });
+      Object.assign(window.__DB.coffees.find((c) => c.id === 'c1'), { region: 'Kayanza', altitude: '1 850 m', variety: 'Bourbon rouge' });
+      window.__DB.brews.filter((b) => b.coffee_id === 'c1').forEach((b, i) => (b.flavors = ['redfruit', 'stonefruit', 'jasmine', 'milkchoc'].slice(i)));
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, b64);
+    await tick(900);
+    await p.click('[data-act="go"][data-v="cafes"]');
+    await tick();
+    await p.click('[data-act="editcoffee"][data-v="c1"]');
+    await tick();
+    await p.click('[data-act="sharecafe"]');
+    await until(p, () => !!document.querySelector('.sosimg'), 'partage depuis la fiche');
+    await tick();
+    check((await p.locator('[data-in="cf.photoOn"]').isChecked()) === true, 'photo proposée');
+    await p.fill('[data-in="cf.word"]', 'Parfait en espresso, très fruité, et encore meilleur après trois semaines');
+    await image('cafe-image-photo');
+    await shot('cafe-feuille');
+    await p.click('[data-in="cf.photoOn"]');
+    await tick();
+    await image('cafe-image');
+    if (process.env.SHOTS) {
+      // Le pire cas : tout est long.
+      await p.evaluate(async () => {
+        const { cafeImage } = await import('./js/export.js');
+        const im = document.querySelector('#cafeimg');
+        const L = { kicker: 'Un café à découvrir', roaster: 'Brûlerie artisanale de la Grande Rue de Pithecus', name: 'Éthiopie Guji Hambela Wamena Anaérobie Nature', origin: 'Éthiopie · Guji · Nature, Anaérobie · 1900-2100 m · Heirloom, 74110 · SCA 87,5', stars: '★★★★☆', flavors: ['Fruits de la passion', 'Fleur d’oranger', 'Chocolat au lait', 'Miel'].map((name) => ({ name, color: '#b5779f' })), recipe: ['Pour-over', '15 g · 250 g d’eau · 2:45'], word: 'Une explosion de fruits au nez, une tasse très longue et sucrée, parfaite le dimanche matin quand on a le temps de la laisser refroidir un peu.', foot: 'La fiche et ma recette : lien en commentaire' };
+        window.__long = [cafeImage(L, im), cafeImage({ ...L, flavors: L.flavors.slice(0, 3) }, null)];
+      });
+      for (const i of [0, 1]) writeFileSync(`${process.env.SHOTS}/cafe-long-${i}.png`, Buffer.from(await p.evaluate((k) => window.__long[k], i), 'base64'));
+    }
+    check((await p.locator('[data-in="cf.photoOn"]').isChecked()) === false, 'photo retirée');
+  },
+  { init: `navigator.canShare = () => true; navigator.share = async (d) => { window.__shared = { text: d.text, type: d.files[0].type }; }; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (x) => { window.__clip = x; } } });` },
+);
+if (CAFELINK)
+  await scenario(
+    'café partagé : ouvert sans compte, retrouvé après la connexion',
+    async (p) => {
+      // Le foyer type est là : le café gardé s'ouvre tout seul.
+      await p.clock.runFor(600);
+      const main = await text(p, 'main');
+      check((await screen(p)) === 'import' && /Burundi Kayanza/.test(main) && /Les Cafés Félix/.test(main), `aperçu : ${main}`);
+      const n = await p.evaluate(() => window.__DB.recipes.length);
+      await p.click('[data-act="importdo"]');
+      await p.clock.runFor(900);
+      check((await screen(p)) === 'matin' && (await p.evaluate(() => window.__DB.recipes.length)) === n + 1, 'recette ajoutée');
+    },
+    {
+      query: CAFELINK,
+      start: async (p) => {
+        const main = await text(p, '#app');
+        check(/Les Cafés Félix/.test(main) && /Burundi Kayanza/.test(main) && /Un régal <b>le matin<\/b>/.test(main) && /18 g → /.test(main), `page : ${main}`);
+        if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/cafe-page.png` });
+        await p.click('[data-act="cafeadd"]');
+        await p.clock.runFor(300);
+        check((await p.locator('[data-act="google"]').count()) === 1 && /ce café t’y attendra/.test(await text(p, '.toast')), 'connexion demandée');
+        check(!/cafe=/.test(p.url()), 'adresse nettoyée');
+      },
+    },
+  );
+await scenario('café partagé : lien abîmé', async () => {}, {
+  query: '?cafe=n-importe-quoi',
+  start: async (p) => {
+    check(/Lien illisible/.test(await text(p, '#app')), 'lien illisible');
+    await p.click('[data-act="sosleave"]');
+    await p.clock.runFor(300);
+  },
+});
+
 await browser.close();
 server.close();
 

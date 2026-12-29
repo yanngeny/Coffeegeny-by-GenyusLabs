@@ -1092,4 +1092,18 @@ export default {
   "{n} réglages proposés": "{n} suggested settings",
   "{g} g en {s}": "{g} g in {s}",
   "mouture {g}": "grind {g}",
+  // partager un café
+  "Coffeegeny retient tes réglages de café et te dit quoi changer pour la prochaine tasse. Gratuit, sans pub.": "Coffeegeny remembers your coffee settings and tells you what to change for the next cup. Free, no ads.",
+  "Crée d’abord ton poste : ce café t’attend.": "Set up your station first: this coffee is waiting for you.",
+  "Crée ton compte : ce café t’y attendra.": "Create your account: this coffee will be waiting there.",
+  "La fiche du café : lien en commentaire": "About this coffee: link in the comments",
+  "La fiche et ma recette : lien en commentaire": "Details and my recipe: link in the comments",
+  "La recette": "The recipe",
+  "Le lien contient le café, tes étoiles, tes arômes, ta phrase et ta recette. Ni ton prénom, ni le prix, ni tes notes.": "The link holds the coffee, your stars, flavours, sentence and recipe. Not your first name, the price or your notes.",
+  "L’image part où tu veux et le lien est copié : colle-le en commentaire. Il ouvre la fiche du café, sans compte.": "Send the image wherever you like; the link is copied: paste it in a comment. It opens the coffee’s page, no account needed.",
+  "Montrer la photo du paquet": "Show the photo of the bag",
+  "Parfait en espresso, très fruité": "Perfect as espresso, very fruity",
+  "Partager ce café": "Share this coffee",
+  "Ta phrase (facultatif)": "Your sentence (optional)",
+  "Un café à découvrir": "A coffee to discover",
 };

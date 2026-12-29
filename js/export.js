@@ -228,22 +228,21 @@ export function cupImage({ brew, coffee, roaster, setupGrinder }) {
 }
 
 
-// Image d'un SOS réglage (1080 × 1080, PNG en base64). Tout est écrit dessus : les réseaux sociaux ne gardent souvent
-// que l'image. L = lignes déjà prêtes : { kicker, title, cells: [[libellé, valeur]], lines: [], foot }.
-export function sosImage(L) {
+// Pinceau commun aux images à partager : fond uni, texte qui se replie et rétrécit, tasse du logo.
+function painter(H, bg) {
   const S = 1080;
   const cv = document.createElement('canvas');
   cv.width = S;
-  cv.height = S;
+  cv.height = H;
   const g = cv.getContext('2d');
   const font = (w, px) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
-  g.fillStyle = '#7a3e1d';
-  g.fillRect(0, 0, S, S);
+  g.fillStyle = bg;
+  g.fillRect(0, 0, S, H);
   const X = 80;
   const W = S - 2 * X;
   // Texte sur plusieurs lignes, rétréci s'il en faut trop.
-  const block = (text, y, px, w, color, max = 2, lh = 1.15) => {
-    for (; px > 26; px -= 4) {
+  const block = (text, y, px, w, color, max = 2, lh = 1.15, room = Infinity) => {
+    for (; px > 24; px -= 2) {
       g.font = font(w, px);
       const rows = [];
       let row = '';
@@ -255,7 +254,7 @@ export function sosImage(L) {
         } else row = test;
       }
       rows.push(row);
-      if (rows.length > max || rows.some((r) => g.measureText(r).width > W)) continue;
+      if (rows.length > max || px + (rows.length - 1) * px * lh > room || rows.some((r) => g.measureText(r).width > W)) continue;
       g.fillStyle = color;
       rows.forEach((r, i) => g.fillText(r, X, y + px + i * px * lh));
       return y + px + (rows.length - 1) * px * lh;
@@ -263,8 +262,8 @@ export function sosImage(L) {
     return y;
   };
   // tasse
-  const cup = (x, y, r) => {
-    for (const [k, c] of [[1, '#f2e5db'], [14 / 19, '#c7864f']]) {
+  const cup = (x, y, r, rim = '#f2e5db') => {
+    for (const [k, c] of [[1, rim], [14 / 19, '#c7864f']]) {
       g.beginPath();
       g.arc(x, y, r * k, 0, 7);
       g.fillStyle = c;
@@ -279,6 +278,21 @@ export function sosImage(L) {
       g.stroke();
     }
   };
+  const foot = (text, back, front) => {
+    g.fillStyle = back;
+    g.fillRect(0, H - 150, S, 150);
+    let px = 44;
+    do g.font = font(750, px); while (g.measureText(text).width > W && (px -= 2) > 24);
+    g.fillStyle = front;
+    g.fillText(text, X, H - 60);
+  };
+  return { S, X, W, cv, g, font, block, cup, foot, png: () => cv.toDataURL('image/png').split(',')[1] };
+}
+
+// Image d'un SOS réglage (1080 × 1080, PNG en base64). Tout est écrit dessus : les réseaux sociaux ne gardent souvent
+// que l'image. L = lignes déjà prêtes : { kicker, title, cells: [[libellé, valeur]], lines: [], foot }.
+export function sosImage(L) {
+  const { X, W, g, font, block, cup, foot, png } = painter(1080, '#7a3e1d');
   cup(X + 42, 122, 42);
   g.font = font(650, 40);
   g.fillStyle = '#f2e5db';
@@ -297,11 +311,75 @@ export function sosImage(L) {
   });
   y += 150;
   for (const l of L.lines.filter(Boolean)) y = block(l, y + 14, 36, 500, '#f2e5db', 2, 1.3);
-  g.fillStyle = '#f2e5db';
-  g.fillRect(0, S - 150, S, 150);
-  let px = 44;
-  do g.font = font(750, px); while (g.measureText(L.foot).width > W && (px -= 2) > 24);
-  g.fillStyle = '#4a2210';
-  g.fillText(L.foot, X, S - 60);
-  return cv.toDataURL('image/png').split(',')[1];
+  foot(L.foot, '#f2e5db', '#4a2210');
+  return png();
+}
+
+// Image d'un café à faire découvrir (1080 × 1350, format des fils d'actualité) : le torréfacteur et le café en grand.
+// L = { kicker, roaster, name, origin, stars, flavors: [{ name, color }], recipe: [libellé, valeur], word, foot } ; photo = image déjà chargée, ou null.
+export function cafeImage(L, photo) {
+  const H = 1350;
+  const { X, W, g, font, block, cup, foot, png } = painter(H, '#f4f2ef');
+  cup(X + 36, 106, 36, '#7a3e1d');
+  g.font = font(650, 36);
+  g.fillStyle = '#675e57';
+  g.fillText(L.kicker, X + 94, 119);
+  // Étoiles et arômes : à côté de la photo, ou sous le nom sans photo.
+  const notes = (x, y, w) => {
+    if (L.stars) {
+      g.font = font(400, 56);
+      g.fillStyle = '#e0a100';
+      g.fillText(L.stars, x, y + 46);
+      y += 96;
+    }
+    for (const f of L.flavors) {
+      g.beginPath();
+      g.arc(x + 14, y + 22, 14, 0, 7);
+      g.fillStyle = f.color;
+      g.fill();
+      let px = 38;
+      do g.font = font(600, px); while (g.measureText(f.name).width > w - 50 && (px -= 2) > 22);
+      g.fillStyle = '#1f1a17';
+      g.fillText(f.name, x + 46, y + 35);
+      y += 66;
+    }
+    const low = y;
+    if (L.recipe) {
+      // À côté de la photo : sous les arômes. Sans photo : à droite des arômes, s'il y en a.
+      if (!photo && L.flavors.length) {
+        x += W / 2;
+        w = W / 2;
+        y -= L.flavors.length * 66;
+      } else y += L.flavors.length ? 14 : 0;
+      g.font = font(500, 30);
+      g.fillStyle = '#675e57';
+      g.fillText(L.recipe[0], x, y + 28);
+      let px = 46;
+      do g.font = font(800, px); while (g.measureText(L.recipe[1]).width > w && (px -= 2) > 24);
+      g.fillStyle = '#1f1a17';
+      g.fillText(L.recipe[1], x, y + 82);
+      y += 110;
+    }
+    return Math.max(y, low);
+  };
+  let y = 190;
+  if (photo) {
+    const [w, h] = [440, 520];
+    const k = Math.max(w / photo.naturalWidth, h / photo.naturalHeight);
+    g.save();
+    g.beginPath();
+    g.roundRect(X, y, w, h, 36);
+    g.clip();
+    g.drawImage(photo, X + (w - photo.naturalWidth * k) / 2, y + (h - photo.naturalHeight * k) / 2, photo.naturalWidth * k, photo.naturalHeight * k);
+    g.restore();
+    notes(X + w + 50, y + 20, W - w - 50);
+    y += h + 40;
+  } else y += 50;
+  if (L.roaster) y = block(L.roaster, y, photo ? 58 : 76, 800, '#7a3e1d', 1) + 22;
+  y = block(L.name, y, photo ? 82 : 112, 800, '#1f1a17', 2, 1.05) + 26;
+  if (L.origin) y = block(L.origin, y, 36, 500, '#675e57', 1) + 26;
+  if (!photo) y = notes(X, y + 20, W);
+  if (L.word) block(`«\u00a0${L.word}\u00a0»`, y + 4, 38, 500, '#1f1a17', 4, 1.3, H - 180 - y);
+  foot(L.foot, '#7a3e1d', '#ffffff');
+  return png();
 }

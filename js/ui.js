@@ -12,12 +12,12 @@ import { radar, ratedCount } from './radar.js';
 import { nextAdvice, grindScale, learnedStart, communityStart, ageAdjust } from './advice.js';
 import { searchBrews, searchCoffees } from './search.js';
 import { evolution } from './charts.js';
-import { brewsCsv, coffeesCsv, journalPdf, cupImage, sosImage } from './export.js';
+import { brewsCsv, coffeesCsv, journalPdf, cupImage, sosImage, cafeImage } from './export.js';
 import { computeStats, yearHeatmap, monthlySpend } from './stats.js';
 import { brewCaffeine } from './caffeine.js';
 import { readBackup, planRestore } from './backup.js';
 import { planReminders, remindersOn, setReminders } from './reminders.js';
-import { sharePayload, shareLink, readShare, importParams, sameGrinder, COFFEE_KEYS } from './share.js';
+import { sharePayload, shareLink, readShare, importParams, sameGrinder, COFFEE_KEYS, cafeCode, readCafe, WORD_MAX } from './share.js';
 import { FAMILIES, noteName, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
 import { stepsOf, defaultSteps, cleanSteps, stepLabel, stepAt, scaleParams, STEP_KEYS } from './steps.js';
 import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, scheduleReminders, notificationsAvailable, notificationState, askNotifications } from './alerts.js';
@@ -207,7 +207,7 @@ function back() {
   if (['chrono', 'result', 'done'].includes(U.screen)) U.screen = 'matin';
 }
 export function goBack() {
-  if (U.sosr) {
+  if (U.sosr || U.cafe) {
     leaveSos();
     render();
     return true;
@@ -791,7 +791,7 @@ function done() {
   const mg = brewCaffeine(brew, find('coffees', brew.coffee_id));
   const extra = [cost !== null ? t('{c} la tasse', { c: money(cost) }) : '', mg ? t('≈ {mg} mg de caféine', { mg }) : ''].filter(Boolean).join(' · ');
   return `<div class="donep"><div class="okc">${ic('check')}</div><h1>${t('Bonne dégustation')}</h1><p class="sm">${E(line)}</p>${extra ? `<p class="sm">${E(extra)}</p>` : ''}
-<button class="chip" data-act="sharecup" data-v="${brew.id}">${ic('share')}${t('Partager cette tasse')}</button>
+${brew.rating >= 4 ? `<button class="chip" data-act="sharecafe" data-v="${brew.id}">${ic('share')}${t('Partager ce café')}</button>` : `<button class="chip" data-act="sharecup" data-v="${brew.id}">${ic('share')}${t('Partager cette tasse')}</button>`}
 ${web}
 ${advice.kind ? `<div class="card adv"><span class="over">${t('Prochaine tasse')}${helpBtn('advice')}</span><b>${E(advice.title)}</b>${nextVisual(advice, brew, m, setup)}<span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Prochaine tasse')}${helpBtn('advice')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
 ${sosRow(brew, recipe, m)}${publishRow(brew)}
@@ -995,6 +995,24 @@ const problemText = (list) => {
 };
 const sosLink = (token) => `${webBase()}?sos=${token}`;
 const sosYield = (m) => (m.ratio === 'water' ? 'water' : 'out');
+// Pendant le toucher : le lien est copié, puis le menu de partage du téléphone s'ouvre avec l'image.
+async function shareWithLink(file, img, link, title, text) {
+  let copied = true;
+  const copy = Promise.resolve(navigator.clipboard?.writeText(link) ?? Promise.reject(new Error())).catch(() => (copied = false));
+  const done = await supa.shareImage(file, img, { title, text });
+  await copy;
+  if (done === 'cancelled') return;
+  U.sheet = '';
+  flash(copied ? t('Lien copié : colle-le en premier commentaire.') : t('Pense à ajouter le lien : « Copier seulement le lien ».'));
+}
+async function copyLink(link) {
+  try {
+    await navigator.clipboard.writeText(link);
+    flash(t('Lien copié'));
+  } catch {
+    window.prompt(t('Copie ce lien :'), link);
+  }
+}
 function sosRow(brew, recipe, m) {
   if (!cpt.problemsOf(brew, targetOf(recipe, m), m.clock)) return '';
   return `<button class="card sosrow" data-act="sos" data-v="${brew.id}" ${U.busy ? 'disabled' : ''}><span class="sos-i">🛟</span><span class="grow2"><b>${t('Tasse ratée ?')}</b><span class="sm">${t('Demande un coup de main sur Facebook ou à un ami')}</span></span>${ic('right')}</button>`;
@@ -1070,6 +1088,7 @@ function openSosPage(token) {
 }
 function leaveSos() {
   U.sosr = null;
+  U.cafe = null;
   window.history.replaceState(window.history.state, '', window.location.pathname); // un rechargement n'y revient pas
   U.stack = [];
   U.screen = D().profile?.household_id ? 'matin' : D().user ? 'household' : 'auth';
@@ -1105,6 +1124,61 @@ function sosHint(k) {
   if (Math.abs(a - b) < 0.001) return t('Comme sa tasse');
   if (k === 'yield') return b > a ? t('Plus allongé que sa tasse ({v} g)', { v: fr(a, 1) }) : t('Plus serré que sa tasse ({v} g)', { v: fr(a, 1) });
   return b > a === (S.d.coarser_up !== false) ? t('Plus gros que sa mouture ({v})', { v: fr(a, 2) }) : t('Plus fin que sa mouture ({v})', { v: fr(a, 2) });
+}
+
+/* ---------- partager un café ---------- */
+const originLine = (c) => [c.country, c.region, c.process, c.altitude, c.variety, c.sca ? `SCA ${c.sca}` : ''].filter(Boolean).join(' · ');
+const cafeLink = (S) => `${webBase()}?cafe=${cafeCode(S)}`;
+const flavorDots = (ids) => flavorCounts([{ flavors: ids }], 6);
+function cafePicture(S) {
+  const fl = flavorDots(S.flavors).slice(0, S.photoOn ? 4 : 3);
+  // Une seule ligne d'origine sur l'image : les derniers détails sautent si elle est trop longue.
+  let origin = originLine(S.coffee);
+  while (origin.length > 56 && origin.includes(' · ')) origin = origin.slice(0, origin.lastIndexOf(' · '));
+  const m = S.recipe && methodOf(S.recipe.method_id);
+  const tm = m?.clock === 'time' ? num(S.recipe.params.time) : null;
+  const rec = m ? [headline(m, S.recipe.params), tm ? fmtTime(tm) : ''].filter(Boolean).join(' · ') : '';
+  return cafeImage({ kicker: t('Un café à découvrir'), roaster: S.roaster, name: S.coffee.name, origin, stars: S.rating ? stars(S.rating) : '', flavors: fl, recipe: rec ? [mName(m), rec] : null, word: S.word.trim() || (fl.length ? '' : String(S.coffee.profile || '').slice(0, WORD_MAX)), foot: S.recipe ? t('La fiche et ma recette : lien en commentaire') : t('La fiche du café : lien en commentaire') }, S.photoOn ? S.photo : null);
+}
+function cafeSheet() {
+  const S = U.cafeOut;
+  if (!S) return '';
+  return sheetWrap(t('Partager ce café'), `<h2>${t('Partager ce café')}</h2><p class="sm">${t('L’image part où tu veux et le lien est copié : colle-le en commentaire. Il ouvre la fiche du café, sans compte.')}</p>
+<img class="sosimg" id="cafeimg" src="data:image/png;base64,${S.img}" alt="${E(S.coffee.name)}">
+${field(t('Ta phrase (facultatif)'), 'cf.word', S.word, { wide: true, ph: t('Parfait en espresso, très fruité') })}
+${S.photo ? `<label class="chk"><input type="checkbox" data-in="cf.photoOn" ${S.photoOn ? 'checked' : ''}> ${t('Montrer la photo du paquet')}</label>` : ''}
+<button class="btn big" data-act="cafeshare">${ic('share')}${t('Partager')}</button><button class="lnk" data-act="cafecopy">${t('Copier seulement le lien')}</button>
+<p class="sm">${t('Le lien contient le café, tes étoiles, tes arômes, ta phrase et ta recette. Ni ton prénom, ni le prix, ni tes notes.')}</p>`);
+}
+// Page ouverte par le lien, avec ou sans compte.
+function cafePage() {
+  const d = U.cafe?.d;
+  const brand = `<div class="sr-b">${logo(40)}<b>Coffeegeny</b></div>`;
+  if (!d) return `${brand}<div class="card empty"><b>${t('Lien illisible')}</b><span class="sm">${t('Vérifie que le lien ou le code a été copié en entier.')}</span></div><button class="btn sec" data-act="sosleave">${D().user ? t('Ouvrir mon appli') : t('Essayer Coffeegeny')}</button>`;
+  const c = d.coffee;
+  const m = d.recipe && methodOf(d.recipe.m);
+  const p = d.recipe?.p || {};
+  const tm = m?.clock ? num(p[m.clock]) : null;
+  const cells = m ? [[t('Recette'), headline(m, p)], tm ? [t('Temps'), fmtTime(tm)] : null, num(p.grind) !== null ? [t('Mouture'), fr(num(p.grind), 2)] : null].filter((x) => x?.[1]) : [];
+  return `${brand}<div class="cafep"><span class="sm">${t('Un café à découvrir')}</span>${d.roaster ? `<b class="cafep-r">${E(d.roaster)}</b>` : ''}<h1>${E(c.name)}</h1>${originLine(c) ? `<span class="sm">${E(originLine(c))}</span>` : ''}${c.decaf ? `<span class="sm">${t('Décaféiné')}</span>` : ''}${d.rating ? `<span class="cafep-s" role="img" aria-label="${d.rating}/5">${stars(d.rating)}</span>` : ''}</div>
+${d.word ? `<p class="cafep-w">« ${E(d.word)} »</p>` : ''}
+${d.flavors.length ? `<div class="chips">${flavorDots(d.flavors).map((f) => `<span class="chip cafep-f"><i style="background:${f.color}"></i>${E(f.name)}</span>`).join('')}</div>` : c.profile ? `<p class="sm">${E(c.profile)}</p>` : ''}
+${cells.length ? `<div class="sosc"><span>${t('La recette')} · ${E(d.recipe.mn || mName(m))}</span><div class="sosc-g">${cells.map(([k, v]) => `<span><i>${E(k)}</i>${E(v)}</span>`).join('')}</div>${d.grinder ? `<p>${E(d.grinder)}</p>` : ''}</div>` : ''}
+<button class="btn big" data-act="cafeadd">${ic('plus')}${t('Ajouter à mes cafés')}</button>
+${D().user ? '' : `<p class="sm ctr">${t('Coffeegeny retient tes réglages de café et te dit quoi changer pour la prochaine tasse. Gratuit, sans pub.')}</p>`}`;
+}
+// Café reçu : avec sa recette, l'aperçu habituel ; sinon une fiche déjà remplie.
+function addCafe(d) {
+  if (d.recipe && currentSetup()) {
+    U.importing = { v: 1, c: d.coffee, ro: d.roaster, r: d.recipe, g: d.grinder, f: '' };
+    U.stack = ['matin'];
+    U.screen = 'import';
+    return;
+  }
+  ACT.newcoffee();
+  for (const k of COFFEE_KEYS) if (d.coffee[k]) U.form[k] = d.coffee[k];
+  U.form.roaster = d.roaster;
+  U.form.more = true;
 }
 
 // Réglages › Mon pseudo.
@@ -1392,7 +1466,7 @@ ${field(t('Espèce'), 'c.species', F.species, { wide: true, ph: t('100 % Arabica
     : `<button class="lnk" data-act="cmore">${t('Ajouter origine, procédé, profil…')}</button>`
 }
 <button class="btn big" data-act="savecoffee" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>
-${F.id ? `${scanBtn}<button class="btn sec" data-act="coffeedone">${t(F.status === 'done' ? 'Remettre en cours' : 'Paquet terminé')}</button>${data.canDelete(F) ? `<button class="btn dng" data-act="delcoffee">${ic('trash')}${t('Supprimer ce café')}</button>` : ''}` : ''}`;
+${F.id ? `<button class="btn sec" data-act="sharecafe" ${U.busy ? 'disabled' : ''}>${ic('share')}${t('Partager ce café')}</button>${scanBtn}<button class="btn sec" data-act="coffeedone">${t(F.status === 'done' ? 'Remettre en cours' : 'Paquet terminé')}</button>${data.canDelete(F) ? `<button class="btn dng" data-act="delcoffee">${ic('trash')}${t('Supprimer ce café')}</button>` : ''}` : ''}`;
 }
 
 // Étapes du minuteur guidé : celles proposées d'après la recette, ou les tiennes.
@@ -1610,6 +1684,7 @@ function render() {
 }
 let viewOf = () => ''; // contenu d'un écran de la barre, pour l'aperçu pendant un glissement
 function renderNow() {
+  if (U.cafe) U.screen = 'cafe'; // page d'un café partagé, comme celle d'un SOS
   if (U.sosr) U.screen = 'sosr'; // page d'un SOS : elle reste affichée pendant que la connexion se fait derrière
   if (dragging) return void (dragging.dirty = true); // un doigt fait glisser l'écran : on affichera après
   // Première ouverture après une mise à jour : les nouveautés, une seule fois, avant toute autre fenêtre.
@@ -1629,16 +1704,19 @@ function renderNow() {
     U.sheet = 'install';
   }
   // Recette partagée ouverte depuis un lien web (?r=…) : aperçu dès que le foyer est là, même après connexion.
-  if (U.screen === 'matin' && !U.sheet) {
+  // Sans poste café, le lien attend : il faut savoir où ranger la recette.
+  if (U.screen === 'matin' && !U.sheet && currentSetup()) {
     const pend = takeWebImport();
-    if (pend) {
+    const cafe = pend && readCafe(pend);
+    if (cafe) addCafe(cafe);
+    else if (pend) {
       U.importing = readShare(pend);
       U.stack = ['matin'];
       U.screen = 'import';
     }
   }
   let html;
-  const screens = { sosr: sosReplyScreen, comptoir: comptoirScreen, cafes: cafesScreen, loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
+  const screens = { cafe: cafePage, sosr: sosReplyScreen, comptoir: comptoirScreen, cafes: cafesScreen, loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
   viewOf = (name) => screens[name]();
   try {
     html = (screens[U.screen] || (setPage() ? settings : matin))();
@@ -1651,7 +1729,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   slide = '';
   trapBack();
   const sc = root.querySelector('.screen');
@@ -2427,23 +2505,9 @@ const ACT = {
   sosshare: async () => {
     const S = U.sosOut;
     const link = sosLink(S.token);
-    let copied = true;
-    const copy = Promise.resolve(navigator.clipboard?.writeText(link) ?? Promise.reject(new Error())).catch(() => (copied = false));
-    const done = await supa.shareImage('Coffeegeny_SOS.png', S.img, { title: t('SOS réglage'), text: `${problemText(S.data.problems)}. ${t('Propose-moi un réglage ici :')} ${link}` });
-    await copy;
-    if (done === 'cancelled') return;
-    U.sheet = '';
-    flash(copied ? t('Lien copié : colle-le en premier commentaire.') : t('Pense à ajouter le lien : « Copier seulement le lien ».'));
+    await shareWithLink('Coffeegeny_SOS.png', S.img, link, t('SOS réglage'), `${problemText(S.data.problems)}. ${t('Propose-moi un réglage ici :')} ${link}`);
   },
-  soscopy: async () => {
-    const link = sosLink(U.sosOut.token);
-    try {
-      await navigator.clipboard.writeText(link);
-      flash(t('Lien copié'));
-    } catch {
-      window.prompt(t('Copie ce lien :'), link);
-    }
-  },
+  soscopy: () => copyLink(sosLink(U.sosOut.token)),
   sosin: (v) => {
     U.sosIn = v;
     U.sheet = 'sosin';
@@ -2493,6 +2557,48 @@ const ACT = {
       await cpt.sosReply(S.token, S.name.trim(), S.grind, S.yield);
       S.sent = true;
     }),
+  // Partager un café : depuis sa fiche (v vide) ou après une tasse (v = la tasse).
+  sharecafe: (v) =>
+    busy(async () => {
+      const b = v ? find('brews', v) || U.done?.brew : null;
+      const c = find('coffees', b?.coffee_id || U.form?.id);
+      const mine = D().brews.filter((x) => x.coffee_id === c.id && x.user_id === D().user.id);
+      const rank = { ok: 0, tune: 1, test: 2 };
+      const best = b || mine.filter((x) => x.rating).sort((x, y) => y.rating - x.rating || String(y.brewed_at).localeCompare(String(x.brewed_at)))[0];
+      const rec = D().recipes.filter((x) => x.coffee_id === c.id).sort((x, y) => (rank[x.status] ?? 3) - (rank[y.status] ?? 3))[0];
+      const good = best?.rating >= 4 ? best : null; // la tasse réussie, telle qu'elle a été faite ; sinon la recette
+      const from = good || rec;
+      const S = { coffee: c, roaster: find('roasters', c.roaster_id)?.name || '', rating: best?.rating || 0, flavors: b && cleanFlavors(b.flavors).length ? b.flavors : flavorCounts(mine, 5).map((f) => f.id), word: '', recipe: from ? { method_id: from.method_id, params: from.params, target_lo: rec?.target_lo, target_hi: rec?.target_hi } : null, grinder: from ? grinderName(find('setups', from.setup_id)) : '', photo: null, photoOn: false };
+      const b64 = await data.getPhoto(c.id).catch(() => '');
+      if (b64) {
+        const img = new Image();
+        img.src = `data:image/jpeg;base64,${b64}`;
+        await img.decode().then(() => Object.assign(S, { photo: img, photoOn: true })).catch(() => {});
+      }
+      S.img = cafePicture(S);
+      U.cafeOut = S;
+      U.sheet = 'cafe';
+    }),
+  cafeshare: async () => {
+    const S = U.cafeOut;
+    const link = cafeLink(S);
+    await shareWithLink('Coffeegeny_cafe.png', S.img, link, S.coffee.name, `${[S.coffee.name, S.roaster].filter(Boolean).join(', ')} ${link}`);
+  },
+  cafecopy: () => copyLink(cafeLink(U.cafeOut)),
+  cafeadd: () => {
+    const { d, url } = U.cafe;
+    const ready = D().profile?.household_id && currentSetup();
+    if (!ready) {
+      try {
+        localStorage.setItem(WEB_IMPORT, url);
+      } catch {
+        /* ignore */
+      }
+    }
+    leaveSos();
+    if (ready) addCafe(d);
+    else flash(D().user ? t('Crée d’abord ton poste : ce café t’attend.') : t('Crée ton compte : ce café t’y attendra.'));
+  },
   sosleave: () => leaveSos(),
   sosretry: () => openSosPage(U.sosr.token),
 
@@ -2907,6 +3013,13 @@ function onInput(el) {
   else if (ns === 'hq') {
     U.hist.q = v;
     render();
+  } else if (ns === 'cf') {
+    // Phrase ou photo : l'image est refaite sur place, sans perdre le clavier.
+    const S = U.cafeOut;
+    S[key] = key === 'word' ? v.slice(0, WORD_MAX) : v;
+    S.img = cafePicture(S);
+    const im = document.getElementById('cafeimg');
+    if (im) im.src = `data:image/png;base64,${S.img}`;
   } else if (ns === 'sr') {
     U.sosr[key] = key === 'name' ? v : num(v);
     const h = document.getElementById(`sr-${key}`);
@@ -2974,7 +3087,7 @@ function onInput(el) {
 async function onChange(el) {
   const k = el.dataset.in;
   // Champs de recherche : déjà traités à la frappe ; leur « change » arrive quand le rendu les remplace.
-  if (/^(hq|cq|cp|sp|sr)\./.test(k)) return;
+  if (/^(hq|cq|cp|sp|sr|cf)\./.test(k)) return;
   if (k === 'x.notifyfollow') {
     U.cpt.me = await cpt.setProfile(U.cpt.me.handle, el.checked);
     return;
@@ -3202,6 +3315,8 @@ export function init(el) {
   // Lien d'un SOS réglage : ?sos=…
   const sosToken = new URLSearchParams(window.location.search).get('sos');
   if (/^[0-9a-f]{64}$/.test(sosToken || '')) openSosPage(sosToken);
+  // Lien d'un café partagé : ?cafe=…
+  if (/[?&]cafe=/.test(window.location.search)) U.cafe = { d: readCafe(window.location.search), url: window.location.href };
   // Raccourcis de l'icône (appui long sur l'icône, Android) : ./?go=brew (refaire mon café), newcoffee, history.
   // Déclarés dans manifest.webmanifest ; on attend que les données du foyer soient là.
   const shortcut = new URLSearchParams(window.location.search).get('go');

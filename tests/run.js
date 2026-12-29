@@ -17,7 +17,7 @@ import { readBackup, planRestore } from '../js/backup.js';
 import { computeStats, yearHeatmap, monthlySpend, brewCost } from '../js/stats.js';
 import { caffeineMg } from '../js/caffeine.js';
 import { planReminders } from '../js/reminders.js';
-import { sharePayload, shareLink, readShare, importParams } from '../js/share.js';
+import { sharePayload, shareLink, readShare, importParams, cafeCode, readCafe } from '../js/share.js';
 import { cleanFlavors, flavorLine, flavorCounts } from '../js/flavors.js';
 import { VERSION } from '../js/version.js';
 import { CHANGELOG, newsSince, isNewer } from '../js/changelog.js';
@@ -727,6 +727,24 @@ t('rappels : fraîcheur, paquet, cold brew', () => {
   assert.ok(r.every((x) => x.id >= 1000 && x.id < 2000));
   assert.equal(new Set(r.map((x) => x.id)).size, r.length);
   assert.ok(!r.some((x) => /Fini/.test(x.title)));
+});
+
+t('partage d’un café : rien de privé, lien bricolé sans effet', () => {
+  const coffee = { name: 'Moka Sidamo', country: 'Éthiopie', notes: 'privé', price: 14.5, stock_g: 100, household_id: 'h' };
+  const code = cafeCode({ coffee, roaster: 'Pithecus', rating: 5, flavors: ['inconnu'], word: 'x'.repeat(300), recipe: { method_id: 'm-espresso', params: { dose: 18, out: 40, grind: 21.5, time: 28, cost: 1.04, roasted: '2026-12-01' }, target_lo: 25, target_hi: 33 }, grinder: 'DF54' });
+  const raw = Buffer.from(code, 'base64url').toString();
+  assert.ok(!/privé|14\.5|1\.04|2026/.test(raw), raw);
+  const back = readCafe(`Goûte : https://x.fr/?cafe=${code} !`);
+  assert.deepEqual(back.coffee, { name: 'Moka Sidamo', country: 'Éthiopie' });
+  assert.deepEqual([back.roaster, back.rating, back.flavors.length, back.word.length, back.grinder], ['Pithecus', 5, 0, 140, 'DF54']);
+  assert.deepEqual(back.recipe, { m: 'm-espresso', mn: '', n: '', p: { dose: 18, out: 40, grind: 21.5, time: 28 }, tl: 25, th: 33 });
+  const enc = (x) => `?cafe=${Buffer.from(JSON.stringify(x)).toString('base64url')}`;
+  assert.equal(readCafe(enc([1, [''], 0])), null);
+  assert.equal(readCafe(enc({ v: 1 })), null);
+  assert.equal(readCafe('?cafe=pas-du-tout-ca'), null);
+  const odd = readCafe(enc([1, ['A', { x: 1 }, 'z'.repeat(500)], 1, ['b'], 99, 'a,b', null, ['toString', '', { dose: 1 }], {}]));
+  assert.deepEqual([odd.coffee.country, odd.coffee.region.length, odd.roaster, odd.rating, odd.recipe, odd.word], [undefined, 80, '', 5, null, '']);
+  assert.equal(readCafe(enc([1, ['A'], 0, '', 0, '', '', ['m-espresso', '', { dose: '<b>', out: -4, grind: 1e9 }, 'x', 3]])).recipe, null);
 });
 
 t('partage : lien, lecture, mouture seulement pour le même moulin', () => {
