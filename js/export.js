@@ -227,3 +227,81 @@ export function cupImage({ brew, coffee, roaster, setupGrinder }) {
   return cv.toDataURL('image/png').split(',')[1];
 }
 
+
+// Image d'un SOS réglage (1080 × 1080, PNG en base64). Tout est écrit dessus : les réseaux sociaux ne gardent souvent
+// que l'image. L = lignes déjà prêtes : { kicker, title, cells: [[libellé, valeur]], lines: [], foot }.
+export function sosImage(L) {
+  const S = 1080;
+  const cv = document.createElement('canvas');
+  cv.width = S;
+  cv.height = S;
+  const g = cv.getContext('2d');
+  const font = (w, px) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  g.fillStyle = '#7a3e1d';
+  g.fillRect(0, 0, S, S);
+  const X = 80;
+  const W = S - 2 * X;
+  // Texte sur plusieurs lignes, rétréci s'il en faut trop.
+  const block = (text, y, px, w, color, max = 2, lh = 1.15) => {
+    for (; px > 26; px -= 4) {
+      g.font = font(w, px);
+      const rows = [];
+      let row = '';
+      for (const word of String(text).split(' ')) {
+        const test = row ? `${row} ${word}` : word;
+        if (g.measureText(test).width > W && row) {
+          rows.push(row);
+          row = word;
+        } else row = test;
+      }
+      rows.push(row);
+      if (rows.length > max || rows.some((r) => g.measureText(r).width > W)) continue;
+      g.fillStyle = color;
+      rows.forEach((r, i) => g.fillText(r, X, y + px + i * px * lh));
+      return y + px + (rows.length - 1) * px * lh;
+    }
+    return y;
+  };
+  // tasse
+  const cup = (x, y, r) => {
+    for (const [k, c] of [[1, '#f2e5db'], [14 / 19, '#c7864f']]) {
+      g.beginPath();
+      g.arc(x, y, r * k, 0, 7);
+      g.fillStyle = c;
+      g.fill();
+    }
+    g.strokeStyle = '#f2e5db';
+    g.lineWidth = r * 0.16;
+    g.lineCap = 'round';
+    for (const a of [-Math.PI / 2, Math.PI / 2]) {
+      g.beginPath();
+      g.arc(x, y, r * 0.52, a, a + Math.PI / 2);
+      g.stroke();
+    }
+  };
+  cup(X + 42, 122, 42);
+  g.font = font(650, 40);
+  g.fillStyle = '#f2e5db';
+  g.fillText(L.kicker, X + 108, 136);
+  let y = block(L.title, 210, 104, 800, '#ffffff', 2, 1.05);
+  y += 60;
+  const cw = W / Math.max(1, L.cells.length);
+  L.cells.forEach(([k, v], i) => {
+    g.font = font(500, 32);
+    g.fillStyle = '#e6cdb9';
+    g.fillText(k, X + i * cw, y + 32);
+    let px = 62;
+    do g.font = font(800, px); while (g.measureText(v).width > cw - 24 && (px -= 4) > 28);
+    g.fillStyle = '#ffffff';
+    g.fillText(v, X + i * cw, y + 104);
+  });
+  y += 150;
+  for (const l of L.lines.filter(Boolean)) y = block(l, y + 14, 36, 500, '#f2e5db', 2, 1.3);
+  g.fillStyle = '#f2e5db';
+  g.fillRect(0, S - 150, S, 150);
+  let px = 44;
+  do g.font = font(750, px); while (g.measureText(L.foot).width > W && (px -= 2) > 24);
+  g.fillStyle = '#4a2210';
+  g.fillText(L.foot, X, S - 60);
+  return cv.toDataURL('image/png').split(',')[1];
+}

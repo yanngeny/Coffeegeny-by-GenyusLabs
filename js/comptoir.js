@@ -10,6 +10,12 @@ const KNOWN = [
   [/pseudo invalide/, () => t('Entre 3 et 20 caractères : lettres sans accent, chiffres, point, tiret ou tiret bas.')],
   [/trop de tasses/, () => t('20 tasses publiées aujourd’hui, c’est le maximum : reviens demain.')],
   [/trop d.abonnements/, () => t('100 abonnements aujourd’hui, c’est le maximum : reviens demain.')],
+  [/lien expiré/, () => t('Ce SOS est terminé ou le lien a expiré.')],
+  [/déjà 20 réponses/, () => t('Ce SOS a déjà reçu 20 réponses.')],
+  [/prénom invalide/, () => t('Prénom : 20 caractères au plus, lettres et chiffres.')],
+  [/réglage impossible|réglage vide/, () => t('Vérifie les valeurs de ton réglage.')],
+  [/ton propre SOS/, () => t('C’est ton propre SOS.')],
+  [/trop de SOS/, () => t('5 SOS aujourd’hui, c’est le maximum : reviens demain.')],
   [/failed to fetch|network|load failed/i, () => t('Pas de connexion Internet.')],
 ];
 async function rpc(name, args) {
@@ -23,7 +29,30 @@ async function rpc(name, args) {
   const msg = String(r.error.message || r.error);
   const known = KNOWN.find(([re]) => re.test(msg));
   if (!known) console.error(name, msg);
-  throw new Error(known ? known[1]() : t('Le comptoir ne répond pas : réessaie dans un instant.'));
+  throw new Error(known ? known[1]() : t('Coffeegeny ne répond pas : réessaie dans un instant.'));
+}
+
+// SOS réglage. sosGet et sosReply marchent sans compte : c'est la page qu'ouvre le lien partagé.
+export const createSos = (brew, problems) => rpc('create_sos', { p_brew: brew, p_problems: problems });
+export const mySos = () => rpc('my_sos');
+export const closeSos = (id) => rpc('close_sos', { p_id: id });
+export const dropReply = (id) => rpc('delete_sos_reply', { p_id: id });
+export const sosGet = (token) => rpc('sos_get', { p_token: token });
+export const sosReply = (token, name, grind, yieldG) => rpc('sos_reply', { p_token: token, p_name: name, p_grind: grind, p_yield: yieldG });
+// Ce qui cloche dans une tasse, ou null si elle n'est pas ratée (une tasse à 4 ou 5 étoiles ne l'est jamais).
+export function problemsOf(brew, target, clock) {
+  if (brew.rating >= 4) return null;
+  const T = brew.taste || {};
+  const secs = clock === 'time' ? Number(brew.params?.time) : NaN;
+  const out = [];
+  if (target && secs > 0 && secs < target[0]) out.push('fast');
+  if (target && secs > target[1]) out.push('slow');
+  if (T.acidity >= 4) out.push('sour');
+  if (T.bitterness >= 4) out.push('bitter');
+  if (T.astringency >= 4) out.push('dry');
+  const bad = out.length || (brew.rating && brew.rating <= 2);
+  if (bad && T.body !== undefined && T.body !== null && T.body <= 1) out.push('weak');
+  return bad ? out.slice(0, 4) : null;
 }
 
 export const PAGE = 20;

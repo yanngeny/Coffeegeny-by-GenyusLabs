@@ -58,7 +58,7 @@
   }
   const rpc = async (name, a) => {
     await new Promise((r) => setTimeout(r, 30));
-    const u = session.user.id;
+    const u = session?.user.id;
     const prof = DB.profiles.find((p) => p.id === u);
     if (name === 'create_household') {
       const h = { id: uid(), name: a.p_name || 'Mon foyer', invite_code: 'K7Q2M9PXAB3D', created_by: u };
@@ -95,6 +95,19 @@
     const full = (x) => ({ ...x, ...person(x.user_id), day: x.day, id: x.id, likes: x.likes + (C.likes.has(x.id) ? 1 : 0), liked: C.likes.has(x.id), following: C.follows.has(x.user_id), mine: x.user_id === u });
     const card = (x) => ({ ...x, posts: C.posts.filter((p) => p.user_id === x.user_id).length, followers: C.follows.has(x.user_id) ? 1 : 0, following: C.follows.has(x.user_id), mine: x.user_id === u });
     const myself = () => (C.me ? { ...C.me, followers: 0, posts: C.posts.filter((p) => p.user_id === u).length, blocked: [...C.blocks].map((id) => ({ user_id: id, handle: person(id).handle })) } : null);
+    // SOS réglage : un seul lien ouvert, celui de la tasse envoyée par le scénario (ou window.__sosPage).
+    const SOS = (C.sos ||= window.__sosPage ? { id: 'sos1', token: 'a'.repeat(64), data: window.__sosPage, replies: [] } : null);
+    if (name === 'create_sos') {
+      const b = DB.brews.find((x) => x.id === a.p_brew);
+      const cf = DB.coffees.find((x) => x.id === b.coffee_id);
+      C.sos = { id: 'sos1', token: 'a'.repeat(64), brew_id: b.id, replies: C.sos?.replies || [], data: { method_id: b.method_id, method_name: '', coffee: cf.name, roaster: DB.roasters.find((x) => x.id === cf.roaster_id)?.name, machine: 'Lelit', grinder: 'DF54', step: 0.5, coarser_up: true, lo: 25, hi: 33, age: 12, params: { dose: b.params.dose, out: b.params.out, grind: b.params.grind, time: b.params.time }, problems: a.p_problems, tries: [{ grind: 18.5, time: 36 }] } };
+      return okd(C.sos);
+    }
+    if (name === 'my_sos') return okd(SOS?.brew_id && !SOS.closed ? [structuredClone(SOS)] : []);
+    if (name === 'close_sos') { SOS.closed = true; return okd(null); }
+    if (name === 'delete_sos_reply') { SOS.replies = SOS.replies.filter((x) => x.id !== a.p_id); return okd(null); }
+    if (name === 'sos_get') return okd(SOS && SOS.token === a.p_token && !SOS.closed ? { ...SOS.data, mine: false, full: false } : null);
+    if (name === 'sos_reply') { if (a.p_name === '<b>') return ko('prénom invalide'); SOS.replies.push({ id: 'r1', name: a.p_name, grind: a.p_grind, yield: a.p_yield }); return okd(null); }
     if (name === 'my_public_profile') return okd(myself());
     if (name === 'my_published') return okd(C.posts.filter((p) => p.user_id === u).map((p) => p.brew_id));
     if (name === 'is_admin') return okd(C.admin);

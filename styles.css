@@ -54,13 +54,16 @@ h2{font-size:21px;font-weight:700;margin:0}
 .recipe-big .big{font-size:42px;font-weight:800;letter-spacing:-1px;line-height:1.1}
 .recipe-big .sub{font-size:17px;color:var(--muted)}
 .recipe-big .sub b{color:var(--text)}
-.recipe-big .edithint{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted);opacity:.8}
-.recipe-big .edithint svg{width:14px;height:14px}
+.recipe-big button{background:none;border:0;padding:0;color:var(--text);font-family:inherit}
+.recipe-big button.sub{display:inline-flex;align-items:center;gap:8px;color:var(--muted);min-height:44px;padding:0 8px}
+.recipe-big .sub svg{width:15px;height:15px;opacity:.7;flex:none}
+.recipe-big button.chip{background:var(--brand);color:var(--on-brand);padding:0 16px}
+button.last{background:none;border:0;font-family:inherit;min-height:44px}
 .launch{align-self:center;width:200px;height:200px;border-radius:50%;border:0;padding:0;background:#7a3e1d;display:flex;align-items:center;justify-content:center;box-shadow:0 12px 32px rgba(122,62,29,.35)}
 .launch .cup{width:172px;height:172px}
 .launch:active,.stop:active,.btn:active,.sb:active{transform:scale(.96)}
 .last{margin:0;text-align:center;font-size:15px;color:var(--muted)}
-.s-matin{gap:10px}
+.s-matin{gap:14px}
 .s-matin .coffee-pick{margin-top:0}
 .empty-wrap{flex:1;display:flex;align-items:center}
 .empty-wrap .card{width:100%}
@@ -216,7 +219,6 @@ label.chk.left input{margin-top:2px;flex:none}
 .priv p{margin:0;font-size:15px;line-height:1.5;color:var(--text)}
 .members{display:flex;flex-direction:column;gap:6px}
 .code b{font-size:19px;letter-spacing:1px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.lnk.mode{font-size:14px;color:var(--muted);font-weight:600;margin-top:-6px}
 .card.step.scanned{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok);background:var(--ok-soft)}
 .tiles.t3 .step:not(:first-child) .stepr b{font-size:23px}
 .tiles.t3 .step:not(:first-child) .sb{width:42px;height:42px}
@@ -508,3 +510,22 @@ label.chk.left input{margin-top:2px;flex:none}
 .admbar{display:flex;align-items:center;gap:10px;background:var(--adm-soft);color:var(--adm);border-radius:16px;padding:12px 14px;font-size:14.5px;font-weight:650;line-height:1.35}
 .admbar~.card .btn{background:var(--adm);color:var(--bg)}
 .fld select{border:0;background:var(--card);color:inherit;font:inherit;font-weight:600;padding:4px 0;width:100%;min-height:30px}
+
+/* SOS réglage */
+.sosrow,.sosb{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:var(--text)}
+.sosrow{background:var(--brand-soft);border-color:transparent}
+.sosrow>.ic,.sosb>.ic{color:var(--muted);flex:none}
+.sos-i{font-size:24px;line-height:1;flex:none}
+.sosb{flex-direction:row;border:0}
+.sosimg{width:100%;max-width:300px;align-self:center;border-radius:18px;display:block;margin:0 auto}
+.sr-b{display:flex;align-items:center;gap:10px;font-size:18px}
+.sr-b svg{border-radius:11px}
+.sosc{background:#7a3e1d;color:#f6e9de;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.sosc>b{font-size:27px;line-height:1.1;letter-spacing:-.5px;color:#fff}
+.sosc p{margin:0}
+.sosc-g{display:flex;flex-wrap:wrap;gap:8px 24px;margin:6px 0}
+.sosc-g span{font-size:21px;font-weight:750;color:#fff;display:flex;flex-direction:column}
+.sosc-g i{font-style:normal;font-size:13px;font-weight:500;color:#e6cdb9}
+.sr-c{display:flex;align-items:center;gap:8px}
+.sr-c input{width:78px;text-align:center;font-size:24px;font-weight:750;border:0;border-bottom:1px dashed var(--line);background:none;color:var(--text);padding:4px 0}
+.sr-c i{font-style:normal;color:var(--muted)}

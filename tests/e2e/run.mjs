@@ -3,7 +3,7 @@
 // d'un compte neuf. `npm run test:e2e` ; en CI, Chromium est installé par `npx playwright install chromium`.
 // En local, CHROME=/chemin/vers/chrome utilise un navigateur déjà installé.
 import { createServer } from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -302,7 +302,7 @@ await scenario('première tasse : régler la recette avant de faire une tasse', 
   await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await p.clock.runFor(1500);
   const big = await text(p, '.recipe-big');
-  check(/Première tasse de ce café ici/.test(big) && /modifier/.test(big), `bloc de départ : ${big}`);
+  check(/Première tasse de ce café ici/.test(big) && (await p.locator('.recipe-big svg').count()) === 1, `bloc de départ : ${big}`);
   check((await p.locator('.recipe-big[data-act="newrecipe"][data-v="m-espresso"]').count()) === 1, 'bloc de départ cliquable');
   await p.click('.recipe-big');
   await p.clock.runFor(300);
@@ -678,7 +678,7 @@ await scenario('aide des mots de la dégustation', async (p) => {
 
 await scenario('aides : ratio, temps, mouture, conseil', async (p) => {
   // Fiche recette : ratio affiché et mis à jour pendant la saisie, « ? » sur les champs.
-  await p.click('.recipe-big[data-act="editrecipe"]');
+  await p.click('.recipe-big [data-act="editrecipe"]');
   await p.clock.runFor(300);
   const before = await text(p, '#rratio');
   await p.fill('[data-in="fp.out"]', '45');
@@ -717,7 +717,7 @@ await scenario('aides : ratio, temps, mouture, conseil', async (p) => {
 await scenario(
   'anglais',
   async (p) => {
-    check(/Current coffee/i.test(await text(p, '.coffee-pick')), 'écran du matin en anglais');
+    check(/target/.test(await text(p, '.recipe-big')), 'écran du matin en anglais');
     await p.click('[data-act="go"][data-v="settings"]');
     check(/Settings/.test(await text(p, '.hd-m')), 'réglages en anglais');
   },
@@ -1102,6 +1102,134 @@ await scenario(
     },
   },
 );
+
+await scenario('matin : écran allégé, dose et recette en un geste', async (p) => {
+  const main = await text(p, 'main');
+  check(!/Yann|Café en cours|À tester|Chrono|Dose :/i.test(main), `écran allégé : ${main}`);
+  check(/36 g en 32 s · mouture 18$/m.test(await text(p, '.last')), `dernière tasse : ${await text(p, '.last')}`);
+  if (process.env.SHOTS) {
+    await p.click('[data-act="notiflater"]');
+    await p.screenshot({ path: `${process.env.SHOTS}/matin-clair.png` });
+    await p.emulateMedia({ colorScheme: 'dark' });
+    await p.screenshot({ path: `${process.env.SHOTS}/matin-sombre.png` });
+  }
+  await p.click('.recipe-big .big');
+  await p.clock.runFor(300);
+  await p.click('.sheet [data-act="editrecipe"]');
+  await p.clock.runFor(300);
+  check((await screen(p)) === 'recipe' && (await p.locator('.sheet').count()) === 0, 'recette depuis la dose du jour');
+  await p.goBack();
+  await p.clock.runFor(300);
+  await p.click('.last');
+  await p.clock.runFor(300);
+  check((await screen(p)) === 'history', 'dernière tasse : historique');
+});
+
+// SOS réglage : tasse ratée, image partagée, lien copié, réponse reçue puis essayée.
+await scenario(
+  'SOS : partager une tasse ratée, recevoir un réglage, l’essayer',
+  async (p) => {
+    const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
+    const tick = (ms = 500) => p.clock.runFor(ms);
+    // Tasse réussie : rien n'est proposé.
+    await brew(p, 28, async () => p.click('[data-act="rate"][data-v="5"]'));
+    await tick(800);
+    check((await screen(p)) === 'done' && (await p.locator('.sosrow').count()) === 0, 'pas de SOS sur une bonne tasse');
+    await p.click('[data-act="finish"], [data-act="applyadv"]');
+    await tick();
+    await brew(p, 15, async () => p.click('[data-act="rate"][data-v="2"]'));
+    await tick(800);
+    check((await p.locator('.sosrow').count()) === 1, 'SOS proposé sur une tasse ratée');
+    await shot('sos-fin');
+    await p.click('.sosrow');
+    await tick(900);
+    check((await p.locator('.sosimg').count()) === 1, 'feuille SOS');
+    check((await p.evaluate(() => window.__CPT.calls.find(([n]) => n === 'create_sos')[1].p_problems.join())) === 'fast', 'problème détecté');
+    await shot('sos-feuille');
+    if (process.env.SHOTS) await p.evaluate(() => document.querySelector('.sosimg').src).then((s) => writeFileSync(`${process.env.SHOTS}/sos-image.png`, Buffer.from(s.split(',')[1], 'base64')));
+    // Menu de partage refermé : la feuille reste ; puis partage réussi.
+    await p.evaluate(() => (window.__cancel = true));
+    await p.click('[data-act="sosshare"]');
+    await p.waitForTimeout(100);
+    await tick();
+    check((await p.locator('.sosimg').count()) === 1, 'partage annulé');
+    await p.evaluate(() => (window.__cancel = false));
+    await p.click('[data-act="sosshare"]');
+    await p.waitForTimeout(100);
+    await tick();
+    const sent = await p.evaluate(() => ({ s: window.__shared, c: window.__clip }));
+    check(sent.s.type === 'image/png' && /\?sos=a{64}$/.test(sent.s.text) && /\?sos=a{64}$/.test(sent.c) && (await p.locator('.sheet').count()) === 0, `partage : ${JSON.stringify(sent)}`);
+    await p.click('[data-act="finish"], [data-act="applyadv"]');
+    await tick();
+    // Une réponse arrive ; un prénom piégé reste du texte.
+    await p.evaluate(() => {
+      window.__CPT.sos.replies.push({ id: 'x1', name: 'Max', grind: 15.5, yield: 38 }, { id: 'x2', name: '<b>Zoé</b>', grind: null, yield: 34 });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await tick(900);
+    check(/2 réglages proposés/.test(await text(p, '.sosb')), 'bandeau du matin');
+    await shot('sos-matin');
+    await p.click('.sosb');
+    await tick();
+    check(/<b>Zoé<\/b>/.test(await text(p, '.sheet')) && /Mouture 15,5 · 38 g en tasse/.test(await text(p, '.sheet')), 'réponses');
+    await shot('sos-recus');
+    await p.click('[data-act="sosdrop"][data-v="x2"]');
+    await tick();
+    check((await p.locator('[data-act="sostry"]').count()) === 1, 'réponse supprimée');
+    await p.click('[data-act="sostry"][data-v="x1"]');
+    await tick(900);
+    const r = await p.evaluate(() => window.__DB.recipes.find((x) => x.id === 'rc1').params);
+    check((await screen(p)) === 'matin' && r.grind === 15.5 && r.out === 38 && r.dose === 18, `recette : ${JSON.stringify(r)}`);
+    await p.click('.sosb');
+    await tick();
+    await p.click('[data-act="sosclose"]');
+    await tick(900);
+    check((await p.locator('.sosb').count()) === 0, 'SOS fermé');
+  },
+  { init: `navigator.canShare = () => true; navigator.share = async (d) => { if (window.__cancel) throw new DOMException('x', 'AbortError'); window.__shared = { text: d.text, type: d.files[0].type }; }; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (x) => { window.__clip = x; } } });` },
+);
+const SOSPAGE = { handle: 'yann_df54', method_id: 'm-espresso', method_name: '', coffee: 'Santa <b>Rosa</b>', roaster: 'Pithecus', machine: 'Lelit', grinder: 'DF54', step: 0.5, coarser_up: true, lo: 25, hi: 33, age: 12, params: { dose: 18, out: 36, grind: 18, time: 19 }, problems: ['fast', 'sour'], tries: [{ grind: 19, time: 16 }] };
+await scenario('SOS : répondre par le lien, sans compte', async () => {}, {
+  query: `?sos=${'a'.repeat(64)}`,
+  init: `window.__sosPage = ${JSON.stringify(SOSPAGE)};`,
+  start: async (p) => {
+    const tick = (ms = 500) => p.clock.runFor(ms);
+    await tick(800);
+    const main = await text(p, '#app');
+    check(/Aide yann_df54/.test(main) && /Trop rapide, trop acide/.test(main) && /Santa <b>Rosa<\/b>/.test(main), `page : ${main}`);
+    check((await p.locator('.tabbar').count()) === 0, 'pas de barre');
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/sos-page.png`, fullPage: true });
+    await p.click('[data-act="sosstep"][data-v="grind:-1"]');
+    await p.click('[data-act="sosstep"][data-v="grind:-1"]');
+    await tick();
+    check(/Plus fin que sa mouture \(18\)/.test(await text(p, '#sr-grind')), 'plus fin');
+    await p.fill('[data-in="sr.yield"]', '40');
+    check(/Plus allongé/.test(await text(p, '#sr-yield')), 'plus allongé');
+    await p.fill('[data-in="sr.name"]', '<b>');
+    await p.click('[data-act="sossend"]');
+    await tick();
+    check(/Prénom/.test(await text(p, '.toast')), 'prénom refusé');
+    await p.fill('[data-in="sr.name"]', 'Max');
+    await p.click('[data-act="sossend"]');
+    await tick();
+    check(/Merci pour yann_df54/.test(await text(p, '#app')), 'merci');
+    const r = await p.evaluate(() => window.__CPT.sos.replies[0]);
+    check(r.grind === 17 && r.yield === 40 && r.name === 'Max', JSON.stringify(r));
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/sos-merci.png` });
+    await p.click('[data-act="sosleave"]');
+    await tick();
+    check((await p.locator('[data-act="google"]').count()) === 1, 'écran de connexion ensuite');
+  },
+});
+await scenario('SOS : lien terminé', async () => {}, {
+  query: `?sos=${'b'.repeat(64)}`,
+  start: async (p) => {
+    await p.clock.runFor(800);
+    check(/Ce SOS est terminé/.test(await text(p, '#app')), 'lien terminé');
+    await p.click('[data-act="sosleave"]');
+    await p.clock.runFor(500);
+  },
+});
 
 await browser.close();
 server.close();

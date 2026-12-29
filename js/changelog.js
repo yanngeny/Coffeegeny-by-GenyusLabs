@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.41.0',
+    fr: { title: 'SOS réglage', notes: ['Une tasse ratée ? Touche « Tasse ratée ? » à la fin : l’appli prépare une image avec tes réglages et copie un lien, à partager sur Facebook ou avec un ami.', 'Ceux qui ouvrent le lien te proposent une mouture et un poids, sans compte. Tu es prévenu, et « Essayer » prépare ta prochaine tasse.', 'L’écran du matin est plus léger. Touche les poids pour changer la dose du jour, le crayon pour modifier la recette ; la façon de mesurer se choisit dans les réglages.', 'Partager une tasse ouvre maintenant le menu de partage du téléphone.'] },
+    en: { title: 'dial-in SOS', notes: ['A cup gone wrong? Tap “Cup gone wrong?” at the end: the app makes an image with your settings and copies a link, to share on Facebook or with a friend.', 'People who open the link suggest a grind and a weight, no account needed. You’re notified, and “Try” sets up your next cup.', 'The morning screen is lighter. Tap the weights to change today’s dose, the pencil to edit the recipe; how you measure is chosen in the settings.', 'Sharing a cup now opens the phone’s share menu.'] },
+  },
+  {
     v: '2.40.1',
     fr: { title: 'des réglages mieux rangés', notes: ['Les outils d’administration du comptoir ont leur propre rubrique, bien séparée de tes réglages. Elle n’apparaît que chez les administrateurs.'] },
     en: { title: 'tidier settings', notes: ['The counter’s administration tools have their own section, clearly separate from your settings. Only administrators see it.'] },

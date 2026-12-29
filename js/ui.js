@@ -12,7 +12,7 @@ import { radar, ratedCount } from './radar.js';
 import { nextAdvice, grindScale, learnedStart, communityStart, ageAdjust } from './advice.js';
 import { searchBrews, searchCoffees } from './search.js';
 import { evolution } from './charts.js';
-import { brewsCsv, coffeesCsv, journalPdf, cupImage } from './export.js';
+import { brewsCsv, coffeesCsv, journalPdf, cupImage, sosImage } from './export.js';
 import { computeStats, yearHeatmap, monthlySpend } from './stats.js';
 import { brewCaffeine } from './caffeine.js';
 import { readBackup, planRestore } from './backup.js';
@@ -207,6 +207,11 @@ function back() {
   if (['chrono', 'result', 'done'].includes(U.screen)) U.screen = 'matin';
 }
 export function goBack() {
+  if (U.sosr) {
+    leaveSos();
+    render();
+    return true;
+  }
   if (U.sheet) {
     U.sheet = '';
     render();
@@ -352,7 +357,8 @@ function householdScreen() {
 function matin() {
   const d = D();
   const setup = currentSetup();
-  const head = `<span class="sm mhead">${E([setup?.name, myName()].filter(Boolean).join(' · '))}</span>${offlineBar()}${notifBanner()}`;
+  // L'essentiel seulement : le poste n'est rappelé que s'il y en a plusieurs.
+  const head = `${D().setups.length > 1 && setup ? `<span class="sm mhead">${E(setup.name)}</span>` : ''}${offlineBar()}${notifBanner()}${sosBanner()}`;
   if (!setup) {
     return `${head}<div class="empty-wrap"><div class="card empty"><b>${t('Décris ton coin café')}</b><span class="sm">${t('Machine, moulin et méthodes : c’est ce qui permet de proposer les bons réglages.')}</span><button class="btn" data-act="newsetup">${ic('plus')}${t('Créer mon poste')}</button></div></div>`;
   }
@@ -370,37 +376,33 @@ function matin() {
     const adj = dayGrind(r, coffee, setup);
     const sub = [num(r.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(adj ? adj.grind : num(r.params.grind), 2)}</b>${adj ? ` <span class="sm">(${t('recette')} ${fr(num(r.params.grind), 2)})</span>` : ''}` : '', m.clock === 'time' && tgt ? `${t('cible')} <b>${tgt[0]}–${tgt[1]} s</b>` : '', m.clock === 'steep' && r.params.steep ? `${t('infusion')} <b>${fmtTime(r.params.steep)}</b>` : ''].filter(Boolean).join(' · ');
     body = `${recs.length > 1 || true ? `<div class="seg" role="tablist" aria-label="${t('Recette')}">${recs.map((x) => `<button role="tab" class="${x.id === r.id ? 'on' : ''}" data-act="pickrecipe" data-v="${x.id}">${E(recipeLabel(x))}</button>`).join('')}<button class="segadd" data-act="newrecipe" aria-label="${t('Nouvelle recette')}">${ic('plus')}</button></div>` : ''}
-<button class="recipe-big" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(m, U.doseToday ? scaleParams(m, r.params, U.doseToday) : r.params) || mName(m))}</span><span class="sub">${sub || E(mName(m))}</span>${adj ? `<span class="hint sm">${dayGrindNote(adj)}</span>` : ''}${r.status !== 'ok' ? `<span class="hint">${pill(r.status)}</span>` : ''}<span class="edithint">${ic('edit')}${t('modifier')}</span></button>
-${doseChips(m, r.params)}`;
+<div class="recipe-big"><button class="big" ${num(r.params.dose) > 0 ? `data-act="sheet" data-v="dose" aria-label="${t('Dose du jour')}"` : `data-act="editrecipe" data-v="${r.id}"`}>${E(headline(m, U.doseToday ? scaleParams(m, r.params, U.doseToday) : r.params) || mName(m))}</button><button class="sub" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span>${sub || E(mName(m))}</span>${ic('edit')}</button>${adj ? `<span class="hint sm">${dayGrindNote(adj)}</span>` : ''}${U.doseToday ? `<button class="chip on" data-act="sheet" data-v="dose">${t('Dose : {g} g', { g: fr(U.doseToday) })} · ${t('aujourd’hui')}</button>` : ''}</div>`;
   } else {
     const methods = setupMethods(setup);
     const mid = U.firstMethod && methods.some((x) => x.id === U.firstMethod) ? U.firstMethod : methods[0].id;
     wantCommunity(coffee, mid, setup);
     const fp = firstParams(coffee, mid, setup);
     body = `${methods.length > 1 ? `<div class="seg" role="tablist" aria-label="${t('Méthode')}">${methods.map((x) => `<button role="tab" class="${x.id === mid ? 'on' : ''}" data-act="firstmethod" data-v="${x.id}">${E(mName(x))}</button>`).join('')}</div>` : ''}
-<button class="recipe-big" data-act="newrecipe" data-v="${mid}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(methodOf(mid), fp.params) || mName(methodOf(mid)))}</span><span class="sub">${num(fp.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(fp.params.grind), 2)}</b> · ` : ''}${t('Première tasse de ce café ici')}${fp.note ? ' · ' + E(fp.note) : ''}</span><span class="edithint">${ic('edit')}${t('modifier')}</span></button>`;
+<button class="recipe-big" data-act="newrecipe" data-v="${mid}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(methodOf(mid), fp.params) || mName(methodOf(mid)))}</span><span class="sub">${num(fp.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(fp.params.grind), 2)}</b> · ` : ''}${t('Première tasse de ce café ici')}${fp.note ? ' · ' + E(fp.note) : ''} ${ic('edit')}</span></button>`;
   }
   const mid0 = r?.method_id || U.firstMethod || setupMethods(setup)[0].id;
   const pack = packLine(coffee, mid0, r?.params?.dose ?? defaultsOf(mid0).dose);
   const st = stockOf(coffee, r?.params?.dose ?? defaultsOf(mid0).dose);
   const alert = st?.empty ? `<button class="note warn tap" data-act="editcoffee" data-v="${coffee.id}">${t('Le paquet devrait être vide : ouvre la fiche pour noter un nouveau paquet ou le terminer.')}</button>` : st?.low ? `<button class="note warn tap" data-act="editcoffee" data-v="${coffee.id}">${tn(st.cups, 'Paquet bientôt fini : plus que {n} tasse. Pense à en racheter.', 'Paquet bientôt fini : plus que {n} tasses. Pense à en racheter.')}</button>` : '';
   const last = d.brews.find((b) => b.coffee_id === coffee.id && b.setup_id === setup.id);
-  const lastLine = last ? `${t('{day} :', { day: dayWord(last.brewed_at) })} ${E(summary(methodOf(last.method_id), last.params, grinderName(setup)))}${Object.keys(last.taste || {}).length ? ' · ' + E(tasteLine(last.taste)) : ''}` : '';
+  const lp = last?.params || {};
+  const lastOut = num(lp.out) ?? num(lp.water);
+  const lastTime = num(lp.time) ?? num(lp.steep);
+  // Poids, temps et mouture de la dernière tasse ; le reste est dans l'historique.
+  const lastLine = last ? `${t('{day} :', { day: dayWord(last.brewed_at) })} ${E([lastOut !== null && lastTime !== null ? t('{g} g en {s}', { g: fr(lastOut, 1), s: fmtTime(lastTime) }) : lastOut !== null ? `${fr(lastOut, 1)} g` : lastTime !== null ? fmtTime(lastTime) : '', num(lp.grind) !== null ? t('mouture {g}', { g: fr(num(lp.grind), 2) }) : ''].filter(Boolean).join(' · '))}` : '';
   return `${head}
-<button class="coffee-pick" data-act="sheet" data-v="coffees"><span class="over">${t('Café en cours')}</span><span class="cname"><b>${E(coffee.name)}</b>${ic('down')}</span>${roaster || pack ? `<span class="sm">${[E(roaster), pack].filter(Boolean).join(' · ')}</span>` : ''}</button>
+<button class="coffee-pick" data-act="sheet" data-v="coffees"><span class="cname"><b>${E(coffee.name)}</b>${ic('down')}</span>${roaster || pack ? `<span class="sm">${[E(roaster), pack].filter(Boolean).join(' · ')}</span>` : ''}</button>
 ${alert}
 ${body}
 <div class="grow"></div>
 ${launchButton()}
-<button class="lnk mode" data-act="sheet" data-v="measure">${E(t(MEASURE_MODES[measureMode()].label))} · ${t('changer')}</button>
 <div class="grow"></div>
-<p class="last">${lastLine || '&nbsp;'}</p>`;
-}
-// Sous la recette : la dose du jour (à ajuster en deux gestes) et les étapes du minuteur s'il y en a.
-function doseChips(m, p) {
-  if (!(num(p?.dose) > 0)) return '';
-  const steps = m.clock ? stepsOf(m, p) : [];
-  return `<div class="chips ctr"><button class="chip ${U.doseToday ? 'on' : ''}" data-act="sheet" data-v="dose">${t('Dose : {g} g', { g: fr(U.doseToday || num(p.dose)) })}${U.doseToday ? ` · ${t('aujourd’hui')}` : ''}</button>${steps.length ? `<span class="sm">${tn(steps.length, '{n} étape guidée', '{n} étapes guidées')}</span>` : ''}</div>`;
+${lastLine ? `<button class="last" data-act="go" data-v="history">${lastLine}</button>` : '<p class="last">&nbsp;</p>'}`;
 }
 function doseSheet() {
   const r = currentRecipe();
@@ -415,7 +417,7 @@ function doseSheet() {
 <div class="card step"><span class="lbl">${t('Café')}</span><div class="stepr"><button class="sb" data-act="dosestep" data-v="-1" aria-label="${t('Moins')}">−</button><input class="stv" type="text" inputmode="decimal" data-in="dt.dose" value="${fr(d)}" aria-label="${t('Café')}"><b class="u">g</b><button class="sb" data-act="dosestep" data-v="1" aria-label="${t('Plus')}">+</button></div><span class="lbl">${E(headline(m, sc))}</span></div>
 <div class="chips">${quick.map(([l, v]) => `<button class="chip ${Math.abs(v - d) < 0.01 ? 'on' : ''}" data-act="doseset" data-v="${v}">${E(l)} · ${fr(v)} g</button>`).join('')}</div>
 <button class="btn big" data-act="closesheet">${t('Utiliser pour cette tasse')}</button>
-${Math.abs(d - d0) > 0.01 ? `<button class="lnk" data-act="dosekeep">${t('Garder {g} g dans la recette', { g: fr(d) })}</button>` : ''}</div>`;
+${Math.abs(d - d0) > 0.01 ? `<button class="lnk" data-act="dosekeep">${t('Garder {g} g dans la recette', { g: fr(d) })}</button>` : ''}<button class="lnk" data-act="editrecipe" data-v="${r.id}">${t('Modifier la recette')}</button></div>`;
 }
 // Partage d'une recette : QR code à faire scanner, ou lien à envoyer. Rien d'autre du foyer n'est inclus.
 function sharedPayloadOf(r) {
@@ -497,15 +499,6 @@ function helpSheet() {
 <div class="thelp">${h.body.map((p) => `<p>${E(t(p))}</p>`).join('')}</div>
 ${h.see?.length ? `<span class="sm">${t('Voir aussi')}</span><div class="chips">${h.see.filter((k) => HELP[k]).map((k) => `<button class="chip" data-act="help" data-v="${k}">${E(t(HELP[k].title))}</button>`).join('')}</div>` : ''}
 <button class="btn" data-act="closesheet">${t('Compris')}</button></div>`;
-}
-function measureSheet() {
-  const cur = D().profile?.measure_mode || 'chrono';
-  const modes = Object.entries(MEASURE_MODES).filter(([k]) => k !== 'photo' || scalePhotoOk());
-  return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Façon de mesurer')}"><span class="grab"></span><h2>${t('Comment mesures-tu ?')}</h2>
-<p class="sm">${t('Ton choix est retenu pour les fois suivantes.')}</p>
-<div class="sheet-list">${modes
-    .map(([k, m]) => `<button class="crow ${k === cur ? 'on' : ''}" data-act="setmode" data-v="${k}"><span class="grow2"><b>${E(t(m.label))}</b><span class="sm">${E(t(m.hint))}</span></span>${k === cur ? ic('check') : ''}</button>`)
-    .join('')}</div></div>`;
 }
 function dayWord(iso) {
   const when = new Date(iso);
@@ -801,7 +794,7 @@ function done() {
 <button class="chip" data-act="sharecup" data-v="${brew.id}">${ic('share')}${t('Partager cette tasse')}</button>
 ${web}
 ${advice.kind ? `<div class="card adv"><span class="over">${t('Prochaine tasse')}${helpBtn('advice')}</span><b>${E(advice.title)}</b>${nextVisual(advice, brew, m, setup)}<span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Prochaine tasse')}${helpBtn('advice')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
-${publishRow(brew)}
+${sosRow(brew, recipe, m)}${publishRow(brew)}
 <div class="grow"></div>
 ${advice.kind === 'grind' && advice.grind !== null ? `<button class="btn big" data-act="applyadv">${t('Retenir {g} pour la prochaine tasse', { g: fr(advice.grind, 2) })}</button><button class="lnk" data-act="finish">${t('Garder {g}', { g: fr(g, 2) })}</button>` : advice.kind === 'ratio' ? `<button class="btn big" data-act="applyadv">${t('Retenir {r} pour la prochaine tasse', { r: `1:${fr(advice.ratio, 2)}` })}</button><button class="lnk" data-act="finish">${t('Garder {r}', { r: fmtRatio(ratioOf(m, recipe.params)) })}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}${t('Valider la recette')}</button><button class="lnk" data-act="finish">${t('Plus tard')}</button>` : `<button class="btn big" data-act="finish">${t('Terminer')}</button>`}</div>`;
 }
@@ -994,6 +987,126 @@ function publishRow(brew) {
   const on = U.cpt.published.has(brew.id);
   return `<button class="card pubrow" data-act="publish" data-v="${brew.id}" role="switch" aria-checked="${on}" ${U.busy ? 'disabled' : ''}><span class="grow2"><b>${t('Publier au comptoir')}</b><span class="sm">${on && U.cpt.me ? t('Visible sous le pseudo {name}', { name: E(U.cpt.me.handle) }) : t('Les autres pourront essayer ta recette')}</span></span><span class="swt ${on ? 'on' : ''}"></span></button>`;
 }
+/* ---------- SOS réglage ---------- */
+const PROBLEM = () => ({ fast: t('trop rapide'), slow: t('trop lent'), sour: t('trop acide'), bitter: t('trop amer'), dry: t('astringent'), weak: t('trop léger') });
+const problemText = (list) => {
+  const s = (list || []).map((k) => PROBLEM()[k]).filter(Boolean).join(', ');
+  return s ? s[0].toUpperCase() + s.slice(1) : t('Tasse ratée');
+};
+const sosLink = (token) => `${webBase()}?sos=${token}`;
+const sosYield = (m) => (m.ratio === 'water' ? 'water' : 'out');
+function sosRow(brew, recipe, m) {
+  if (!cpt.problemsOf(brew, targetOf(recipe, m), m.clock)) return '';
+  return `<button class="card sosrow" data-act="sos" data-v="${brew.id}" ${U.busy ? 'disabled' : ''}><span class="sos-i">🛟</span><span class="grow2"><b>${t('Tasse ratée ?')}</b><span class="sm">${t('Demande un coup de main sur Facebook ou à un ami')}</span></span>${ic('right')}</button>`;
+}
+// Ce qui est écrit sur l'image et en tête de la page de réponse.
+function sosLines(d) {
+  const m = methodOf(d.method_id) || methodOf('m-espresso');
+  const p = d.params || {};
+  const y = num(p[sosYield(m)]);
+  const cells = [[t('Recette'), [num(p.dose) !== null ? fr(num(p.dose), 1) : '', y !== null ? `${fr(y, 1)} g` : ''].filter(Boolean).join(' → ')]];
+  if (m.clock && num(p[m.clock]) !== null) cells.push([t('Temps'), fmtTime(num(p[m.clock]))]);
+  if (num(p.grind) !== null) cells.push([t('Mouture'), fr(num(p.grind), 2)]);
+  const tries = (d.tries || []).filter((x) => num(x.grind) !== null && num(x.time) !== null).map((x) => t('{g} en {s}', { g: fr(num(x.grind), 2), s: fmtTime(num(x.time)) }));
+  return { m, cells, gear: gearLine(d), tries: tries.length ? t('Essais d’avant : {x}', { x: tries.join(', ') }) : '', coffee: [d.coffee, d.roaster, num(d.age) !== null && d.age >= 0 ? t('J+{n}', { n: d.age }) : ''].filter(Boolean).join(' · '), target: num(d.lo) !== null && num(d.hi) !== null ? t('Cible : {a}–{b} s', { a: d.lo, b: d.hi }) : '' };
+}
+function sosPicture(d) {
+  const L = sosLines(d);
+  return sosImage({ kicker: `${t('SOS réglage')} · ${d.method_name || mName(L.m)}`, title: problemText(d.problems), cells: L.cells, lines: [L.coffee, [L.gear, L.target].filter(Boolean).join(' · '), L.tries], foot: t('Propose ton réglage : lien en commentaire') });
+}
+function sosSheet() {
+  const S = U.sosOut;
+  if (!S) return '';
+  return sheetWrap(t('SOS réglage'), `<h2>${t('SOS réglage')}</h2><p class="sm">${t('L’image part où tu veux. Le lien est copié en même temps : colle-le en commentaire, on pourra te proposer un réglage sans compte.')}</p>
+<img class="sosimg" src="data:image/png;base64,${S.img}" alt="${E(problemText(S.data.problems))}">
+<button class="btn big" data-act="sosshare">${ic('share')}${t('Partager')}</button><button class="lnk" data-act="soscopy">${t('Copier seulement le lien')}</button>
+<p class="sm">${t('La page montre ta tasse, ton matériel et ton pseudo si tu en as un. Elle se ferme au bout de 7 jours.')}</p>`);
+}
+// Écran du matin : un SOS en cours, et les réglages reçus.
+function sosBanner() {
+  return (U.sos || [])
+    .slice(0, 1)
+    .map((s) => `<button class="note sosb tap" data-act="sosin" data-v="${s.id}"><span class="sos-i">🛟</span><span class="grow2"><b>${s.replies.length ? tn(s.replies.length, '{n} réglage proposé', '{n} réglages proposés') : t('SOS réglage envoyé')}</b> ${E(s.data.coffee || '')}</span>${ic('right')}</button>`)
+    .join('');
+}
+function sosInbox() {
+  const s = (U.sos || []).find((x) => x.id === U.sosIn);
+  if (!s) return '';
+  const m = methodOf(s.data.method_id) || methodOf('m-espresso');
+  const p = s.data.params || {};
+  const mine = num(p.grind);
+  const yk = sosYield(m);
+  const line = (r) => [r.grind !== null ? t('Mouture {g}', { g: fr(num(r.grind), 2) }) : '', r.yield !== null ? (yk === 'water' ? t('{g} g d’eau', { g: fr(num(r.yield), 1) }) : t('{g} g en tasse', { g: fr(num(r.yield), 1) })) : ''].filter(Boolean).join(' · ');
+  return sheetWrap(t('Réglages proposés'), `<h2>${t('Réglages proposés')}</h2><p class="sm">${E([s.data.coffee, `${problemText(s.data.problems).toLowerCase()}`, mine !== null ? t('ta mouture : {g}', { g: fr(mine, 2) }) : ''].filter(Boolean).join(' · '))}</p>
+<div class="sheet-list">${s.replies.map((r) => `<div class="card cperson"><span class="grow2"><b>${E(r.name || t('Quelqu’un'))}</b><span class="sm">${E(line(r))}</span></span><button class="chip on" data-act="sostry" data-v="${r.id}">${t('Essayer')}</button><button class="ib x" data-act="sosdrop" data-v="${r.id}" aria-label="${t('Supprimer')}">${ic('trash')}</button></div>`).join('') || `<p class="sm">${t('Pas encore de réponse. Tu seras prévenu si tu as autorisé les notifications.')}</p>`}</div>
+<button class="btn sec" data-act="sosagain" data-v="${s.id}">${ic('share')}${t('Partager à nouveau')}</button><button class="lnk" data-act="sosclose" data-v="${s.id}">${t('C’est réglé, fermer ce SOS')}</button>`);
+}
+const loadSos = () =>
+  cpt
+    .mySos()
+    .then((x) => {
+      U.sos = x || [];
+      if (['matin', 'comptoir'].includes(U.screen)) render();
+    })
+    .catch(() => {});
+// Page ouverte par le lien (?sos=…), avec ou sans compte : on règle, on envoie.
+function openSosPage(token) {
+  U.sosr = { token, d: undefined, err: '', name: '', sent: false };
+  cpt
+    .sosGet(token)
+    .then((d) => {
+      const S = U.sosr;
+      if (!S) return;
+      S.d = d || null;
+      if (!d) return;
+      const m = methodOf(d.method_id) || methodOf('m-espresso');
+      S.grind = num(d.params?.grind);
+      S.yield = num(d.params?.[sosYield(m)]);
+      S.grind0 = S.grind;
+      S.yield0 = S.yield;
+    })
+    .catch((e) => (U.sosr ? (U.sosr.err = e.message) : 0))
+    .finally(() => render());
+}
+function leaveSos() {
+  U.sosr = null;
+  window.history.replaceState(window.history.state, '', window.location.pathname); // un rechargement n'y revient pas
+  U.stack = [];
+  U.screen = D().profile?.household_id ? 'matin' : D().user ? 'household' : 'auth';
+}
+function sosReplyScreen() {
+  const S = U.sosr;
+  const brand = `<div class="sr-b">${logo(40)}<b>Coffeegeny</b></div>`;
+  const cta = `<div class="card col ctr"><b>${t('Et tes réglages à toi ?')}</b><span class="sm">${t('Coffeegeny les retient, et te dit quoi changer pour la prochaine tasse. Gratuit, sans pub.')}</span><button class="btn sec" data-act="sosleave">${D().user ? t('Ouvrir mon appli') : t('Essayer Coffeegeny')}</button></div>`;
+  if (S.err) return `${brand}<div class="card empty"><b>${E(S.err)}</b><button class="chip" data-act="sosretry">${t('Réessayer')}</button></div>`;
+  if (S.d === undefined) return `${brand}<p class="sm ctr">${t('Chargement…')}</p>`;
+  if (!S.d) return `${brand}<div class="card empty"><b>${t('Ce SOS est terminé')}</b><span class="sm">${t('Le lien a expiré, ou le problème est réglé.')}</span></div>${cta}`;
+  const d = S.d;
+  const L = sosLines(d);
+  const who = d.handle || t('un amateur de café');
+  if (S.sent) return `${brand}<div class="donep"><div class="okc">${ic('check')}</div><h1>${t('Merci pour {name} !', { name: E(who) })}</h1><p class="sm">${t('Ton réglage vient de partir, prêt à être essayé en un geste.')}</p></div>${cta}`;
+  const step = (k, label, v, hint, unit = '') => `<div class="card col sr-s"><div class="line"><b>${label}</b><span class="sr-c"><button class="sb" data-act="sosstep" data-v="${k}:-1" aria-label="${t('Moins')}">−</button><input type="text" inputmode="decimal" data-in="sr.${k}" value="${v === null ? '' : fr(v, 2)}" aria-label="${label}">${unit}<button class="sb" data-act="sosstep" data-v="${k}:1" aria-label="${t('Plus')}">+</button></span></div><span class="sm" id="sr-${k}">${hint}</span></div>`;
+  const form = d.mine
+    ? `<div class="note">${t('C’est ton propre SOS : partage ce lien pour recevoir des réglages.')}</div>`
+    : d.full
+      ? `<div class="note">${t('Ce SOS a déjà reçu 20 réponses.')}</div>`
+      : `${S.grind0 !== null ? step('grind', t('Mouture'), S.grind, sosHint('grind')) : ''}${S.yield0 !== null ? step('yield', L.m.ratio === 'water' ? t('Eau') : t('En tasse'), S.yield, sosHint('yield'), '<i>g</i>') : ''}
+<label class="fld wide"><span>${t('Ton prénom (facultatif)')}</span><input type="text" data-in="sr.name" value="${E(S.name)}" maxlength="20" autocomplete="given-name"></label>
+<button class="btn big" data-act="sossend" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Envoyer mon réglage')}</button><p class="sm ctr">${t('Sans compte, sans rien installer.')}</p>`;
+  return `${brand}<h1>${t('Aide {name}', { name: E(who) })}</h1>
+<div class="sosc"><span>${t('SOS réglage')} · ${E(d.method_name || mName(L.m))}</span><b>${E(problemText(d.problems))}</b><div class="sosc-g">${L.cells.map(([k, v]) => `<span><i>${E(k)}</i>${E(v)}</span>`).join('')}</div>${[L.coffee, L.gear, L.target, L.tries].filter(Boolean).map((x) => `<p>${E(x)}</p>`).join('')}</div>
+${form}${d.mine || d.full ? cta : ''}`;
+}
+function sosHint(k) {
+  const S = U.sosr;
+  const a = k === 'grind' ? S.grind0 : S.yield0;
+  const b = k === 'grind' ? S.grind : S.yield;
+  if (b === null || a === null) return '';
+  if (Math.abs(a - b) < 0.001) return t('Comme sa tasse');
+  if (k === 'yield') return b > a ? t('Plus allongé que sa tasse ({v} g)', { v: fr(a, 1) }) : t('Plus serré que sa tasse ({v} g)', { v: fr(a, 1) });
+  return b > a === (S.d.coarser_up !== false) ? t('Plus gros que sa mouture ({v})', { v: fr(a, 2) }) : t('Plus fin que sa mouture ({v})', { v: fr(a, 2) });
+}
+
 // Réglages › Mon pseudo.
 function pseudoPage() {
   const me = U.cpt.me;
@@ -1497,6 +1610,7 @@ function render() {
 }
 let viewOf = () => ''; // contenu d'un écran de la barre, pour l'aperçu pendant un glissement
 function renderNow() {
+  if (U.sosr) U.screen = 'sosr'; // page d'un SOS : elle reste affichée pendant que la connexion se fait derrière
   if (dragging) return void (dragging.dirty = true); // un doigt fait glisser l'écran : on affichera après
   // Première ouverture après une mise à jour : les nouveautés, une seule fois, avant toute autre fenêtre.
   if (news.length && !U.sheet && U.screen === 'matin') {
@@ -1524,7 +1638,7 @@ function renderNow() {
     }
   }
   let html;
-  const screens = { comptoir: comptoirScreen, cafes: cafesScreen, loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
+  const screens = { sosr: sosReplyScreen, comptoir: comptoirScreen, cafes: cafesScreen, loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
   viewOf = (name) => screens[name]();
   try {
     html = (screens[U.screen] || (setPage() ? settings : matin))();
@@ -1537,7 +1651,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   slide = '';
   trapBack();
   const sc = root.querySelector('.screen');
@@ -2201,7 +2315,7 @@ const ACT = {
     await needMine();
     const C = U.cpt;
     if (!C.me) {
-      if (C.me === undefined) throw new Error(t('Le comptoir ne répond pas : réessaie dans un instant.'));
+      if (C.me === undefined) throw new Error(t('Coffeegeny ne répond pas : réessaie dans un instant.'));
       C.pending = v; // le champ reste vide : proposer le prénom reviendrait à le publier
       U.sheet = 'pseudo';
       return;
@@ -2297,6 +2411,90 @@ const ACT = {
       await cpt.review(id, hide === '1');
       Object.assign(U.cpt, { adm: await cpt.admin(), at: 0 });
     }),
+
+  // SOS réglage
+  sos: (v) =>
+    busy(async () => {
+      const b = find('brews', v) || U.done?.brew;
+      const m = methodOf(b.method_id);
+      await sendPending();
+      const s = await cpt.createSos(v, cpt.problemsOf(b, targetOf(find('recipes', b.recipe_id), m), m.clock) || []);
+      U.sosOut = { ...s, img: sosPicture(s.data) };
+      U.sheet = 'sos';
+      loadSos();
+    }),
+  // Pendant le toucher : le lien est copié, puis le menu de partage du téléphone s'ouvre avec l'image.
+  sosshare: async () => {
+    const S = U.sosOut;
+    const link = sosLink(S.token);
+    let copied = true;
+    const copy = Promise.resolve(navigator.clipboard?.writeText(link) ?? Promise.reject(new Error())).catch(() => (copied = false));
+    const done = await supa.shareImage('Coffeegeny_SOS.png', S.img, { title: t('SOS réglage'), text: `${problemText(S.data.problems)}. ${t('Propose-moi un réglage ici :')} ${link}` });
+    await copy;
+    if (done === 'cancelled') return;
+    U.sheet = '';
+    flash(copied ? t('Lien copié : colle-le en premier commentaire.') : t('Pense à ajouter le lien : « Copier seulement le lien ».'));
+  },
+  soscopy: async () => {
+    const link = sosLink(U.sosOut.token);
+    try {
+      await navigator.clipboard.writeText(link);
+      flash(t('Lien copié'));
+    } catch {
+      window.prompt(t('Copie ce lien :'), link);
+    }
+  },
+  sosin: (v) => {
+    U.sosIn = v;
+    U.sheet = 'sosin';
+    loadSos();
+  },
+  sosagain: (v) => {
+    const s = U.sos.find((x) => x.id === v);
+    U.sosOut = { ...s, img: sosPicture(s.data) };
+    U.sheet = 'sos';
+  },
+  sosdrop: (v) => busy(async () => (await cpt.dropReply(v), await loadSos())),
+  sosclose: (v) =>
+    busy(async () => {
+      await cpt.closeSos(v);
+      U.sheet = '';
+      await loadSos();
+      flash(t('SOS fermé'));
+    }),
+  // Réglage proposé : la recette de la tasse ratée le reprend, et redevient la recette en cours.
+  sostry: (v) =>
+    busy(async () => {
+      const s = U.sos.find((x) => x.replies.some((r) => r.id === v));
+      const rep = s.replies.find((r) => r.id === v);
+      const b = find('brews', s.brew_id);
+      const r = find('recipes', b?.recipe_id);
+      if (!r) throw new Error(t('La recette de cette tasse n’existe plus.'));
+      const m = methodOf(r.method_id);
+      const params = { ...r.params };
+      if (rep.grind !== null) params.grind = num(rep.grind);
+      if (rep.yield !== null) params[sosYield(m)] = num(rep.yield);
+      const auto = r.variant === `${mName(m)} ${fmtRatio(ratioOf(m, r.params))}`.trim();
+      await data.save('recipes', { id: r.id, params, status: r.status === 'ok' || r.status === 'test' ? 'tune' : r.status, ...(auto ? { variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim() } : {}) });
+      await data.setProfile({ current_setup_id: r.setup_id, current_coffee_id: r.coffee_id, current_recipe_id: r.id });
+      home();
+      flash(t('Réglage de {name} prêt : à toi de jouer', { name: rep.name || t('Quelqu’un') }));
+    }),
+  sosstep: (v) => {
+    const [k, dir] = v.split(':');
+    const S = U.sosr;
+    const st = k === 'grind' ? num(S.d.step) || 0.5 : 1;
+    S[k] = Math.max(k === 'grind' ? 0 : 1, Math.round(((S[k] ?? 0) + +dir * st) * 100) / 100);
+  },
+  sossend: () =>
+    busy(async () => {
+      const S = U.sosr;
+      if (S.grind === null && S.yield === null) throw new Error(t('Vérifie les valeurs de ton réglage.'));
+      await cpt.sosReply(S.token, S.name.trim(), S.grind, S.yield);
+      S.sent = true;
+    }),
+  sosleave: () => leaveSos(),
+  sosretry: () => openSosPage(U.sosr.token),
 
   // historique
   hscope: (v) => (U.hist.scope = v),
@@ -2650,7 +2848,7 @@ const ACT = {
       if (!brew) return;
       const coffee = find('coffees', brew.coffee_id);
       const b64 = cupImage({ brew, coffee, roaster: find('roasters', coffee?.roaster_id)?.name || '', setupGrinder: grinderName(find('setups', brew.setup_id)) });
-      await supa.shareFile(`Coffeegeny_${today()}.png`, b64, { base64: true, mime: 'image/png', title: coffee?.name || 'Coffeegeny' });
+      await supa.shareImage(`Coffeegeny_${today()}.png`, b64, { title: coffee?.name || 'Coffeegeny' });
     }),
   exportdata: () =>
     busy(async () => {
@@ -2709,6 +2907,10 @@ function onInput(el) {
   else if (ns === 'hq') {
     U.hist.q = v;
     render();
+  } else if (ns === 'sr') {
+    U.sosr[key] = key === 'name' ? v : num(v);
+    const h = document.getElementById(`sr-${key}`);
+    if (h) h.textContent = sosHint(key);
   } else if (k === 'cp.q') {
     U.cpt.q = v;
     U.cpt.people = null;
@@ -2772,7 +2974,7 @@ function onInput(el) {
 async function onChange(el) {
   const k = el.dataset.in;
   // Champs de recherche : déjà traités à la frappe ; leur « change » arrive quand le rendu les remplace.
-  if (/^(hq|cq|cp|sp)\./.test(k)) return;
+  if (/^(hq|cq|cp|sp|sr)\./.test(k)) return;
   if (k === 'x.notifyfollow') {
     U.cpt.me = await cpt.setProfile(U.cpt.me.handle, el.checked);
     return;
@@ -2882,6 +3084,7 @@ async function enter(session) {
   const user = session?.user || (await supa.getSession())?.user;
   if (!user) {
     U.cpt = freshCpt();
+    U.sos = null;
     data.clear();
     U.stack = [];
     U.screen = 'auth';
@@ -2909,6 +3112,7 @@ async function enter(session) {
   }
   if (!D().profile?.household_id) U.screen = 'household';
   else if (['loading', 'auth', 'household'].includes(U.screen)) U.screen = 'matin';
+  if (D().profile?.household_id) loadSos();
   render();
 }
 export function refresh() {
@@ -2962,7 +3166,7 @@ export function init(el) {
     if (!['chrono', 'result', 'coffee', 'recipe', 'setup', 'auth'].includes(U.screen)) render();
   });
   refreshNotif();
-  document.addEventListener('visibilitychange', () => !document.hidden && refreshNotif());
+  document.addEventListener('visibilitychange', () => !document.hidden && (refreshNotif(), U.sos?.length && loadSos()));
   window.__coffeegenyQuiet = quiet;
   initSwipe(el);
   window.addEventListener('popstate', () => {
@@ -2995,6 +3199,9 @@ export function init(el) {
       render();
     });
   }
+  // Lien d'un SOS réglage : ?sos=…
+  const sosToken = new URLSearchParams(window.location.search).get('sos');
+  if (/^[0-9a-f]{64}$/.test(sosToken || '')) openSosPage(sosToken);
   // Raccourcis de l'icône (appui long sur l'icône, Android) : ./?go=brew (refaire mon café), newcoffee, history.
   // Déclarés dans manifest.webmanifest ; on attend que les données du foyer soient là.
   const shortcut = new URLSearchParams(window.location.search).get('go');

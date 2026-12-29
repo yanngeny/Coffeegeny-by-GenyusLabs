@@ -70,6 +70,22 @@ export async function shareFile(name, data, { base64 = false, mime = 'applicatio
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// Image par le menu de partage du téléphone ; à défaut (ordinateur), téléchargement. À appeler pendant le toucher.
+// Renvoie 'shared', 'cancelled' ou 'saved'.
+export async function shareImage(name, b64, { title = 'Coffeegeny', text = '' } = {}) {
+  const file = new File([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], name, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title, ...(text ? { text } : {}) });
+      return 'shared';
+    } catch (e) {
+      if (e?.name === 'AbortError') return 'cancelled';
+    }
+  }
+  await shareFile(name, b64, { base64: true, mime: 'image/png', title });
+  return 'saved';
+}
+
 export async function signInGoogle() {
   ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirect() } }));
 }
