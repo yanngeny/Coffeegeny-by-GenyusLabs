@@ -21,7 +21,7 @@ import { sharePayload, shareLink, readShare, importParams, sameGrinder, COFFEE_K
 import { FAMILIES, noteName, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
 import { stepsOf, defaultSteps, cleanSteps, stepLabel, stepAt, scaleParams, STEP_KEYS } from './steps.js';
 import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, scheduleReminders, notificationsAvailable, notificationState, askNotifications } from './alerts.js';
-import { ic, logo, methodTag } from './icons.js';
+import { ic, logo, cupButton, methodTag } from './icons.js';
 import * as ocr from './ocr.js';
 import { thumbFromFile, pickImage, imageDataFromFile } from './photo.js';
 import { readSevenSegment } from './sevenseg.js';
@@ -452,9 +452,9 @@ function launchButton() {
   const mode = measureMode();
   // Sur Android, l'appareil photo s'ouvre direct ; on peut aussi reprendre une photo déjà faite. (Sur le web,
   // le téléphone propose de lui-même l'appareil photo ou la photothèque.)
-  if (mode === 'photo') return `<button class="launch" data-act="launch">${ic('camera')}<span>${t('Photo de<br>la balance')}</span></button>${ocr.available() ? `<button class="lnk gallery" data-act="launch" data-v="gallery">${ic('image')}${t('Importer une photo de la balance')}</button>` : ''}`;
-  if (mode === 'manual') return `<button class="launch" data-act="launch">${ic('edit')}<span>${t('Noter<br>ma tasse')}</span></button>`;
-  return `<button class="launch" data-act="launch">${ic('play')}<span>${t('Lancer')}</span></button>`;
+  if (mode === 'photo') return `<button class="launch" data-act="launch" aria-label="${t('Photo de la balance')}">${cupButton('camera')}</button>${ocr.available() ? `<button class="lnk gallery" data-act="launch" data-v="gallery">${ic('image')}${t('Importer une photo de la balance')}</button>` : ''}`;
+  if (mode === 'manual') return `<button class="launch" data-act="launch" aria-label="${t('Noter ma tasse')}">${cupButton('edit')}</button>`;
+  return `<button class="launch" data-act="launch" aria-label="${t('Lancer')}">${cupButton('play')}</button>`;
 }
 // Appareil photo ou photothèque, pour l'étiquette et la photo du paquet (Android).
 function sourceSheet() {
@@ -1257,6 +1257,7 @@ function renderNow() {
   root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
+  if (U.screen !== 'loading') window.__splashReady?.(); // l'écran de démarrage (splash.js) peut s'ouvrir
   if (focus) {
     const el = root.querySelector(`[data-in="${focus.k}"]`);
     if (el && el.type === 'search') {

@@ -14,6 +14,7 @@ let reloading = false;
 function quiet() {
   // Retour de connexion Google ou lien de recette : on laisse l'appli le traiter d'abord.
   if (/[?&#](code|access_token|r|go)=/.test(location.search + location.hash)) return false;
+  if (document.getElementById('splash') && performance.now() < 12000) return false; // démarrage en cours
   if (!document.hidden && Date.now() - lastTouch < CALM) return false;
   return window.__coffeegenyQuiet ? window.__coffeegenyQuiet(document.hidden) : true; // posé par ui.js
 }
@@ -21,6 +22,11 @@ function step() {
   if (reloading || !quiet()) return;
   if (changed) {
     reloading = true;
+    try {
+      sessionStorage.setItem('coffeegeny.nosplash', '1'); // pas d'animation de démarrage pour ce rechargement
+    } catch {
+      /* ignore */
+    }
     location.reload();
   } else reg?.waiting?.postMessage({ type: 'apply' });
 }

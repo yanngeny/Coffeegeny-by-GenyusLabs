@@ -8,6 +8,10 @@
   let listeners = [];
   const USER = { id: 'u-yann', email: 'yann@example.com', user_metadata: { display_name: 'Yann' } };
   window.__DB = DB;
+  // Rechargement avec la même base et le même compte, à la demande d'un scénario (window.__keep()).
+  const KEPT = sessionStorage.getItem('mock.kept');
+  if (KEPT) { sessionStorage.removeItem('mock.kept'); Object.assign(DB, JSON.parse(KEPT)); session = { user: USER, access_token: 'x' }; }
+  window.__keep = () => sessionStorage.setItem('mock.kept', JSON.stringify(DB));
   const fire = (ev) => listeners.forEach((f) => f(ev, session));
   class Q {
     constructor(t) { this.t = t; this.f = []; this.op = 'select'; this.one = 0; this.ord = null; this.lim = null; }

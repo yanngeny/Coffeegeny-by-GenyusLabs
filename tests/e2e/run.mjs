@@ -81,13 +81,14 @@ const ONLY = process.env.ONLY;
 // install: true → la popup d'installation peut s'ouvrir (sinon « Ne plus afficher » est déjà choisi) ;
 // query : paramètres ajoutés à l'adresse (raccourcis de l'icône) ; `start` passe avant la connexion,
 // `init` est un script ajouté au chargement de chaque page, `setup` prépare le contexte (fausses réponses…).
-async function scenario(name, run, { locale = 'fr-FR', install = false, news = false, query = '', start, init, setup, userAgent } = {}) {
+async function scenario(name, run, { locale = 'fr-FR', install = false, news = false, splash = false, query = '', start, init, setup, userAgent } = {}) {
   if (ONLY && !name.includes(ONLY)) return;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale, ...(userAgent ? { userAgent } : {}) });
   await ctx.route('**/vendor/supabase.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK }));
   await ctx.addInitScript(FAKES);
   if (!install) await ctx.addInitScript("localStorage.getItem('coffeegeny.web.install') || localStorage.setItem('coffeegeny.web.install', JSON.stringify({ never: true }));");
   if (!install && !news) await ctx.addInitScript(`localStorage.setItem('coffeegeny.version', '${VERSION}')`);
+  if (!splash) await ctx.addInitScript("sessionStorage.setItem('coffeegeny.nosplash', '1')"); // pas d'animation de démarrage
   if (init) await ctx.addInitScript(init);
   if (setup) await setup(ctx);
   const page = await ctx.newPage();
@@ -841,6 +842,39 @@ await scenario(
     check(/Nouveautés/.test(await text(p, '.sheet')), 'nouveautés dans les réglages');
   },
   { news: true, init: "localStorage.getItem('coffeegeny.version') || localStorage.setItem('coffeegeny.version', '2.33.0');" },
+);
+
+// Écran de démarrage : la tasse devient le bouton de lancement ; un toucher passe l'animation ; fondu ailleurs.
+await scenario(
+  'démarrage animé',
+  async (p) => {
+    const box = () => p.locator('#splash').count();
+    await p.evaluate(() => window.__keep());
+    await p.reload();
+    check((await box()) === 1, 'écran de démarrage au lancement');
+    let morph = false;
+    for (let i = 0; i < 200 && (await box()); i++) {
+      morph ||= await p.evaluate(() => /circle/.test(document.getElementById('splash')?.style.clipPath || ''));
+      await p.clock.runFor(32);
+    }
+    check(morph, 'le fond se referme sur le bouton');
+    check((await box()) === 0 && (await screen(p)) === 'matin', 'écran du matin ensuite');
+    check(await p.evaluate(() => document.getElementById('app').style.opacity === '' && !!document.querySelector('.launch .cup') && document.querySelector('.launch').getAttribute('aria-label') === 'Lancer'), 'bouton au logo');
+    // Toucher : on passe.
+    await p.evaluate(() => window.__keep());
+    await p.reload();
+    await p.clock.runFor(400);
+    if (await box()) await p.mouse.click(200, 200);
+    await p.clock.runFor(100);
+    check((await box()) === 0 && (await screen(p)) === 'matin', 'un toucher passe l’animation');
+  },
+  {
+    splash: true,
+    start: async (p) => {
+      await p.clock.runFor(1500);
+      check((await p.locator('#splash').count()) === 0, 'fondu sur l’écran de connexion');
+    },
+  },
 );
 
 await browser.close();
