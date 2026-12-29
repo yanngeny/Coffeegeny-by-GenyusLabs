@@ -21,7 +21,7 @@ import { sharePayload, shareLink, readShare, importParams, sameGrinder, COFFEE_K
 import { FAMILIES, noteName, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
 import { stepsOf, defaultSteps, cleanSteps, stepLabel, stepAt, scaleParams, STEP_KEYS } from './steps.js';
 import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, scheduleReminders, notificationsAvailable, notificationState, askNotifications } from './alerts.js';
-import { ic, logo, cupButton, methodTag } from './icons.js';
+import { ic, logo, cupButton, cupMark, methodTag } from './icons.js';
 import * as ocr from './ocr.js';
 import { thumbFromFile, pickImage, imageDataFromFile } from './photo.js';
 import { readSevenSegment } from './sevenseg.js';
@@ -179,7 +179,19 @@ function firstParams(coffee, methodId, setup) {
 }
 
 /* ---------- navigation ---------- */
+// Écrans de la barre du bas, dans l'ordre : on touche ou on glisse de l'un à l'autre. « matin » est au centre.
+const TABS = ['cafes', 'history', 'matin', 'settings'];
+let slide = ''; // sens d'arrivée du prochain écran ('left' ou 'right'), le temps d'un affichage
+function tab(screen) {
+  const d = TABS.indexOf(screen) - TABS.indexOf(TABS.includes(U.screen) ? U.screen : 'matin');
+  slide = d > 0 ? 'right' : d < 0 ? 'left' : '';
+  U.stack = [];
+  U.sheet = '';
+  U.cq = '';
+  U.screen = screen;
+}
 function go(screen) {
+  if (TABS.includes(screen)) return tab(screen);
   if (U.screen !== screen) U.stack.push(U.screen);
   U.screen = screen;
   U.sheet = '';
@@ -289,7 +301,8 @@ ${installSteps()}
 <p class="sm">${t('Installée, elle s’ouvre en plein écran, marche sans réseau et peut t’envoyer des rappels (fin du repos d’un café, paquet presque fini…).')}</p>
 <div class="chips"><button class="chip on" data-act="installlater">${t('Plus tard')}</button><button class="chip" data-act="installnever">${t('Ne plus afficher')}</button></div></div>`;
 }
-const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>${['history', 'settings'].includes(U.screen) || setPage() ? offlineBar() : ''}`;
+const topMain = (title, right = '') => `<div class="hd"><h1 class="hd-m">${title}</h1>${right}</div>${offlineBar()}`;
+const topBack = (title, right = '') => `<div class="hd"><button class="ib" data-act="back" aria-label="${t('Retour')}">${ic('back')}</button><h1 class="hd-t">${E(title)}</h1>${right || '<span class="ib-space"></span>'}</div>${setPage() ? offlineBar() : ''}`;
 // Petit « ? » qui ouvre l'explication d'une notion (HELP) ; rien si la notion n'est pas expliquée.
 const helpBtn = (k, label) => (HELP[k] ? `<button class="qhelp" data-act="help" data-v="${k}" aria-label="${t('C’est quoi, {x} ?', { x: String(label || t(HELP[k].title)).toLowerCase() })}">?</button>` : '');
 const field = (label, key, val, opts = {}) =>
@@ -336,7 +349,7 @@ function householdScreen() {
 function matin() {
   const d = D();
   const setup = currentSetup();
-  const head = `<div class="top"><button class="ib" data-act="go" data-v="history" aria-label="${t('Historique')}">${ic('list')}</button><span class="sm ctr">${E([setup?.name, myName()].filter(Boolean).join(' · '))}</span><button class="ib" data-act="go" data-v="settings" aria-label="${t('Réglages')}">${ic('settings')}</button></div>${offlineBar()}${notifBanner()}`;
+  const head = `<span class="sm mhead">${E([setup?.name, myName()].filter(Boolean).join(' · '))}</span>${offlineBar()}${notifBanner()}`;
   if (!setup) {
     return `${head}<div class="empty-wrap"><div class="card empty"><b>${t('Décris ton coin café')}</b><span class="sm">${t('Machine, moulin et méthodes : c’est ce qui permet de proposer les bons réglages.')}</span><button class="btn" data-act="newsetup">${ic('plus')}${t('Créer mon poste')}</button></div></div>`;
   }
@@ -808,6 +821,51 @@ ${ocr.available() ? `<button class="crow dash" data-act="photosrc" data-v="scanp
 ${cur ? `<button class="lnk" data-act="editcoffee" data-v="${cur.id}">${t('Fiche de {name}', { name: E(cur.name) })}</button>` : ''}</div>`;
 }
 
+/* ---------- mes cafés ---------- */
+// Les paquets ouverts : fraîcheur, ce qu'il en reste, et le café en cours. Toucher un paquet en fait le café en cours,
+// le crayon ouvre sa fiche. Les cafés terminés sont repliés en dessous.
+function cafesScreen() {
+  const d = D();
+  const cur = currentCoffee();
+  const found = searchCoffees(d, U.cq);
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const open = found.filter((c) => c.status !== 'done').sort((a, b) => (b.id === cur?.id) - (a.id === cur?.id) || byName(a, b));
+  const old = found.filter((c) => c.status === 'done').sort(byName);
+  const edit = (c) => `<button class="ib x" data-act="editcoffee" data-v="${c.id}" aria-label="${t('Modifier {name}', { name: E(c.name) })}">${ic('edit')}</button>`;
+  const sub = (c) => E([find('roasters', c.roaster_id)?.name, avgStars(c)].filter(Boolean).join(' · '));
+  const card = (c) => {
+    const on = c.id === cur?.id;
+    const u = usualOf(c);
+    const f = freshOf(c, u.methodId);
+    const st = stockOf(c, u.dose);
+    const full = Math.max(num(c.bag_weight) || 0, st?.left || 0);
+    const pct = st && full ? Math.round((Math.max(0, st.left) / full) * 100) : null;
+    return `<div class="bagc ${on ? 'on' : ''}"><button class="bagc-m" data-act="usecoffee" data-v="${c.id}" ${on ? 'aria-current="true"' : ''}><b>${E(c.name)}</b>${sub(c) ? `<span class="sm">${sub(c)}</span>` : ''}${f ? `<span class="fr ${f.phase}">${E(freshLine(f))}</span>` : ''}${pct !== null ? `<span class="bagbar ${st.low ? 'low' : ''}"><i style="width:${pct}%"></i></span>` : ''}${st ? `<span class="sm">${st.empty ? t('paquet vide ?') : tn(st.cups, 'reste ~{g} g · {n} tasse', 'reste ~{g} g · {n} tasses', { g: fr(st.left, 0) })}</span>` : ''}</button><span class="bagc-r">${on ? `<span class="ontag">${t('En cours')}</span>` : ''}${edit(c)}</span></div>`;
+  };
+  const showOld = old.length && (U.oldCoffees || U.cq.trim());
+  return `${topMain(t('Mes cafés'))}
+<div class="bagadd"><button class="btn" data-act="photosrc" data-v="scanphoto" ${U.busy ? 'disabled' : ''}>${ic('camera')}${t('Photographier un paquet')}</button><button class="ib" data-act="newcoffee" aria-label="${t('Ajouter à la main')}">${ic('plus')}</button></div>
+${d.coffees.length > 6 ? coffeeSearch() : ''}
+${open.map(card).join('') || (U.cq.trim() ? '' : `<div class="card empty"><b>${t('Pas de paquet ouvert')}</b><span class="sm">${t('Prends une étiquette en photo : la fiche se remplit toute seule.')}</span></div>`)}
+${U.cq.trim() && !found.length ? `<p class="sm ctr">${t('Aucun café.')}</p>` : ''}
+${old.length && !U.cq.trim() ? `<button class="chip bagold" data-act="oldcoffees" aria-expanded="${!!U.oldCoffees}">${tn(old.length, '{n} café terminé', '{n} cafés terminés')}</button>` : ''}
+${showOld ? `<div class="slist">${old.map((c) => `<button class="srow" data-act="editcoffee" data-v="${c.id}"><span class="sr-t"><b>${E(c.name)}</b><span class="sm">${sub(c) || t('terminé')}</span></span>${ic('right')}</button>`).join('')}</div>` : ''}`;
+}
+
+/* ---------- barre du bas ---------- */
+// Seulement sur ses quatre écrans : pas pendant une tasse, ni sur le conseil qui la suit, ni sur une fiche.
+function tabBar() {
+  const info = { cafes: ['bean', t('Cafés')], history: ['list', t('Historique')], settings: ['settings', t('Réglages')] };
+  if (!TABS.includes(U.screen)) return '';
+  const cur = U.screen;
+  const b = (k) =>
+    k === 'matin'
+      ? `<button class="tb tb-c ${cur === k ? 'on' : ''}" data-act="go" data-v="matin" aria-label="${t('Mon café')}" ${cur === k ? 'aria-current="page"' : ''}><span>${cupMark()}</span></button>`
+      : `<button class="tb ${cur === k ? 'on' : ''}" data-act="go" data-v="${k}" ${cur === k ? 'aria-current="page"' : ''}>${ic(info[k][0])}<span>${info[k][1]}</span></button>`;
+  const c = TABS.indexOf('matin');
+  return `<nav class="tabbar" aria-label="${t('Navigation')}"><div>${TABS.slice(0, c).map(b).join('')}</div>${b('matin')}<div>${TABS.slice(c + 1).map(b).join('')}</div></nav>`;
+}
+
 /* ---------- historique ---------- */
 // Courbe du café : la méthode filtrée, sinon la plus utilisée pour ce café sur ce poste.
 // Arômes perçus sur ce café : les plus fréquents, en barres de la couleur de leur famille.
@@ -854,7 +912,8 @@ function history() {
     .join('');
   const avg = scope === 'coffee' ? tasteAverage(list) : { n: 0 };
   const prof = avg.n && ratedCount(avg.values) >= 3 ? `<div class="card radarc">${radar([{ values: avg.values, cls: 'avg' }], t('Profil moyen'))}<div class="legend"><span class="avg">${tn(avg.n, 'Profil moyen · {n} tasse notée', 'Profil moyen · {n} tasses notées')}</span></div></div>` : '';
-  return `${topBack(scope === 'coffee' && coffee ? coffee.name : t('Historique'), `<button class="ib" data-act="go" data-v="stats" aria-label="${t('Statistiques')}">${ic('chart')}</button>`)}
+  return `${topMain(t('Historique'), `<button class="ib" data-act="go" data-v="stats" aria-label="${t('Statistiques')}">${ic('chart')}</button>`)}
+${scope === 'coffee' && coffee ? `<span class="sm hcoffee">${E(coffee.name)}</span>` : ''}
 <label class="search">${ic('search')}<input type="search" data-in="hq.q" value="${E(H.q)}" placeholder="${t('Café, torréfacteur, pays, arôme…')}" aria-label="${t('Rechercher')}" autocomplete="off"></label>
 ${usedMethods.length > 1 ? `<div class="chips"><button class="chip ${H.method ? '' : 'on'}" data-act="hmethod" data-v="">${t('Toutes les méthodes')}</button>${usedMethods.map((m) => `<button class="chip ${H.method === m.id ? 'on' : ''}" data-act="hmethod" data-v="${m.id}">${E(mName(m))}</button>`).join('')}</div>` : ''}
 <div class="chips"><button class="chip ${scope === 'coffee' ? 'on' : ''}" data-act="hscope" data-v="coffee" ${searching ? 'disabled' : ''}>${t('Ce café')}</button><button class="chip ${scope === 'all' ? 'on' : ''}" data-act="hscope" data-v="all">${t('Tous les cafés')}</button><button class="chip ${H.best ? 'on' : ''}" data-act="hbest">★ ${t('Les meilleures')}</button><button class="chip ${H.cmp ? 'on' : ''}" data-act="cmpmode">${t('Comparer')}</button>${many ? `<span class="vsep"></span><button class="chip ${U.hist.who === 'me' ? 'on' : ''}" data-act="hwho" data-v="me">${t('Moi')}</button><button class="chip ${U.hist.who === 'all' ? 'on' : ''}" data-act="hwho" data-v="all">${t('Foyer')}</button>` : ''}</div>
@@ -874,13 +933,11 @@ function settings() {
   const d = D();
   const setup = currentSetup();
   const card = (icon, title, body) => `<div class="card col"><div class="stitle">${ic(icon)}${title}</div>${body}</div>`;
-  const coffees = searchCoffees(d, U.cq).sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'done' ? 1 : -1));
   const page = setPage();
   if (page) {
     const body = {
       compte: () => card('user', t('Mon compte'), `${field(t('Prénom'), 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">${t('Se déconnecter')}</button>`),
       postes: () => card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.grinder_builtin ? `${s.machine} (${t('moulin intégré')})` : s.machine, s.grinder_builtin ? '' : s.grinder, s.basket, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`),
-      cafes: () => card('bean', t('Cafés'), `${d.coffees.length > 6 ? coffeeSearch() : ''}${coffees.map((c) => `<button class="row tap" data-act="editcoffee" data-v="${c.id}"><span class="grow2"><span class="t1">${E(c.name)}</span><span class="sm">${E([find('roasters', c.roaster_id)?.name, avgStars(c), c.status === 'done' ? t('terminé') : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>`).join('') || `<span class="sm">${t('Aucun café.')}</span>`}<button class="chip" data-act="newcoffee">${ic('plus')}${t('Nouveau café')}</button>`),
       mesure: () => measurePage(setup),
       foyer: () => card('users', t('Foyer'), `${data.isOwner() ? field(t('Nom du foyer'), 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
 <span class="sm">${t('Pour partager tes cafés et tes recettes, donne ce code à l’autre personne : elle le saisit à la création de son compte. Ne le publie pas.')}</span>
@@ -903,17 +960,15 @@ ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share"
     }[page];
     return `${topBack(t(SET_PAGES[page] || 'Réglages'))}${body ? body() : ''}`;
   }
-  const active = d.coffees.filter((c) => c.status !== 'done').length;
-  const done = d.coffees.length - active;
   const ref = setup ? pumpRef(setup.id) : null;
   const measure = [t(MEASURE_MODES[measureMode()].label), ref && pumpAutoOn() ? t('pompe enregistrée') : ''].filter(Boolean).join(' · ');
   const n = d.people.length;
   const row = (page, icon, value) => `<button class="srow" data-act="go" data-v="set-${page}">${`<span class="stile">${ic(icon)}</span>`}<span class="sr-t"><b>${t(SET_PAGES[page])}</b>${value ? `<span class="sm">${E(value)}</span>` : ''}</span>${ic('right')}</button>`;
   const group = (label, rows) => `<div class="sgroup"><span class="sg-t">${label}</span><div class="slist">${rows.filter(Boolean).join('')}</div></div>`;
-  return `${topBack(t('Réglages'))}
+  return `${topMain(t('Réglages'))}
 <button class="sprofile" data-act="go" data-v="set-compte"><span class="who me">${E((myName() || '?')[0].toUpperCase())}</span><span class="sr-t"><b>${E(myName() || t('sans prénom'))}</b><span class="sm">${E([d.household?.name, tn(n, '{n} membre', '{n} membres'), langPref() ? LANGS[langPref()] : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>
 ${supa.isWeb() ? webCard() : ''}
-${group(t('Mon café'), [row('postes', 'home', setup ? [setup.name, setup.machine, setup.grinder].filter(Boolean).join(' · ') : ''), row('cafes', 'bean', [tn(active, '{n} en cours', '{n} en cours'), done ? tn(done, '{n} terminé', '{n} terminés') : ''].filter(Boolean).join(' · ')), row('mesure', 'clock', measure)])}
+${group(t('Mon café'), [row('postes', 'home', setup ? [setup.name, setup.machine, setup.grinder].filter(Boolean).join(' · ') : ''), row('mesure', 'clock', measure)])}
 ${group(t('Partage'), [row('foyer', 'users', [tn(n, '{n} membre', '{n} membres'), t('code d’invitation')].join(' · ')), row('communaute', 'globe', d.household?.share_community ? t('Partage des réglages activé') : t('Partage des réglages désactivé')), row('recette', 'share', t('Coller un lien ou un code'))])}
 ${group(t('Sur ce téléphone'), [notificationsAvailable() ? row('rappels', 'bell', remindersOn() ? t('Activés') : t('Désactivés')) : '', row('langue', 'lang', langPref() ? LANGS[langPref()] : t('Automatique'))])}
 ${group(t('Mes données'), [row('exports', 'download', t('Carnet PDF, tasses et cafés en CSV')), row('donnees', 'shield', t('Sauvegarde, restauration, suppression'))])}
@@ -934,7 +989,7 @@ function quiet(hidden) {
   if (U.sheet || U.busy || document.activeElement?.closest?.('input, textarea, select')) return false;
   if (['matin', 'loading'].includes(U.screen)) return true;
   if (U.screen === 'auth') return !U.auth.email && !U.auth.password && U.auth.mode !== 'newpw';
-  return hidden && ['history', 'settings', 'stats', 'compare', 'privacy'].includes(U.screen);
+  return hidden && ['cafes', 'history', 'settings', 'stats', 'compare', 'privacy'].includes(U.screen);
 }
 
 // Sous-page Mesure et chrono : comment on mesure, le chrono au bruit de la pompe, le bip du minuteur.
@@ -1224,7 +1279,9 @@ function render() {
     rendering = false;
   }
 }
+let viewOf = () => ''; // contenu d'un écran de la barre, pour l'aperçu pendant un glissement
 function renderNow() {
+  if (dragging) return void (dragging.dirty = true); // un doigt fait glisser l'écran : on affichera après
   // Première ouverture après une mise à jour : les nouveautés, une seule fois, avant toute autre fenêtre.
   if (news.length && !U.sheet && U.screen === 'matin') {
     U.news = news;
@@ -1250,8 +1307,9 @@ function renderNow() {
       U.screen = 'import';
     }
   }
-  const screens = { loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
   let html;
+  const screens = { cafes: cafesScreen, loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
+  viewOf = (name) => screens[name]();
   try {
     html = (screens[U.screen] || (setPage() ? settings : matin))();
   } catch (e) {
@@ -1263,7 +1321,9 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}" data-s="${U.screen}">${html}</main>${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'measure' ? measureSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  slide = '';
+  trapBack();
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
   if (U.screen !== 'loading') window.__splashReady?.(); // l'écran de démarrage (splash.js) peut s'ouvrir
@@ -1278,6 +1338,103 @@ function renderNow() {
       }
     }
   }
+}
+
+/* ---------- glisser d'un écran à l'autre, bouton Retour ---------- */
+// Bouton (ou geste) Retour du téléphone : il ferme la fenêtre ou revient en arrière dans l'appli, et ne la quitte que
+// depuis l'écran du matin. Une entrée d'historique du navigateur sert de butée.
+let trapped = false;
+function trapBack() {
+  if (trapped || !D().user || (U.screen === 'matin' && !U.sheet) || ['loading', 'household'].includes(U.screen)) return;
+  trapped = true;
+  window.history.pushState({ coffeegeny: 1 }, '');
+}
+
+let dragging = null; // glissement en cours : { x, y, t, dx, to, ghost, dirty }
+function initSwipe(el) {
+  const main = () => el.querySelector('.screen');
+  // Pas sur ce qui se fait déjà glisser : curseurs, rangées qui défilent de côté, bords de l'écran (geste du téléphone).
+  const free = (n) => {
+    for (; n && n !== el; n = n.parentElement) {
+      if (n.matches?.('input, textarea, select, .tabbar, .sheet, .scrim')) return false;
+      if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX) && !n.classList.contains('screen')) return false;
+    }
+    return true;
+  };
+  const place = (d) => {
+    main().style.transform = `translateX(${d}px)`;
+    if (dragging.ghost) dragging.ghost.style.transform = `translateX(calc(${d}px + ${dragging.dir * 100}%))`;
+  };
+  let from = null;
+  el.addEventListener(
+    'touchstart',
+    (e) => {
+      from = null;
+      const p = e.touches[0];
+      if (dragging || e.touches.length > 1 || U.sheet || !TABS.includes(U.screen) || p.clientX < 24 || p.clientX > innerWidth - 24 || !free(e.target)) return;
+      from = { x: p.clientX, y: p.clientY, t: e.timeStamp };
+    },
+    { passive: true },
+  );
+  el.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!from) return;
+      const p = e.touches[0];
+      const dx = p.clientX - from.x;
+      if (!dragging) {
+        const dy = Math.abs(p.clientY - from.y);
+        if (dy > 12 && dy > Math.abs(dx)) return void (from = null); // défilement vertical
+        if (Math.abs(dx) < 12 || Math.abs(dx) < dy * 1.5) return;
+        dragging = { dir: 0, w: main().clientWidth };
+      }
+      e.preventDefault();
+      const dir = dx < 0 ? 1 : -1;
+      if (dir !== dragging.dir) {
+        dragging.ghost?.remove();
+        const to = TABS[TABS.indexOf(U.screen) + dir];
+        Object.assign(dragging, { dir, to, ghost: null });
+        if (to) {
+          const g = document.createElement('main');
+          g.className = `screen ghost s-${to}`;
+          g.setAttribute('aria-hidden', 'true');
+          g.innerHTML = viewOf(to);
+          main().after(g);
+          dragging.ghost = g;
+        }
+      }
+      dragging.dx = dragging.to ? dx : dx / 4; // au bout de la barre : ça résiste
+      place(dragging.dx);
+    },
+    { passive: false },
+  );
+  const end = (e) => {
+    if (!from) return;
+    const quick = Math.abs(dragging?.dx || 0) / Math.max(1, e.timeStamp - from.t) > 0.4;
+    from = null;
+    if (!dragging) return;
+    const g = dragging;
+    const ok = e.type === 'touchend' && g.to && (Math.abs(g.dx) > g.w * 0.35 || (quick && Math.abs(g.dx) > 40));
+    const finish = () => {
+      if (dragging !== g) return;
+      dragging = null;
+      if (ok) {
+        tab(g.to);
+        slide = ''; // déjà en place
+      } else {
+        g.ghost?.remove();
+        if (main()) main().style.transform = '';
+        if (!g.dirty) return;
+      }
+      render();
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
+    for (const x of [main(), g.ghost]) if (x) x.style.transition = 'transform .2s ease-out';
+    place(ok ? -g.dir * g.w : 0);
+    setTimeout(finish, 210);
+  };
+  el.addEventListener('touchend', end);
+  el.addEventListener('touchcancel', end);
 }
 
 /* ---------- actions ---------- */
@@ -1433,6 +1590,14 @@ const ACT = {
   // le matin
   pickrecipe: (v) => ((U.doseToday = null), data.setProfile({ current_recipe_id: v })),
   firstmethod: (v) => (U.firstMethod = v),
+  oldcoffees: () => (U.oldCoffees = !U.oldCoffees),
+  // Écran Cafés : le paquet touché devient le café en cours ; touché une seconde fois, on va le préparer.
+  usecoffee: async (v) => {
+    if (v === currentCoffee()?.id) return tab('matin');
+    U.doseToday = null;
+    await data.setProfile({ current_coffee_id: v, current_recipe_id: null });
+    flash(t('{name} est ton café en cours', { name: find('coffees', v)?.name || '' }));
+  },
   pickcoffee: async (v) => {
     U.sheet = '';
     U.cq = '';
@@ -1899,7 +2064,7 @@ const ACT = {
     if (!window.confirm(n ? tn(n, 'Supprimer ce café, ses recettes et sa tasse ? Pour tout le foyer.', 'Supprimer ce café, ses recettes et ses {n} tasses ? Pour tout le foyer.') : t('Supprimer ce café et ses recettes ?'))) return;
     return busy(async () => {
       await data.remove('coffees', U.form.id);
-      home();
+      back();
       flash(t('Café supprimé'));
     });
   },
@@ -2384,6 +2549,11 @@ export function init(el) {
   refreshNotif();
   document.addEventListener('visibilitychange', () => !document.hidden && refreshNotif());
   window.__coffeegenyQuiet = quiet;
+  initSwipe(el);
+  window.addEventListener('popstate', () => {
+    trapped = false;
+    goBack();
+  });
   // Lien de recette partagée (QR code scanné, lien touché) : aperçu dès que les données sont là.
   {
     // Lien de recette https://…/?r=… : gardé jusqu'à l'écran du matin (connexion Google comprise), puis retiré

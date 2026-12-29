@@ -45,6 +45,8 @@ export const ic = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24
 export const logo = (s = 32) =>
   `<svg width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#7A3E1D"/><circle cx="32" cy="32" r="19" fill="#F2E5DB"/><circle cx="32" cy="32" r="14" fill="#C7864F"/><path d="M32 22c5.5 0 10 4.5 10 10M32 42c-5.5 0-10-4.5-10-10" fill="none" stroke="#F2E5DB" stroke-width="3" stroke-linecap="round"/></svg>`;
 
+// Tasse seule, pour le rond central de la barre du bas.
+export const cupMark = () => '<svg viewBox="12 12 40 40" aria-hidden="true"><circle cx="32" cy="32" r="19" fill="#F2E5DB"/><circle cx="32" cy="32" r="14" fill="#C7864F"/><path d="M32 22c5.5 0 10 4.5 10 10M32 42c-5.5 0-10-4.5-10-10" fill="none" stroke="#F2E5DB" stroke-width="3" stroke-linecap="round"/></svg>';
 // Bouton de lancement : le logo, avec au milieu la lecture (chrono), l'appareil photo ou le crayon.
 export const cupButton = (name) => {
   const glyph = name === 'play' ? '<path d="M29.6 27.9v8.2a.8.8 0 0 0 1.22.68l6.5-4.1a.8.8 0 0 0 0-1.36l-6.5-4.1a.8.8 0 0 0-1.22.68z" fill="#4A2210"/>' : `<svg x="25.5" y="25.5" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#4A2210" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${P[name] || ''}</svg>`;

@@ -271,7 +271,7 @@ await scenario('chrono au bruit de la pompe : enregistrement, départ et arrêt 
   await p.clock.runFor(300);
   check(/Chrono intégré · pompe enregistrée/.test(await text(p, 'main')), 'accueil des réglages : état du chrono');
   // Tasse : le chrono attend la pompe, part seul, s'arrête seul.
-  await p.click('[data-act="back"]');
+  await p.click('[data-act="go"][data-v="matin"]');
   await p.clock.runFor(300);
   await p.click('[data-act="launch"]');
   await p.clock.runFor(2000);
@@ -334,9 +334,9 @@ await scenario('réglages : accueil en groupes et sous-pages', async (p) => {
   await p.clock.runFor(300);
   const home = await text(p, 'main');
   check(['MON CAFÉ', 'PARTAGE', 'SUR CE TÉLÉPHONE', 'MES DONNÉES'].every((g) => home.toUpperCase().includes(g)), `groupes : ${home.slice(0, 200)}`);
-  check(/Cuisine · Lelit · DF54/.test(home) && /3 en cours/.test(home) && /Chrono intégré/.test(home), `états affichés : ${home.slice(0, 300)}`);
+  check(/Cuisine · Lelit · DF54/.test(home) && /Chrono intégré/.test(home), `états affichés : ${home.slice(0, 300)}`);
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/reglages-accueil.png`, fullPage: true });
-  for (const [page, title] of [['compte', 'Mon compte'], ['postes', 'Postes café'], ['cafes', 'Cafés'], ['mesure', 'Mesure et chrono'], ['foyer', 'Foyer et membres'], ['communaute', 'Communauté'], ['recette', 'Recette reçue'], ['langue', 'Langue'], ['exports', 'Exports'], ['donnees', 'Données et confidentialité']]) {
+  for (const [page, title] of [['compte', 'Mon compte'], ['postes', 'Postes café'], ['mesure', 'Mesure et chrono'], ['foyer', 'Foyer et membres'], ['communaute', 'Communauté'], ['recette', 'Recette reçue'], ['langue', 'Langue'], ['exports', 'Exports'], ['donnees', 'Données et confidentialité']]) {
     await p.click(`[data-act="go"][data-v="set-${page}"]`);
     await p.clock.runFor(200);
     check((await text(p, '.hd-t')) === title, `titre de la sous-page ${page} : ${await text(p, '.hd-t')}`);
@@ -567,7 +567,7 @@ async function scalePhotoFlow(p, pick) {
   await p.clock.runFor(500);
   await p.click('[data-act="back"]');
   await p.clock.runFor(300);
-  await p.click('[data-act="back"]');
+  await p.click('[data-act="go"][data-v="matin"]');
   await p.clock.runFor(300);
   await pick();
   await until(p, () => document.querySelector('.screen')?.dataset.s === 'result', 'écran du résultat', 80);
@@ -719,7 +719,7 @@ await scenario(
   async (p) => {
     check(/Current coffee/i.test(await text(p, '.coffee-pick')), 'écran du matin en anglais');
     await p.click('[data-act="go"][data-v="settings"]');
-    check(/Settings/.test(await text(p, '.hd-t')), 'réglages en anglais');
+    check(/Settings/.test(await text(p, '.hd-m')), 'réglages en anglais');
   },
   { locale: 'en-GB' },
 );
@@ -744,7 +744,7 @@ await scenario(
     await p.clock.runFor(300);
     check((await p.locator('.sheet').count()) === 0, 'popup fermée');
     check(JSON.parse(await p.evaluate(() => localStorage.getItem('coffeegeny.web.install'))).never === true, '« Ne plus afficher » retenu');
-    await p.click('[data-act="back"]');
+    await p.click('[data-act="go"][data-v="matin"]');
     await p.clock.runFor(300);
     // La lecture d'étiquette est proposée ; la photo du paquet passe par un choix d'image, réduite à 480 px.
     await p.click('[data-act="sheet"][data-v="coffees"]');
@@ -856,9 +856,8 @@ await scenario('historique : modifier une tasse, procédés multiples', async (p
   await p.clock.runFor(300);
   check((await screen(p)) === 'history' && (await db(p, () => window.__DB.brews.find((x) => x.id === 'b1').rating)) === 4, 'retour sans enregistrer');
   // Procédés multiples.
-  await p.click('[data-act="back"]');
+  await p.click('[data-act="go"][data-v="cafes"]');
   await p.clock.runFor(300);
-  await settingsPage(p, 'cafes');
   await p.click('[data-act="editcoffee"][data-v="c1"]');
   await p.clock.runFor(500);
   await p.click('[data-act="proc"][data-v="Lavé"]');
@@ -868,6 +867,60 @@ await scenario('historique : modifier une tasse, procédés multiples', async (p
   await p.click('[data-act="savecoffee"]');
   await p.clock.runFor(1000);
   check((await db(p, () => window.__DB.coffees.find((c) => c.id === 'c1').process)) === 'Nature, Anaérobie', 'deux procédés enregistrés');
+});
+
+// Barre du bas : quatre écrans, au toucher ou en glissant ; bouton Retour ; écran « Mes cafés ».
+await scenario('barre du bas, glissement, bouton Retour, mes cafés', async (p, ctx) => {
+  const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(250), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
+  const cdp = await ctx.newCDPSession(p);
+  const swipe = async (from, to, y = 420) => {
+    const pt = (x) => [{ x, y }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(from) });
+    for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(from + ((to - from) * i) / 6) });
+    const mid = await p.evaluate(() => !!document.querySelector('.ghost'));
+    if (process.env.SHOTS && to < 200) await p.screenshot({ path: `${process.env.SHOTS}/nav-glisse.png` });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await p.clock.runFor(400);
+    return mid;
+  };
+  check((await p.locator('.tabbar .tb').count()) === 4 && (await p.locator('.tb-c.on').count()) === 1, 'barre à quatre entrées, café au centre');
+  check(await p.evaluate(() => document.querySelector('.tabbar').getBoundingClientRect().bottom <= innerHeight + 1), 'barre entière à l’écran');
+  await shot('nav-matin');
+  // Glisser vers la droite : historique, puis cafés ; au bout, on reste.
+  check(await swipe(80, 330), 'l’écran voisin suit le doigt');
+  check((await screen(p)) === 'history' && (await p.locator('.ghost').count()) === 0, `glissé vers l’historique : ${await screen(p)}`);
+  await swipe(80, 330, 780 - 120);
+  check((await screen(p)) === 'cafes', `glissé vers les cafés : ${await screen(p)}`);
+  await swipe(80, 330);
+  check((await screen(p)) === 'cafes', 'au bout de la barre');
+  await shot('nav-cafes');
+  // Trois paquets, le café en cours d'abord ; toucher un autre paquet en fait le café en cours.
+  check((await p.locator('.bagc').count()) === 3 && /Burundi Kayanza/.test(await text(p, '.bagc.on')) && /En cours/.test(await text(p, '.bagc.on')), 'mes cafés');
+  check((await p.locator('.bagc.on .bagbar i').count()) === 1, 'ce qu’il reste du paquet');
+  await p.click('[data-act="usecoffee"][data-v="c3"]');
+  await p.clock.runFor(600);
+  check((await db(p, () => window.__DB.profiles.find((x) => x.id === 'u-yann').current_coffee_id)) === 'c3' && /Blend Maison/.test(await text(p, '.bagc.on')), 'autre café en cours');
+  await p.click('[data-act="usecoffee"][data-v="c3"]');
+  await p.clock.runFor(300);
+  check((await screen(p)) === 'matin', 'touché deux fois : on va le préparer');
+  await swipe(330, 80);
+  check((await screen(p)) === 'settings', 'glissé vers les réglages');
+  await shot('nav-reglages');
+  // Fiche d'un café, puis bouton Retour du téléphone : fiche → cafés → matin.
+  await p.click('[data-act="go"][data-v="cafes"]');
+  await p.click('[data-act="editcoffee"][data-v="c1"]');
+  await p.clock.runFor(300);
+  check((await p.locator('.tabbar').count()) === 0, 'pas de barre sur une fiche');
+  for (const want of ['cafes', 'matin']) {
+    await p.evaluate(() => window.history.back());
+    await p.waitForTimeout(150);
+    await p.clock.runFor(200);
+    check((await screen(p)) === want, `bouton Retour : ${await screen(p)}, attendu ${want}`);
+  }
+  // Pas de barre pendant une tasse.
+  await p.click('[data-act="launch"]');
+  await p.clock.runFor(300);
+  check((await p.locator('.tabbar').count()) === 0, 'pas de barre pendant le chrono');
 });
 
 // Première ouverture après une mise à jour : les nouveautés, une seule fois ; on les relit dans les réglages.
