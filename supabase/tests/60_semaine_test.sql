@@ -11,6 +11,7 @@ insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values (
 insert into public.spotlights (starts_on, ends_on, roaster, coffee) values ('2027-01-04', '2027-01-11', 'Atelier', '{"name":"Alizée"}');
 insert into public.spotlights (starts_on, ends_on, roaster, coffee, sponsored) values ('2027-01-11', '2027-01-18', 'Pub', '{"name":"Payé"}', true);
 select public.t_assert(public.announce_spotlight('2027-01-04 07:55+01') = 0, 'pas avant 8 h');
+select public.t_assert(public.announce_spotlight('2027-01-04 12:00+01') = 0, 'plus après midi');
 select public.t_assert(public.announce_spotlight('2027-01-05 09:00+01') = 0, 'pas le mardi');
 select public.t_assert(public.announce_spotlight('2027-01-04 08:00+01') = 1, 'une personne prévenue, même avec deux téléphones');
 select public.t_assert((select title || '|' || body from public.reminders) = 'New coffee of the week|Alizée · Atelier', 'texte dans sa langue');

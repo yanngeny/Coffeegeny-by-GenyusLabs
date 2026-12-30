@@ -94,8 +94,17 @@ from auth.users where email = 'yann.geny.perso@gmail.com';
 
 4. Fermer l'appli : la notification arrive au plus 5 minutes après l'heure prévue.
 
+## Café de la semaine
+
+Le lundi, `announce_spotlight()` prévient ceux qui ont autorisé les notifications et gardé « Café de la semaine » coché.
+La migration `20261230200000_semaine.sql` crée la tâche `coffeegeny-cafe-semaine`, qui l'appelle toutes les 5 minutes.
+Rien ne part avant 8 h ni après midi (heure de Paris), deux fois pour le même café, ou pour une mise en avant payée.
+
+Vérifier : `select starts_on, roaster, announced_at from spotlights order by starts_on desc limit 3;`
+
 ## Arrêter
 
 ```sql
 select cron.unschedule('coffeegeny-rappels');
+select cron.unschedule('coffeegeny-cafe-semaine');
 ```
