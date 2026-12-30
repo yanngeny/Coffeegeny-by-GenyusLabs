@@ -15,7 +15,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 // Petit serveur de fichiers pour index.html, js/, vendor/…
 const server = createServer((req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
-  const file = join(ROOT, path === '/' ? 'index.html' : path);
+  const file = join(ROOT, path.endsWith('/') ? `${path}index.html` : path);
   if (!file.startsWith(ROOT) || !existsSync(file)) {
     res.writeHead(404);
     return res.end();
@@ -1344,6 +1344,53 @@ await scenario('SOS : répondre par le lien, sans compte', async () => {}, {
     await p.click('[data-act="sosleave"]');
     await tick();
     check((await p.locator('[data-act="demo"]').count()) === 1, 'première page ensuite');
+  },
+});
+// Page de présentation (decouvrir/) : elle tient sur un petit écran, l'exemple répond, et ses liens ouvrent l'appli au bon endroit.
+for (const [dir, title, picked] of [['decouvrir/', 'Laisse couler jusqu’à 41 g', 'Trop acide'], ['decouvrir/en/', 'Let it run to 41 g', 'Too sour']]) {
+  const name = `présentation : ${dir}`;
+  if (ONLY && !name.includes(ONLY)) continue;
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, reducedMotion: 'reduce' });
+  const p = await ctx.newPage();
+  const t0 = Date.now();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  p.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
+  try {
+    await p.goto(BASE.replace('index.html', dir), { waitUntil: 'networkidle' });
+    check((await p.evaluate(() => document.documentElement.scrollWidth)) <= 360, 'la page dépasse de l’écran');
+    await p.click(`text="${picked}"`);
+    check((await p.textContent('#a-title')) === title, `exemple : ${await p.textContent('#a-title')}`);
+    check((await p.locator('.picks [aria-pressed="true"]').count()) === 1, 'un seul choix à la fois');
+    const missing = await p.evaluate(() => Promise.all([...document.images].map((i) => ((i.loading = 'eager'), i.decode().then(() => '', () => i.src)))));
+    check(!missing.join(''), `image absente : ${missing.join(' ')}`);
+    const links = await p.evaluate(() => [...document.querySelectorAll('a')].map((a) => a.href));
+    const home = BASE.replace('index.html', '');
+    check(links.includes(`${home}?go=demo`) && links.includes(`${home}?go=privacy`), links.join(' '));
+    check(!errors.length, errors.join(' | '));
+    if (process.env.SHOTS) for (const w of [390, 1280]) await p.setViewportSize({ width: w, height: 900 }), await p.screenshot({ path: `${process.env.SHOTS}/${dir.replace(/\W+/g, '-')}${w}.png`, fullPage: true });
+    results.push([true, name, Date.now() - t0]);
+  } catch (e) {
+    results.push([false, name, Date.now() - t0, e]);
+  }
+  await ctx.close();
+}
+await scenario('présentation : le lien ouvre la démo', async () => {}, {
+  query: '?go=demo',
+  start: async (p) => {
+    check((await screen(p)) === 'demo1' && !/go=/.test(p.url()), `${await screen(p)} ${p.url()}`);
+    await p.goBack();
+    await p.clock.runFor(500);
+    check((await screen(p)) === 'auth', 'Retour : première page');
+  },
+});
+await scenario('présentation : le lien ouvre la confidentialité', async (p) => check((await screen(p)) === 'matin', await screen(p)), {
+  query: '?go=privacy',
+  start: async (p) => {
+    check((await screen(p)) === 'privacy', await screen(p));
+    await p.click('[data-act="back"]');
+    await p.clock.runFor(500);
+    check((await screen(p)) === 'auth', 'Retour : première page');
   },
 });
 await scenario('SOS : lien terminé', async () => {}, {

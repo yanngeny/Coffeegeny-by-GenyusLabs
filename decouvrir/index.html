@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#7a3e1d">
+<title>Coffeegeny&nbsp;: ton café est raté, on change quoi&nbsp;?</title>
+<meta name="description" content="Chronomètre ta tasse, dis ce que tu en as pensé, et Coffeegeny te donne le réglage à essayer pour la suivante. Gratuit, sans pub, sans compte pour essayer.">
+<link rel="canonical" href="https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/decouvrir/">
+<link rel="alternate" hreflang="fr" href="https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/decouvrir/">
+<link rel="alternate" hreflang="en" href="https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/decouvrir/en/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Coffeegeny">
+<meta property="og:title" content="Coffeegeny : ton café est raté, on change quoi ?">
+<meta property="og:description" content="Chronomètre ta tasse, dis ce que tu en as pensé, et Coffeegeny te donne le réglage à essayer pour la suivante. Gratuit, sans pub, sans compte pour essayer.">
+<meta property="og:url" content="https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/decouvrir/">
+<meta property="og:image" content="https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/decouvrir/img/partage-fr.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <a class="logo" href="../"><svg aria-hidden="true" viewBox="12 12 40 40"><circle cx="32" cy="32" r="19" fill="#F2E5DB"/><circle cx="32" cy="32" r="14" fill="#C7864F"/><path d="M32 22c5.5 0 10 4.5 10 10M32 42c-5.5 0-10-4.5-10-10" fill="none" stroke="#F2E5DB" stroke-width="3" stroke-linecap="round"/></svg>Coffeegeny</a>
+    <nav aria-label="Dans cette page"><a href="#principe">Le principe</a><a href="#installer">Installer</a><a href="#questions">Questions</a><a href="en/" lang="en" hreflang="en">English</a></nav>
+  </div>
+  <div class="hero">
+    <div class="say">
+      <h1>Ton café est raté. On change quoi&nbsp;?</h1>
+      <p>Tu chronomètres ta tasse, tu dis ce que tu en as pensé, et Coffeegeny te donne le réglage à essayer pour la suivante. Un seul changement à la fois.</p>
+      <a class="cta" href="../?go=demo">Essayer avec un café d’exemple</a>
+      <p class="small">30 secondes, sans compte. Gratuit et sans pub.</p>
+    </div>
+    <div class="try">
+      <h2>Elle était comment, ta tasse&nbsp;?</h2>
+      <div class="picks">
+            <button type="button" aria-pressed="true" data-title="Affine la mouture à 17" data-from="18" data-to="17" data-way="plus fin" data-why="L’eau est passée trop vite. Une mouture plus fine la retient, et donne plus de corps et de douceur.">Trop rapide</button>
+            <button type="button" aria-pressed="false" data-title="Ouvre la mouture à 19" data-from="18" data-to="19" data-way="plus gros" data-why="L’eau a eu du mal à passer. Une mouture un peu plus grosse la laisse couler, et adoucit la tasse.">Trop lente</button>
+            <button type="button" aria-pressed="false" data-title="Laisse couler jusqu’à 41 g" data-from="36 g" data-to="41 g" data-way="plus long" data-why="Le temps était bon, c’est le goût qui coince. Une tasse un peu plus longue arrondit l’acidité.">Trop acide</button>
+            <button type="button" aria-pressed="false" data-title="Arrête-toi à 32 g" data-from="36 g" data-to="32 g" data-way="plus court" data-why="Le temps était bon, c’est le goût qui coince. En arrêtant plus tôt, tu gardes moins d’amertume.">Trop amère</button>
+      </div>
+      <div class="answer" aria-live="polite">
+        <p class="t" id="a-title">Affine la mouture à 17</p>
+        <div class="move"><div>Cette tasse<b id="a-from">18</b></div><div class="way" id="a-way">plus fin</div><div class="to">Prochaine<b id="a-to">17</b></div></div>
+        <p class="w" id="a-why">L’eau est passée trop vite. Une mouture plus fine la retient, et donne plus de corps et de douceur.</p>
+      </div>
+      <p class="small">Exemple pour un espresso, 18 g de café pour 36 g en tasse. Dans l’appli, le calcul part de tes propres tasses et de ton moulin.</p>
+    </div>
+  </div>
+</header>
+<main>
+  <section id="principe"><div class="in">
+    <h2>Trois gestes le matin, et la recette s’améliore toute seule</h2>
+    <div class="steps">
+        <div><img src="img/chrono-fr.webp" width="780" height="740" alt="Le chrono en plein écran : 27,7 secondes, dans la cible de 25 à 33 secondes" loading="lazy"><h3>1. Tu mesures</h3><p>Le chrono en plein écran, une photo de l’écran de ta balance ou une saisie à la main. L’appli retient ta façon de faire.</p></div>
+        <div><img src="img/degustation-fr.webp" width="780" height="740" alt="La dégustation : un curseur pour l’acidité, un pour l’amertume, un pour le corps" loading="lazy"><h3>2. Tu goûtes</h3><p>Acide, amer, plat&nbsp;? Quelques curseurs, et tu passes ceux qui ne te parlent pas. Rien n’est obligatoire.</p></div>
+        <div><img src="img/conseil-fr.webp" width="780" height="740" alt="Le conseil : affine la mouture à 17, avec la position actuelle et la prochaine sur l’échelle du moulin" loading="lazy"><h3>3. Elle te dit quoi changer</h3><p>La mouture quand le temps n’y est pas, le poids en tasse quand c’est le goût. Au fil des tasses, elle apprend ton moulin.</p></div>
+    </div>
+  </div></section>
+  <section class="white"><div class="in duo">
+    <img src="img/etiquette-fr.webp" width="640" height="1385" alt="Un nouveau café, rempli à partir de la photo de l’étiquette" loading="lazy">
+    <div>
+      <h2>Elle garde ce que tu notais sur un bout de papier</h2>
+      <dl class="keep">
+            <div><dt>Le paquet</dt><dd>Photographie l’étiquette, la fiche se remplit. Ensuite, l’appli suit l’âge du café et ce qu’il en reste.</dd></div>
+            <div><dt>Le matériel</dt><dd>Plus de 750 machines et moulins au catalogue. Le tien n’y est pas&nbsp;? Tu le demandes depuis l’appli.</dd></div>
+            <div><dt>Toutes tes méthodes</dt><dd>Espresso, V60, piston, AeroPress, moka, filtre, cold brew… chacune avec sa recette et ses étapes.</dd></div>
+            <div><dt>Le reste du foyer</dt><dd>Vous êtes plusieurs sur la même machine&nbsp;? Vous partagez les cafés, et chacun signe ses tasses.</dd></div>
+      </dl>
+    </div>
+  </div></section>
+  <section class="green"><div class="in duo">
+    <div>
+      <h2>Au comptoir, on s’échange les bons réglages</h2>
+      <p>Publie une tasse réussie sous un pseudo, essaie la recette de quelqu’un qui a le même moulin que toi, et découvre le café de la semaine. Rien n’est publié sans que tu le décides.</p>
+      <p>Une tasse résiste&nbsp;? Envoie un SOS réglage&nbsp;: un lien, et n’importe qui te propose le sien, sans compte.</p>
+      <div class="roast">
+        <h3>Tu es torréfacteur&nbsp;?</h3>
+        <p>Un de tes cafés peut être mis à l’honneur pendant une semaine, avec un mot de ta part. C’est gratuit, et tu valides tout avant.</p>
+        <a class="cta" href="mailto:yann.geny.perso@gmail.com?subject=Un%20caf%C3%A9%20pour%20le%20comptoir%20de%20Coffeegeny">Proposer un café</a>
+      </div>
+    </div>
+    <img src="img/comptoir-fr.webp" width="640" height="1385" alt="Le comptoir : les tasses publiées, avec leur recette et un bouton pour les essayer" loading="lazy">
+  </div></section>
+  <section id="installer"><div class="in">
+    <h2>Elle s’installe depuis le navigateur</h2>
+    <p class="lead">Tu ne la trouveras ni sur l’App Store ni sur le Play Store. Ouvre-la, ajoute-la à l’écran d’accueil, et elle se comporte comme une appli. Elle se met à jour toute seule.</p>
+    <div class="os">
+        <div><h3>Sur iPhone</h3><ol><li>Ouvre <a href="../">Coffeegeny</a> dans <strong>Safari</strong>.</li><li>Touche le bouton <strong>Partager</strong>.</li><li>Choisis <strong>Sur l’écran d’accueil</strong>.</li></ol></div>
+        <div><h3>Sur Android</h3><ol><li>Ouvre <a href="../">Coffeegeny</a> dans <strong>Chrome</strong>.</li><li>Touche le menu <strong>⋮</strong> en haut à droite.</li><li>Choisis <strong>Installer l’application</strong>.</li></ol></div>
+    </div>
+  </div></section>
+  <section class="white" id="questions"><div class="in faq">
+    <h2>Tes questions</h2>
+    <div>
+          <details open><summary>C’est vraiment gratuit&nbsp;?</summary><p>Oui, sans pub et sans version payante. C’est un projet que je développe sur mon temps libre.</p></details>
+          <details><summary>Il me faut une balance ou un moulin précis&nbsp;?</summary><p>Une balance aide beaucoup, mais tu peux commencer avec le chrono et ton ressenti. Pour la mouture, il suffit que ton moulin ait des repères&nbsp;: des crans ou une graduation.</p></details>
+          <details><summary>Je débute, je vais m’y retrouver&nbsp;?</summary><p>C’est fait pour. Quatre questions sur ton matériel et ton premier café est prêt. À côté de chaque mot technique, un petit «&nbsp;?&nbsp;» explique à quoi il sert.</p></details>
+          <details><summary>Ça marche sans réseau&nbsp;?</summary><p>Oui. Tes tasses partent toutes seules dès que la connexion revient.</p></details>
+          <details><summary>Où vont mes données&nbsp;?</summary><p>Elles sont stockées en Irlande, dans l’Union européenne. Seul ton foyer les voit, sauf ce que tu choisis de publier ou de partager. Tu peux tout exporter ou supprimer ton compte depuis l’appli.</p></details>
+          <details><summary>Qu’est-ce qu’elle ne fait pas encore&nbsp;?</summary><p>Elle ne te dit pas lequel de tes deux moulins choisir pour un café, elle ne conseille pas sur la préinfusion, et elle ne se connecte pas aux balances Bluetooth. Ce sont des idées notées pour la suite.</p></details>
+    </div>
+  </div></section>
+  <section><div class="in why">
+    <div><h2>Pourquoi je l’ai faite</h2><p>Je notais mes réglages de café dans un Google Doc, mais il ne me disait jamais quoi changer le lendemain. Alors j’ai fait Coffeegeny. Si elle te donne un mauvais conseil ou s’il te manque quelque chose, <a href="mailto:yann.geny.perso@gmail.com">écris-moi</a>&nbsp;: c’est comme ça qu’elle avance.</p></div>
+    <a class="cta" href="../?go=demo">Essayer avec un café d’exemple</a>
+  </div></section>
+</main>
+<footer class="foot"><div><span>Coffeegeny by GenyusLabs</span><a href="../?go=privacy">Confidentialité</a></div></footer>
+</body>
+</html>

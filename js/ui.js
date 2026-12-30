@@ -1748,7 +1748,7 @@ function newsSheet() {
   const lng = lang() === 'en' ? 'en' : 'fr';
   return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Nouveautés')}"><span class="grab"></span>
 <div class="upd-head">${logo(44)}<div><h2>${t('Nouveautés')}</h2><span class="sm">${t('Coffeegeny est à jour : version {v}', { v: E(VERSION) })}</span></div></div>
-<div class="upd-list">${U.news.map((r) => `<h3 class="upd-v">${E(r.v)} · <span>${E(r[lng].title)}</span></h3><ul class="upd-notes">${r[lng].notes.map((n) => `<li>${E(n)}</li>`).join('')}</ul>`).join('')}</div>
+<div class="upd-list">${U.news.map((r) => `<h3 class="upd-v">${E(r.v)} · <span>${E(r[lng].title)}</span></h3><ul class="upd-notes">${r[lng].notes.map((n) => `<li>${E(n).replace(/https:\/\/\S+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</li>`).join('')}</ul>`).join('')}</div>
 <button class="btn big" data-act="closesheet">${t('C’est parti')}</button></div>`;
 }
 // Peut-on recharger l'appli sans rien faire perdre ? Demandé par update.js avant de passer à une nouvelle version.
@@ -3756,6 +3756,7 @@ function syncLang() {
   if (p && 'lang' in p && (p.lang || '') !== langPref()) setLang(p.lang || '');
 }
 data.onChange(syncLang);
+let openAt = ''; // écran demandé par un lien (?go=demo), en attendant de savoir si on est connecté
 async function enter(session) {
   const user = session?.user || (await supa.getSession())?.user;
   if (!user) {
@@ -3764,8 +3765,13 @@ async function enter(session) {
     data.clear();
     U.stack = [];
     U.screen = 'auth';
+    // Lien de la page « Découvrir » : la démo s'ouvre directement.
+    if (openAt === 'demo') startDemo('');
+    if (openAt === 'privacy') go('privacy');
+    openAt = '';
     return render();
   }
+  if (openAt === 'demo') openAt = ''; // déjà connecté : la démo n'a pas lieu d'être
   if (data.loadCache(user) && D().profile?.household_id) {
     syncLang();
     if (['loading', 'auth'].includes(U.screen)) U.screen = 'matin';
@@ -3796,6 +3802,8 @@ async function enter(session) {
     loadSos();
     checkNews();
   }
+  if (openAt === 'privacy') go('privacy');
+  openAt = '';
   render();
 }
 export function refresh() {
@@ -3893,12 +3901,14 @@ export function init(el) {
   if (/[?&]cafe=/.test(window.location.search)) U.cafe = { d: readCafe(window.location.search), url: window.location.href };
   // Raccourcis de l'icône (appui long sur l'icône, Android) : ./?go=brew (refaire mon café), newcoffee, history.
   // Déclarés dans manifest.webmanifest ; on attend que les données du foyer soient là.
+  // Et depuis la page « Découvrir » (decouvrir/), sans compte : demo, privacy.
   const shortcut = new URLSearchParams(window.location.search).get('go');
-  if (['brew', 'newcoffee', 'history'].includes(shortcut)) {
+  if (['brew', 'newcoffee', 'history', 'demo', 'privacy'].includes(shortcut)) {
     const q = new URLSearchParams(window.location.search);
     q.delete('go');
     const rest = q.toString();
     window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+    if (['demo', 'privacy'].includes(shortcut)) openAt = shortcut;
     let tries = 0;
     const goThere = () => {
       // « Refaire mon café » attend aussi le poste et le café en cours (au plus une minute).
@@ -3911,7 +3921,7 @@ export function init(el) {
       else ACT.launch();
       render();
     };
-    goThere();
+    if (!openAt) goThere();
   }
   // Le réseau annoncé n'est pas toujours prêt à la seconde : on attend un peu, et on réessaie tant que des
   // modifications attendent.

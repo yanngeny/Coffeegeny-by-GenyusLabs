@@ -965,4 +965,13 @@ t('traduction : anglais, pluriels, nombres et conseils', () => {
   assert.equal(tn(0, '{n} tasse', '{n} tasses'), '0 tasse');
 });
 
+t('page de présentation : français et anglais au même niveau', () => {
+  const read = (f) => readFileSync(new URL(`../decouvrir/${f}`, import.meta.url), 'utf8');
+  const [a, b] = [read('index.html'), read('en/index.html')];
+  const shape = (h) => (h.match(/<(section|details|h1|h2|h3|dt|li|img|button)\b/g) || []).join('');
+  assert.equal(shape(a), shape(b));
+  for (const h of [a, b]) assert.ok(!/https?:\/\/(?!yanngeny\.github\.io)/.test(h), 'rien n’est chargé ailleurs');
+  assert.ok(!/[«»]|[^&]\b(ton|tasse|réglage)\b/.test(b.replace(/Français/g, '')), 'français oublié dans la page anglaise');
+});
+
 console.log(`\n${n} tests OK`);

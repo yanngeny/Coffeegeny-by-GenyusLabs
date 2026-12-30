@@ -7,7 +7,7 @@ import { join, relative, sep } from 'node:path';
 
 const OUT = process.argv[2] || '_site';
 const FILES = ['index.html', 'styles.css', 'manifest.webmanifest', 'sw.js'];
-const DIRS = ['js', 'vendor', 'icons'];
+const DIRS = ['js', 'vendor', 'icons', 'decouvrir'];
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
@@ -18,10 +18,10 @@ writeFileSync(join(OUT, '.nojekyll'), '');
 
 const walk = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
 // Fichiers gardés hors ligne dès l'installation : tout sauf le service worker lui-même, les textes de licence et le
-// lecteur d'étiquette (vendor/ocr, plusieurs Mo), gardé seulement s'il sert.
+// lecteur d'étiquette (vendor/ocr, plusieurs Mo), gardé seulement s'il sert, et la page de présentation (decouvrir/).
 const list = walk(OUT)
   .map((f) => relative(OUT, f).split(sep).join('/'))
-  .filter((f) => f !== 'sw.js' && !f.startsWith('.') && !f.startsWith('vendor/ocr/') && /\.(html|css|js|json|webmanifest|png|svg)$/.test(f))
+  .filter((f) => f !== 'sw.js' && !f.startsWith('.') && !f.startsWith('vendor/ocr/') && !f.startsWith('decouvrir/') && /\.(html|css|js|json|webmanifest|png|svg)$/.test(f))
   .sort();
 // Version et empreinte de chaque fichier, inscrites dans le service worker (voir sw.js).
 const sha = (...bufs) => bufs.reduce((h, b) => h.update(b), createHash('sha256')).digest('hex');

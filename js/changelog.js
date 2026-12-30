@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.47.0',
+    fr: { title: 'une page pour présenter l’appli', notes: ['Tu veux montrer Coffeegeny à quelqu’un ? Une page explique tout en deux minutes : https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/decouvrir/'] },
+    en: { title: 'a page to introduce the app', notes: ['Want to show Coffeegeny to someone? One page explains it all in two minutes: https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/decouvrir/en/'] },
+  },
+  {
     v: '2.46.0',
     fr: { title: 'le comptoir se fait remarquer', notes: ['Après une tasse à 4 ou 5 étoiles, l’appli te propose de la montrer au comptoir, avec un aperçu de ce que les autres verront. Après deux « Pas cette fois » de suite, elle ne demande plus.', 'Le café de la semaine s’affiche à la première ouverture. Si tu as autorisé les notifications, il est aussi annoncé le lundi matin (à couper dans Réglages, Rappels).', 'Un point sur l’onglet Comptoir signale une nouvelle tasse ou un nouveau café mis en avant.', 'L’appli propose d’activer les notifications dans une fenêtre plus claire, à la place du bandeau de l’écran du matin.'] },
     en: { title: 'the counter gets noticed', notes: ['After a 4 or 5 star cup, the app offers to show it at the counter, with a preview of what others will see. After two “Not this time” in a row, it stops asking.', 'The coffee of the week shows up the first time you open the app. If you allowed notifications, it is also announced on Monday morning (turn it off in Settings, Reminders).', 'A dot on the Counter tab signals a new cup or a new featured coffee.', 'The app now offers to turn on notifications in a clearer window, instead of the banner on the morning screen.'] },

@@ -100,7 +100,9 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      const open = list.find((c) => new URL(c.url).pathname.startsWith(new URL(self.registration.scope).pathname));
+      const home = new URL(self.registration.scope).pathname;
+      // La page de présentation (decouvrir/) est sous la même adresse, mais ce n'est pas l'appli.
+      const open = list.find((c) => [home, `${home}index.html`].includes(new URL(c.url).pathname));
       return open ? open.focus() : self.clients.openWindow(self.registration.scope);
     }),
   );

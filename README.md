@@ -9,7 +9,7 @@
   <img src="docs/captures/conseil.png" width="200" alt="Conseil pour la tasse suivante">
 </p>
 
-Coffeegeny est une appli web à installer sur l’écran d’accueil (Android, iPhone, ordinateur) : **https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/**. Elle remplace le carnet (ou le Google Doc) où l’on note ses réglages de café. Espresso, piston, pour-over, V60, AeroPress, moka, filtre ou cold brew : chaque café garde sa recette, chaque tasse est notée, et l’appli te dit quoi changer pour la suivante.
+Coffeegeny est une appli web à installer sur l’écran d’accueil (Android, iPhone, ordinateur) : **https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/**. Pour la présenter à quelqu’un : **https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/decouvrir/**. Elle remplace le carnet (ou le Google Doc) où l’on note ses réglages de café. Espresso, piston, pour-over, V60, AeroPress, moka, filtre ou cold brew : chaque café garde sa recette, chaque tasse est notée, et l’appli te dit quoi changer pour la suivante.
 
 ## Le matin, trois gestes
 
@@ -95,6 +95,7 @@ Tests : `npm test` (logique, traductions) et `npm run test:e2e` (parcours dans u
 | `supabase/functions/send-reminders/` | envoi des rappels (fonction Edge, appelée toutes les 5 minutes) |
 | `supabase/tests/` | tests de sécurité de la base, joués en CI |
 | `sw.js`, `manifest.webmanifest`, `icons/` | appli installable (service worker, manifeste, raccourcis, icônes) |
+| `decouvrir/` | page de présentation, en français et en anglais (indépendante de l’appli, pas gardée hors ligne) |
 | `vendor/` | Supabase, jsPDF, QR code, lecteur d’étiquettes (`ocr/` : modèles PaddleOCR et ONNX Runtime Web) |
 | `docs/` | configuration Supabase et Google, notifications, politique de confidentialité, captures |
 

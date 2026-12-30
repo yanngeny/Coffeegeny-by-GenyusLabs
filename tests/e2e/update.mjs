@@ -19,7 +19,7 @@ const edit = (f, fn) => writeFileSync(f, fn(readFileSync(f, 'utf8')));
 function build(version, from = ROOT) {
   const src = join(TMP, `src-${version}`);
   mkdirSync(src);
-  for (const f of ['index.html', 'styles.css', 'manifest.webmanifest', 'sw.js', 'js', 'vendor', 'icons', 'scripts', 'package.json']) cpSync(join(from, f), join(src, f), { recursive: true });
+  for (const f of ['index.html', 'styles.css', 'manifest.webmanifest', 'sw.js', 'js', 'vendor', 'icons', 'decouvrir', 'scripts', 'package.json']) if (existsSync(join(from, f))) cpSync(join(from, f), join(src, f), { recursive: true });
   cpSync(MOCK, join(src, 'vendor/supabase.js'));
   edit(join(src, 'js/version.js'), (s) => s.replace(/VERSION = '[^']+'/, `VERSION = '${version}'`));
   // Chaque version marque aussi un autre fichier : un mélange de versions se verrait.
