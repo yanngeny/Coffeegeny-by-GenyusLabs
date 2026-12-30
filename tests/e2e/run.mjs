@@ -655,6 +655,14 @@ await scenario('poste avec moulin intégré, catalogue tenu par l’équipe', as
   await p.click('[data-act="gearpick"]');
   await p.clock.runFor(200);
   check((await p.inputValue('[data-in="s.machine"]')) === 'Lelit Anna PL41EM', 'nom corrigé');
+  // Recherche pendant la frappe : mots dans le désordre et faute ; un appui choisit et remplit la graduation.
+  await p.click('[data-in="s.grinder"]');
+  await p.keyboard.type('encor bara');
+  check(/Baratza Encore/.test(await text(p, '#gs-grinder')), 'propositions pendant la frappe');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/recherche.png` });
+  await p.click('#gs-grinder [data-act="gearpick"]');
+  await p.clock.runFor(200);
+  check((await p.inputValue('[data-in="s.grinder"]')) === 'Baratza Encore' && (await p.inputValue('[data-in="s.grind_max"]')) === '40', 'moulin choisi, graduation remplie');
   // Faute de frappe laissée telle quelle : reliée quand même à l'enregistrement, avec son vrai nom.
   await p.fill('[data-in="s.grinder"]', 'Baratza Encor');
   await p.locator('[data-in="s.grinder"]').blur();

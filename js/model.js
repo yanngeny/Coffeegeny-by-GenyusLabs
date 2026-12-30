@@ -499,29 +499,128 @@ export function findGear(catalog, kind, text) {
 const tokens = (s) => norm(s).split(' ').filter(Boolean);
 function editDistance(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
+  let before = [];
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const cur = [i];
     let best = i;
     for (let j = 1; j <= b.length; j++) {
       cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      // Deux lettres inversées (« Leilt ») : une seule faute.
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], before[j - 2] + 1);
       best = Math.min(best, cur[j]);
     }
     if (best > max) return max + 1;
+    before = prev;
     prev = cur;
   }
   return prev[b.length];
 }
-// Recherche pendant la frappe (« lelit an ») : les modèles qui contiennent tous les mots, les plus proches d'abord.
+// Mots de gamme qu'on lit sur la machine mais pas toujours dans le nom du catalogue (« Philips LatteGo 2200 » pour
+// « Philips Série 2200 ») : ils aident à classer, sans jamais empêcher de trouver.
+const GENERIC = /^(lattego|series?|seria|machine|moulin|cafe|coffee|automatique|expresso|espresso|broyeur|grains?|a|et|de|avec|the|noire?|inox|(19[89]|20[0-2])\d)$/;
+// Références de la plaque ou de la facture → nom du modèle. L'ordre compte (ECAM220 avant ECAM22).
+const REFS = [
+  [/ecam ?310/, 'delonghi magnifica evo next'],
+  [/ecam ?29\d/, 'delonghi magnifica evo'],
+  [/ecam ?220/, 'delonghi magnifica start'],
+  [/ecam ?22/, 'delonghi magnifica s'],
+  [/ecam ?350/, 'delonghi dinamica'],
+  [/ecam ?370/, 'delonghi dinamica plus'],
+  [/ecam ?450/, 'delonghi eletta explore'],
+  [/exam ?440/, 'delonghi rivelia'],
+  [/etam ?29/, 'delonghi autentica'],
+  [/ec ?9335/, 'delonghi la specialista'],
+  [/ec ?9355/, 'delonghi la specialista prestigio'],
+  [/ec ?9155/, 'delonghi la specialista arte'],
+  [/ec ?9255/, 'delonghi la specialista arte evo'],
+  [/ec ?9665/, 'delonghi la specialista maestro'],
+  [/ec ?685/, 'delonghi dedica'],
+  [/ec ?885/, 'delonghi dedica arte'],
+  [/ep ?(12|22|23|32|33)\d\d/, (m) => `philips serie ${m[1]}00`],
+  [/ep ?(43|54|55)\d\d/, (m) => `philips ${m[1]}00 series lattego`],
+  [/[bs]es ?87[05]/, 'sage barista express'],
+  [/[bs]es ?876/, 'sage barista express impress'],
+  [/[bs]es ?878/, 'sage barista pro'],
+  [/[bs]es ?880/, 'sage barista touch'],
+  [/[bs]es ?881/, 'sage barista touch impress'],
+  [/[bs]es ?920/, 'sage dual boiler'],
+  [/[bs]es ?450/, 'sage bambino'],
+  [/[bs]es ?500/, 'sage bambino plus'],
+].map(([re, to]) => [new RegExp(`\\b${re.source}`), to]);
+const refName = (text) => {
+  const s = norm(text);
+  for (const [re, to] of REFS) {
+    const m = s.match(re);
+    if (m) return typeof to === 'function' ? to(m) : to;
+  }
+  return '';
+};
+// À quel point un mot tapé se retrouve dans un modèle : 1 = mot exact, 0 = absent.
+function wordScore(w, g) {
+  if (g.words.includes(w)) return 1;
+  if (g.words.some((x) => x.startsWith(w))) return 0.9;
+  if (w.length < 2) return 0;
+  if (g.key.includes(w)) return 0.8;
+  if (w.length < 4 || /\d/.test(w)) return 0; // un chiffre de travers, c'est un autre modèle
+  const max = w.length >= 8 ? 2 : 1;
+  let d = max + 1;
+  // Mot entier, ou début d'un mot encore en train d'être tapé.
+  for (const x of g.words) for (const y of [x, x.slice(0, w.length), x.slice(0, w.length + 1)]) if (y.length > 2) d = Math.min(d, editDistance(w, y, max));
+  return d > max ? 0 : 0.7 - 0.1 * d;
+}
+const gearIndex = new WeakMap();
+function indexed(g) {
+  if (!gearIndex.has(g)) {
+    const brand = gearKey(g.brand);
+    const model = tokens(g.model);
+    gearIndex.set(g, { key: gearKey(gearLabel(g)), model: gearKey(g.model), brand, words: [...new Set([brand, ...tokens(g.brand), ...model, model.join('')])] });
+  }
+  return gearIndex.get(g);
+}
+// Recherche pendant la frappe : l'ordre des mots, les accents, les espaces, les fautes et les références de la plaque
+// ne gênent pas. S'il manque un mot au catalogue, on montre les modèles les plus proches plutôt que rien.
 export function gearSearch(catalog, kind, text, limit = 4) {
-  const words = tokens(text).map((w) => gearKey(w)).filter(Boolean);
-  if (words.join('').length < 2) return [];
   const all = gearKey(text);
-  return catalog
-    .filter((g) => g.kind === kind && g.verified !== false)
-    .map((g) => ({ g, k: gearKey(gearLabel(g)), m: gearKey(g.model) }))
-    .filter(({ k }) => words.every((w) => k.includes(w)) || k.includes(all))
-    .sort((a, b) => (b.k.startsWith(all) || b.m.startsWith(all)) - (a.k.startsWith(all) || a.m.startsWith(all)) || a.k.length - b.k.length || a.k.localeCompare(b.k))
+  if (all.length < 2) return [];
+  const ref = refName(text);
+  if (ref) {
+    const hits = gearSearch(catalog, kind, ref, limit);
+    if (hits.length) return hits;
+  }
+  const typed = tokens(text).map((w) => gearKey(w));
+  const main = typed.filter((w) => !GENERIC.test(w));
+  const words = main.length ? main : typed;
+  const extra = main.length ? typed.filter((w) => GENERIC.test(w)) : [];
+  const weight = (w) => (/\d/.test(w) ? 2 : w.length < 3 ? 0.3 : 1);
+  const total = words.reduce((n, w) => n + weight(w), 0);
+  const rows = [];
+  for (const g of catalog) {
+    if (g.kind !== kind || g.verified === false) continue;
+    const x = indexed(g);
+    let sum = 0;
+    let found = 0;
+    let own = false; // un vrai mot du modèle, pas seulement la marque
+    for (const w of words) {
+      const p = wordScore(w, x);
+      if (!p) continue;
+      sum += p * weight(w);
+      found += weight(w);
+      if (w.length > 2 && !wordScore(w, { words: [x.brand, ...tokens(g.brand)], key: x.brand })) own = true;
+    }
+    const joined = x.key.includes(all);
+    const full = joined || found > total - 0.01;
+    if (!full && !(own && found >= total / 2)) continue;
+    let score = joined ? 1 : sum / total;
+    if (x.key === all || x.model === all) score += 1;
+    else if (x.key.startsWith(all) || x.model.startsWith(all)) score += 0.3;
+    for (const w of extra) if (wordScore(w, x) >= 0.9) score += 0.05;
+    rows.push({ g, full, score, key: x.key });
+  }
+  const some = rows.some((r) => r.full);
+  return rows
+    .filter((r) => r.full || !some)
+    .sort((a, b) => Math.round((b.score - a.score) * 50) || a.key.length - b.key.length || a.key.localeCompare(b.key))
     .slice(0, limit)
     .map(({ g }) => g);
 }
@@ -529,6 +628,14 @@ export function gearSuggest(catalog, kind, text) {
   const k = gearKey(text);
   if (!k || k.length < 4 || findGear(catalog, kind, text)) return null;
   const list = catalog.filter((g) => g.kind === kind && g.verified !== false);
+  // 0. Une référence de la plaque (« EP2231 »), ou un mot de gamme en trop (« Philips LatteGo 2200 »).
+  const all = tokens(text);
+  const kept = all.filter((w) => !GENERIC.test(w));
+  for (const less of [refName(text), kept.length && kept.length < all.length ? kept.join(' ') : '']) {
+    if (!less || gearKey(less) === k) continue;
+    const g = findGear(list, kind, less) || gearSuggest(list, kind, less);
+    if (g) return g;
+  }
   // 1. Tous les mots tapés se retrouvent dans le nom du catalogue, dont un assez parlant (un code avec des chiffres
   //    ou un mot de 5 lettres et plus) : on garde le nom le plus court qui les contient.
   const words = tokens(text).map((w) => gearKey(w)).filter(Boolean);

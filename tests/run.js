@@ -206,6 +206,28 @@ t('catalogue : tolérance aux mots oubliés et aux fautes de frappe', () => {
   assert.equal(s('grinder', 'DF54'), null); // nom exact : pas de suggestion
 });
 
+t('catalogue : mots de gamme en trop (« LatteGo 2200 »)', () => {
+  const C = [['Philips', 'Série 2200'], ['Philips', 'Série 3200'], ['Philips', '4300 Series LatteGo'], ['De’Longhi', 'La Specialista'], ['De’Longhi', 'La Specialista Arte']]
+    .map(([brand, model], i) => ({ id: `g${i}`, kind: 'machine', brand, model, verified: true }));
+  const names = (x) => gearSearch(C, 'machine', x).map((g) => g.model);
+  assert.deepEqual(names('Philips LatteGo 2200'), ['Série 2200']);
+  assert.deepEqual(names('Philips 2200 series'), ['Série 2200']);
+  assert.deepEqual(names('LatteGo'), ['4300 Series LatteGo']); // seul, le mot compte
+  assert.equal(names('Delonghi La Specialista')[0], 'La Specialista');
+  assert.equal(gearSuggest(C, 'machine', 'Philips LatteGo 2200')?.model, 'Série 2200');
+  assert.equal(gearSuggest(C, 'machine', 'Philips LatteGo'), C[2]);
+  assert.equal(gearSuggest(C, 'machine', 'Machine expresso'), null);
+  // Références, ordre des mots, fautes, lettres inversées, mot inconnu du catalogue.
+  assert.equal(names('EP2231/40')[0], 'Série 2200');
+  assert.equal(gearSuggest(C, 'machine', 'EC9335.M')?.model, 'La Specialista');
+  assert.equal(names('specialista delongi')[0], 'La Specialista');
+  assert.equal(names('Specailista')[0], 'La Specialista');
+  assert.equal(names('Specialista rouge 2022')[0], 'La Specialista'); // l’année ne compte pas
+  assert.equal(names('De’Longhi Specialista rouge')[0], 'La Specialista');
+  assert.deepEqual(names('Philips 9999'), [], 'la marque seule ne suffit pas');
+  assert.deepEqual(names('Cecotec'), []);
+});
+
 t('méthode V60 : champs du pour-over, étapes guidées', () => {
   const m = methodOf('m-v60');
   assert.equal(m.name, 'V60');

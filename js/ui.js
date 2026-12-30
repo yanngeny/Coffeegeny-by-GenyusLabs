@@ -523,7 +523,7 @@ function wizResults(kind) {
   const row = (label, on) => `<button class="wrow ${on ? 'on' : ''}" data-act="wzpick" data-v="${E(label)}" aria-pressed="${on}"><span class="grow2">${E(label)}</span>${on ? ic('check') : ''}</button>`;
   if (picked) return row(picked, true);
   if (q.length < 2) return '';
-  const L = gearSearch(D().catalog, kind, q).map(gearLabel);
+  const L = gearSearch(D().catalog, kind, q, 6).map(gearLabel);
   return `${L.map((x) => row(x, false)).join('')}<button class="wrow other" data-act="wzpick" data-v="${E(q)}">${L.length ? t('Pas dans la liste ? Garder « {x} »', { x: E(q) }) : t('Garder « {x} »', { x: E(q) })}</button>`;
 }
 const wizSearch = (kind, label, ph) => `<label class="search wsearch">${ic('search')}<input type="search" data-in="wz.q_${kind}" value="${E(U.wiz.q[kind])}" placeholder="${E(ph)}" aria-label="${label}" autocomplete="off"></label><div class="wlist" id="wzres">${wizResults(kind)}</div>`;
@@ -1806,8 +1806,23 @@ ${F.id ? `<button class="btn sec" data-act="sheet" data-v="share">${ic('share')}
 ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic('trash')}${t('Supprimer la recette')}</button>` : ''}`;
 }
 
-// Modèles du catalogue commun proposés à la saisie ; un modèle inconnu peut y être ajouté à l'enregistrement.
-const gearList = (kind, id) => `<datalist id="${id}">${D().catalog.filter((g) => g.kind === kind && g.verified !== false).map((g) => `<option value="${E(gearLabel(g))}">`).join('')}</datalist>`;
+// Modèles du catalogue commun proposés sous le champ ; un modèle inconnu peut quand même être gardé.
+function gearHits(kind) {
+  const v = String(U.form[kind] || '').trim();
+  if (v.length < 2 || findGear(D().catalog, kind, v)) return '';
+  return gearSearch(D().catalog, kind, v, 5).map((g) => `<button type="button" class="wrow" data-act="gearpick" data-v="${kind}" data-g="${E(gearLabel(g))}"><span class="grow2">${E(gearLabel(g))}</span></button>`).join('');
+}
+// Une correction déjà proposée (« tu voulais dire… ») remplace la liste.
+const gearBox = (kind) => `<div class="wlist" id="gs-${kind}">${gearSuggest(D().catalog, kind, U.form[kind]) ? '' : gearHits(kind)}</div>`;
+// Moulin choisi dans le catalogue : ses caractéristiques connues remplissent la graduation laissée vide.
+function gearFill(F) {
+  const g = findGear(D().catalog, 'grinder', formGrinder(F));
+  if (!g) return;
+  if (g.stepless !== null && g.stepless !== undefined) F.grind_stepless = g.stepless;
+  if (!g.stepless && g.grind_step) F.grind_step = fr(Number(g.grind_step), 2);
+  if (g.grind_min !== null && g.grind_max !== null && F.grind_min === '' && F.grind_max === '') Object.assign(F, { grind_min: fr(Number(g.grind_min), 2), grind_max: fr(Number(g.grind_max), 2) });
+  if (g.coarser_up !== null && g.coarser_up !== undefined) F.coarser_up = g.coarser_up;
+}
 // Nom du moulin saisi dans le formulaire de poste : celui de la machine quand le moulin y est intégré.
 const blankCoffee = () => ({ id: null, name: '', roaster: '', country: '', region: '', process: '', altitude: '', sca: '', variety: '', roast: '', species: '', profile: '', notes: '', decaf: false, roast_date: '', bag_weight: '', price: '', producer: '', lot: '', harvest: '', blend: [], photo: '', photoChanged: false, status: 'active', more: false, scanned: [] });
 const formGrinder = (F) => (F.grinder_builtin ? F.machine : F.grinder);
@@ -1826,9 +1841,9 @@ function setupForm() {
   const F = U.form;
   return `${topBack(t(F.id ? 'Poste café' : 'Nouveau poste'))}
 ${field(t('Nom du poste'), 's.name', F.name, { wide: true, ph: t('Cuisine') })}
-${field(t('Machine'), 's.machine', F.machine, { wide: true, ph: 'Lelit Anna PL41EM', list: 'machines' })}${gearList('machine', 'machines')}
+${field(t('Machine'), 's.machine', F.machine, { wide: true, ph: 'Lelit Anna PL41EM' })}${gearBox('machine')}
 <label class="chk"><input type="checkbox" data-in="s.grinder_builtin" ${F.grinder_builtin ? 'checked' : ''}> ${t('Moulin intégré à la machine')}</label>
-${F.grinder_builtin ? `<span class="sm">${t('Le moulin de la machine se règle comme un moulin à part : indique ses crans et sa graduation ci-dessous.')}</span>` : `${field(t('Moulin'), 's.grinder', F.grinder, { wide: true, ph: 'DF DF54', list: 'grinders' })}${gearList('grinder', 'grinders')}`}
+${F.grinder_builtin ? `<span class="sm">${t('Le moulin de la machine se règle comme un moulin à part : indique ses crans et sa graduation ci-dessous.')}</span>` : `${field(t('Moulin'), 's.grinder', F.grinder, { wide: true, ph: 'DF DF54' })}${gearBox('grinder')}`}
 ${gearNote(F)}
 <div class="chips"><button class="chip ${F.grind_stepless ? '' : 'on'}" data-act="stepless" data-v="">${t('À crans')}</button><button class="chip ${F.grind_stepless ? 'on' : ''}" data-act="stepless" data-v="1">${t('Sans cran (stepless)')}</button></div>
 ${F.grind_stepless ? `<span class="sm">${t('Réglage continu : précision au dixième.')}${helpBtn('grinder')}</span>` : field(t('Taille d’un cran'), 's.grind_step', F.grind_step, { wide: true, mode: 'decimal', ph: '0,5', help: 'grinder' })}
@@ -2645,7 +2660,11 @@ const ACT = {
   },
   gearpick: (v, el) => {
     if (!U.form) return;
-    U.form[v === 'grinder' ? 'grinder' : 'machine'] = el.dataset.g;
+    const kind = v === 'grinder' ? 'grinder' : 'machine';
+    U.form[kind] = el.dataset.g;
+    const box = document.querySelector(`[data-in="s.${kind}"]`);
+    if (box) box.value = el.dataset.g; // sinon le champ quitté remettrait le texte tapé
+    if (kind === 'grinder' || U.form.grinder_builtin) gearFill(U.form);
   },
   pumprec: () => {
     stopPump();
@@ -3520,7 +3539,11 @@ function onInput(el) {
       }
     }
   }
-  else if (ns === 'c' || ns === 's' || ns === 'f') U.form[key] = v;
+  else if (ns === 'c' || ns === 's' || ns === 'f') {
+    U.form[key] = v;
+    const box = ns === 's' && document.getElementById(`gs-${key}`);
+    if (box) box.innerHTML = gearHits(key);
+  }
   else if (ns === 'fp') {
     U.form.params[key] = v;
     // Ratio de la recette mis à jour pendant la saisie de la dose, de l'eau ou du poids en tasse.
@@ -3627,16 +3650,8 @@ async function onChange(el) {
     return flash(t('Nom du foyer mis à jour'));
   }
   onInput(el);
-  // Moulin choisi dans le catalogue : ses caractéristiques connues remplissent la graduation laissée vide.
   if (k === 's.grinder' || k === 's.machine' || k === 's.grinder_builtin') {
-    const F = U.form;
-    const g = (k === 's.grinder' || (F.grinder_builtin && k !== 's.grinder')) && findGear(D().catalog, 'grinder', formGrinder(F));
-    if (g) {
-      if (g.stepless !== null && g.stepless !== undefined) F.grind_stepless = g.stepless;
-      if (!g.stepless && g.grind_step) F.grind_step = fr(Number(g.grind_step), 2);
-      if (g.grind_min !== null && g.grind_max !== null && F.grind_min === '' && F.grind_max === '') Object.assign(F, { grind_min: fr(Number(g.grind_min), 2), grind_max: fr(Number(g.grind_max), 2) });
-      if (g.coarser_up !== null && g.coarser_up !== undefined) F.coarser_up = g.coarser_up;
-    }
+    if (k === 's.grinder' || U.form.grinder_builtin) gearFill(U.form);
     return render();
   }
   if (el.type === 'checkbox' || el.type === 'date') render();
@@ -3723,6 +3738,10 @@ export function init(el) {
       flash(err?.message || t('Une erreur est survenue'));
     }
     render();
+  });
+  // Toucher une proposition ne ferme pas le champ avant que l'appui compte.
+  el.addEventListener('mousedown', (e) => {
+    if (e.target.closest?.('[data-act="gearpick"]')) e.preventDefault();
   });
   el.addEventListener('input', (e) => {
     if (e.target.closest('[data-in]')) onInput(e.target);

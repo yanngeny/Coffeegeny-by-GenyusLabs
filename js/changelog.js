@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.45.0',
+    fr: { title: 'une recherche de matériel bien meilleure', notes: ['La recherche de machine et de moulin comprend les fautes de frappe, les mots dans le désordre et beaucoup de références comme EP2231 ou EC9335.', 'Dans Postes café, les modèles s’affichent aussi pendant la frappe.', 'Les De’Longhi Autentica et Magnifica Evo Next sont dans la liste.', 'Pour plusieurs De’Longhi et Philips, la graduation du moulin intégré est déjà remplie.'] },
+    en: { title: 'a much better gear search', notes: ['The machine and grinder search handles typos, words in any order and many reference numbers such as EP2231 or EC9335.', 'In Coffee setups, models also show up as you type.', 'De’Longhi Autentica and Magnifica Evo Next are in the list.', 'For several De’Longhi and Philips machines, the built-in grinder’s scale is already filled in.'] },
+  },
+  {
     v: '2.44.0',
     fr: { title: 'le programme du comptoir', notes: ['Administrateurs : le torréfacteur de la semaine se prépare maintenant plusieurs semaines à l’avance, dans un programme où l’on voit les semaines libres.'] },
     en: { title: 'the counter’s schedule', notes: ['Admins: the roaster of the week can now be prepared several weeks ahead, in a schedule that shows the free weeks.'] },
