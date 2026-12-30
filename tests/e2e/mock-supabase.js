@@ -60,6 +60,7 @@
     await new Promise((r) => setTimeout(r, 30));
     const u = session?.user.id;
     const prof = DB.profiles.find((p) => p.id === u);
+    if (name === 'count_event') { (window.__counts ||= []).push(a.p_event); return { data: null, error: null }; }
     if (name === 'create_household') {
       const h = { id: uid(), name: a.p_name || 'Mon foyer', invite_code: 'K7Q2M9PXAB3D', created_by: u };
       DB.households.push(h); DB.household_members.push({ household_id: h.id, user_id: u, role: 'owner' }); prof.household_id = h.id;

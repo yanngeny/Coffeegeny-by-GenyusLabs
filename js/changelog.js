@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.48.0',
+    fr: { title: 'une démo qui va jusqu’au bout', notes: ['La démo montre maintenant la tasse du lendemain, une fois le conseil suivi, et ce que l’appli sait faire d’autre. Pour la revoir : tout en bas des réglages.', 'L’appli compte combien de fois par jour la démo est ouverte : des totaux, sans rien sur toi. La politique de confidentialité le précise.'] },
+    en: { title: 'a demo that goes all the way', notes: ['The demo now shows the next day’s cup, once the advice is followed, and what else the app can do. To watch it again: at the very bottom of the settings.', 'The app counts how many times a day the demo is opened: totals, with nothing about you. The privacy policy says so.'] },
+  },
+  {
     v: '2.47.0',
     fr: { title: 'une page pour présenter l’appli', notes: ['Tu veux montrer Coffeegeny à quelqu’un ? Une page explique tout en deux minutes : https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/decouvrir/'] },
     en: { title: 'a page to introduce the app', notes: ['Want to show Coffeegeny to someone? One page explains it all in two minutes: https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/decouvrir/en/'] },

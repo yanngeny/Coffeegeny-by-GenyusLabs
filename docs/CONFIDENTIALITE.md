@@ -1,6 +1,6 @@
 # Politique de confidentialité de Coffeegeny
 
-Mise à jour le 20 décembre 2026. Ce texte est aussi affiché dans l’appli (Réglages › Mes données › Confidentialité).
+Mise à jour le 31 décembre 2026. Ce texte est aussi affiché dans l’appli (Réglages › Mes données › Confidentialité).
 
 ## Qui est responsable de tes données
 
@@ -8,7 +8,7 @@ Coffeegeny est édité par Yann GENY (GenyusLabs), responsable du traitement. Po
 
 ## Ce que l’appli enregistre
 
-Ton adresse e-mail et ton prénom (pour ton compte), ou les informations transmises par Google si tu te connectes avec Google (adresse e-mail, nom). Tes postes café, cafés, recettes et tasses (réglages, temps, dégustation, notes). Rien d’autre : ni position, ni contacts, ni publicité, ni mesure d’audience.
+Ton adresse e-mail et ton prénom (pour ton compte), ou les informations transmises par Google si tu te connectes avec Google (adresse e-mail, nom). Tes postes café, cafés, recettes et tasses (réglages, temps, dégustation, notes). Rien d’autre : ni position, ni contacts, ni publicité, ni pistage. Avant l’inscription, l’appli compte seulement combien de fois par jour la première page, la démo et la création de compte sont ouvertes : des totaux, sans rien qui permette de te reconnaître.
 
 ## Pourquoi
 

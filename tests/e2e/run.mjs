@@ -1379,6 +1379,7 @@ await scenario('présentation : le lien ouvre la démo', async () => {}, {
   query: '?go=demo',
   start: async (p) => {
     check((await screen(p)) === 'demo1' && !/go=/.test(p.url()), `${await screen(p)} ${p.url()}`);
+    check((await p.evaluate(() => window.__counts.join())) === 'link,demo', 'compteurs');
     await p.goBack();
     await p.clock.runFor(500);
     check((await screen(p)) === 'auth', 'Retour : première page');
@@ -1521,6 +1522,10 @@ const demo = async (p, shot) => {
   await tick();
   check(/Affine la mouture à 17/.test(await text(p, 'main')) && /trop acide/.test(await text(p, 'main')), 'démo : conseil');
   await shot('demo-4');
+  await p.click('main .btn.big');
+  await tick();
+  check((await screen(p)) === 'demo5' && /29,1/.test(await text(p, 'main')), 'démo : la tasse du lendemain');
+  await shot('demo-5');
 };
 await scenario(
   'premiers pas : démo avant le compte, quatre questions, première tasse',
@@ -1595,6 +1600,8 @@ await scenario(
       await p.click('.btn.big');
       await p.clock.runFor(300);
       check((await screen(p)) === 'auth' && (await p.locator('[data-in="a.name"]').count()) === 1, 'création de compte après la démo');
+      const counts = await p.evaluate(() => window.__counts.join());
+      check(counts === 'home,demo,demo_end,signup', `compteurs : ${counts}`);
     },
   },
 );
@@ -1605,7 +1612,7 @@ await scenario(
     await demo(p, async () => {});
     await p.goBack();
     await tick();
-    check((await screen(p)) === 'demo3', `Retour dans la démo : ${await screen(p)}`);
+    check((await screen(p)) === 'demo4', `Retour dans la démo : ${await screen(p)}`);
     await p.click('[data-act="demoskip"]');
     await tick();
     check((await screen(p)) === 'household', 'accueil après la démo');

@@ -417,6 +417,7 @@ ${U.hh.open ? `<div class="card col">${field(t('Code d’invitation reçu'), 'h.
 
 /* ---------- démo : une fausse tasse, sans compte ni donnée enregistrée ---------- */
 const DEMO_SEEN = 'coffeegeny.demo';
+const DEMO_STEPS = 5;
 const demoSeen = () => {
   try {
     return localStorage.getItem(DEMO_SEEN) === '1';
@@ -434,6 +435,7 @@ function startDemo(from) {
   } catch {
     /* ignore */
   }
+  if (!from) supa.countEvent('demo');
   U.demo = { from, taste: { acidity: 4, bitterness: 1, body: 1 }, rating: 2 };
   U.screen = 'demo1';
 }
@@ -441,6 +443,7 @@ function demoGo(n) {
   clearInterval(demoTick);
   if (n < 1) return endDemo(true);
   U.screen = `demo${n}`;
+  if (n === DEMO_STEPS && !U.demo.from) supa.countEvent('demo_end');
   if (n !== 2) return;
   // Chrono accéléré : 20,6 s en 2,5 s environ, puis il s'arrête là.
   U.demo.secs = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? DEMO_PARAMS.time : 0;
@@ -464,6 +467,7 @@ function endDemo(back) {
   else {
     U.screen = 'auth';
     U.auth.mode = back ? 'start' : 'up';
+    if (!back) supa.countEvent('signup');
   }
 }
 // Espace insécable avant ? ! : » : le signe ne part pas seul à la ligne.
@@ -473,7 +477,7 @@ function demoScreen() {
   const n = +U.screen.slice(4);
   const m = methodOf('m-espresso');
   const X = U.demo;
-  const top = `<div class="wprog" role="img" aria-label="${t('Étape {i} sur {n}', { i: n, n: 4 })}">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div><div class="line"><span class="dtag">${t('Café d’exemple')}</span><button class="lnk" data-act="demoskip">${t('Passer la démo')}</button></div>`;
+  const top = `<div class="wprog" role="img" aria-label="${t('Étape {i} sur {n}', { i: n, n: DEMO_STEPS })}">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div><div class="line"><span class="dtag">${t('Café d’exemple')}</span>${n < DEMO_STEPS ? `<button class="lnk" data-act="demoskip">${t('Passer la démo')}</button>` : ''}</div>`;
   if (n === 1)
     return `${top}<div class="coffee-pick dcoffee"><span class="cname"><b>Kayanza</b></span><span class="sm">${'Brûlerie Colibri Bleu'}</span></div>
 <div class="recipe-big"><span class="big">${E(headline(m, DEMO_PARAMS))}</span><span class="sub">DF54 <b>18</b> · ${t('cible')} <b>25–33 s</b></span></div>
@@ -489,10 +493,24 @@ ${TASTE.filter(([k]) => k in X.taste).map(([k, l]) => `<label class="taste"><spa
 ${coach(t('Note seulement ce qui t’a marqué. <b>Trop acide ?</b> C’est tout ce qu’il faut à l’appli.'), 'up')}
 <div class="stars" role="radiogroup" aria-label="${t('Note globale')}">${[1, 2, 3, 4, 5].map((i) => `<button class="star ${X.rating >= i ? 'on' : ''}" data-act="demorate" data-v="${i}" role="radio" aria-checked="${X.rating === i}" aria-label="${tn(i, '{n} étoile', '{n} étoiles')}">★</button>`).join('')}</div>
 <div class="grow"></div><button class="btn big" data-act="demogo" data-v="4">${ic('check')}${t('Enregistrer')}</button>`;
-  return `${top}<h1>${t('Ta prochaine tasse est déjà réglée')}</h1>
+  if (n === 4)
+    return `${top}<h1>${t('Ta prochaine tasse est déjà réglée')}</h1>
 <div class="card adv"><b>${t('Affine la mouture à {g}', { g: 17 })}</b>${nextVisual({ kind: 'grind', grind: 17, dir: 'finer' }, { params: DEMO_PARAMS }, m, DEMO_SETUP)}<span class="sm">${X.taste.acidity >= 3 ? t('Trop rapide et trop acide : une mouture plus fine ralentit l’eau et adoucit la tasse.') : t('Trop rapide : une mouture plus fine ralentit l’eau et donne plus de corps.')}</span></div>
 ${coach(t('Un seul changement à la fois, calculé sur <b>tes</b> tasses et <b>ton</b> moulin.'), 'up')}
-<div class="grow"></div><button class="btn big" data-act="demoskip">${X.from === 'settings' ? t('Terminer') : t('À toi : installe ton matériel')}</button><button class="lnk" data-act="demogo" data-v="1">${t('Revoir la démo')}</button>`;
+<div class="grow"></div><button class="btn big" data-act="demogo" data-v="5">${ic('cup')}${t('Voir la tasse du lendemain')}</button>`;
+  // Le lendemain : la tasse réussie, puis ce que l'appli fait d'autre, en trois lignes.
+  const cup = (label, grind, time, stars, cls) => `<div class="dcup ${cls}"><span class="sm">${label}</span><b>${E(fmtTime(time))}</b><span class="sm">${t('mouture')} ${grind}</span><span class="dstars" role="img" aria-label="${tn(stars, '{n} étoile', '{n} étoiles')}">${'★'.repeat(stars)}<i>${'★'.repeat(5 - stars)}</i></span></div>`;
+  const more = [
+    ['camera', t('La fiche remplie depuis une photo')],
+    ['users', t('Les recettes faites avec ton moulin')],
+    ['info', t('De l’aide quand une tasse résiste')],
+  ];
+  const end = X.from === 'settings' ? t('Terminer') : X.from ? t('À toi : installe ton matériel') : t('Créer mon compte gratuit');
+  return `${top}<h1>${t('Le lendemain, c’est réussi')}</h1>
+<div class="card dcups">${cup(t('Hier'), 18, DEMO_PARAMS.time, 2, '')}${ic('right')}${cup(t('Aujourd’hui'), 17, 29.1, 5, 'good')}</div>
+<p class="sm">${t('Dans la cible, plus douce, et la recette est gardée pour demain.')}</p>
+<div class="card dmore"><span class="over">${t('Et aussi')}</span>${more.map(([i, x]) => `<div>${ic(i)}<span>${x}</span></div>`).join('')}</div>
+<div class="grow"></div><button class="btn big" data-act="demoskip">${end}</button>${X.from ? '' : `<span class="sm ctr">${t('Puis quatre questions, et ton café est prêt.')}</span>`}<button class="lnk" data-act="demogo" data-v="1">${t('Revoir la démo')}</button>`;
 }
 
 /* ---------- premiers pas : quatre questions ---------- */
@@ -2181,7 +2199,7 @@ function renderNow() {
     }
   }
   let html;
-  const screens = { demo1: demoScreen, demo2: demoScreen, demo3: demoScreen, demo4: demoScreen, wiz: wizScreen, cafe: cafePage, sosr: sosReplyScreen, comptoir: comptoirScreen, cafes: cafesScreen, loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
+  const screens = { demo1: demoScreen, demo2: demoScreen, demo3: demoScreen, demo4: demoScreen, demo5: demoScreen, wiz: wizScreen, cafe: cafePage, sosr: sosReplyScreen, comptoir: comptoirScreen, cafes: cafesScreen, loading: () => `<div class="auth">${logo(64)}<p class="sm">${t('Chargement…')}</p></div>`, auth: authScreen, household: householdScreen, matin, chrono, result, done, history, settings, coffee: coffeeForm, recipe: recipeForm, setup: setupForm, privacy, compare: compareScreen, stats: statsScreen, import: importScreen };
   viewOf = (name) => screens[name]();
   try {
     html = (screens[U.screen] || (setPage() ? settings : matin))();
@@ -2417,7 +2435,10 @@ const ACT = {
   more: () => (U.more = true),
 
   // connexion
-  amode: (v) => Object.assign(U.auth, { mode: v, info: t('') }),
+  amode: (v) => {
+    if (v === 'up') supa.countEvent('signup');
+    Object.assign(U.auth, { mode: v, info: t('') });
+  },
   google: () => busy(() => supa.signInGoogle()),
   signin: () =>
     busy(async () => {
@@ -3766,7 +3787,10 @@ async function enter(session) {
     U.stack = [];
     U.screen = 'auth';
     // Lien de la page « Découvrir » : la démo s'ouvre directement.
-    if (openAt === 'demo') startDemo('');
+    if (openAt === 'demo') {
+      supa.countEvent('link');
+      startDemo('');
+    } else if (!openAt && !U.cafe && !U.sosr && U.auth.mode === 'start') supa.countEvent('home');
     if (openAt === 'privacy') go('privacy');
     openAt = '';
     return render();

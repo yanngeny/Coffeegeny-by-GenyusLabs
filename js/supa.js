@@ -13,6 +13,18 @@ export const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 
 import { t } from './i18n.js';
 
+// Compteurs de la première page et de la démo : des totaux par jour, sans rien sur la personne (voir demo_stats).
+// Une fois par ouverture de l'appli, et sans jamais gêner : hors ligne ou en cas d'erreur, tant pis.
+const counted = new Set();
+export function countEvent(name) {
+  if (counted.has(name)) return;
+  counted.add(name);
+  sb.rpc('count_event', { p_event: name }).then(
+    () => {},
+    () => {},
+  );
+}
+
 // Sur le web, retour sur la page même (https://yanngeny.github.io/Coffeegeny-by-GenyusLabs/), sans ses
 // paramètres : l'adresse doit figurer dans les Redirect URLs de Supabase (voir docs/CONFIGURATION.md).
 const redirect = () => window.location.origin + window.location.pathname;

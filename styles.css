@@ -571,6 +571,18 @@ label.chk.left input{margin-top:2px;flex:none}
 .coach.down{margin-bottom:12px}
 .coach.down::after{bottom:-7px}
 .coach.up::after{top:-7px;left:22%}
+.dcups{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;text-align:center}
+.dcups>.ic{color:var(--muted)}
+.dcup{display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:16px;padding:14px 6px}
+.dcup b{font-size:26px;font-weight:800;line-height:1.2;color:var(--muted)}
+.dcup.good{background:var(--ok-soft)}
+.dcup.good b{color:var(--ok)}
+.dcup.good .sm{color:var(--ok)}
+.dstars{color:#c98a00;font-size:17px;letter-spacing:1px}
+.dstars i{color:var(--line);font-style:normal}
+.dmore{display:flex;flex-direction:column;gap:14px}
+.dmore div{display:flex;align-items:center;gap:14px;font-size:16px;line-height:1.35}
+.dmore .ic{color:var(--brand)}
 .whead{display:flex;align-items:center;gap:12px}
 .whead .lnk{padding:0;min-height:44px;font-size:15px}
 .s-wiz h1{font-size:28px;letter-spacing:-.5px}
