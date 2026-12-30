@@ -224,7 +224,8 @@ export function goBack() {
     return true;
   }
   if (U.sheet) {
-    U.sheet = '';
+    if (U.sheet === 'pubask') ACT.pubno();
+    else U.sheet = '';
     render();
     return true;
   }
@@ -283,17 +284,28 @@ const refreshNotif = () =>
       render();
     }
   });
-const NOTIF_SEEN = 'coffeegeny.notif.asked';
-function notifBanner() {
-  let seen = false;
+// Fenêtre « Être prévenu ? » : aux premiers lancements, une fois par jour et trois fois au plus. Sur iPhone, seulement
+// une fois l'appli installée (avant, le téléphone ne le permet pas : c'est la fenêtre d'installation qui s'affiche).
+const NOTIF_ASK = 'coffeegeny.notif.ask.v1';
+function notifAsk() {
   try {
-    seen = localStorage.getItem(NOTIF_SEEN) === '1';
+    return JSON.parse(localStorage.getItem(NOTIF_ASK)) || {};
+  } catch {
+    return {};
+  }
+}
+function notifAsked(patch) {
+  try {
+    localStorage.setItem(NOTIF_ASK, JSON.stringify({ ...notifAsk(), ...patch }));
   } catch {
     /* ignore */
   }
-  if (U.notif !== 'prompt' || seen) return '';
-  return `<div class="note notif">${ic('clock')}<span>${t('Autorise les notifications pour recevoir tes rappels : café prêt après son repos, café qui vieillit, paquet presque vide, cold brew prêt.')}</span><div class="chips"><button class="chip on" data-act="notifask">${t('Autoriser')}</button><button class="chip" data-act="notiflater">${t('Plus tard')}</button></div></div>`;
 }
+const notifSheet = () =>
+  sheetWrap(t('Activer les notifications'), `<div class="pa-h"><h2>${nb(t('On te prévient au bon moment ?'))}</h2><p class="sm">${t('Quelques notifications utiles, jamais plus.')}</p></div>
+<div class="card col nwhy">${[['bean', t('Ton café a fini son repos, ou commence à vieillir')], ['calendar', t('Ton paquet est presque vide')], ['cup', t('Le lundi, le nouveau café de la semaine')]].map(([k, l]) => `<span>${ic(k)}${l}</span>`).join('')}</div>
+<span class="sm">${t('Tu peux changer d’avis dans Réglages, Rappels.')}</span>
+<button class="btn" data-act="notifask">${ic('bell')}${t('Activer les notifications')}</button><button class="btn sec" data-act="closesheet">${t('Plus tard')}</button>`);
 const notifStatus = () =>
   ({
     granted: `<span class="sm ok">${ic('check')} ${t('Notifications autorisées.')}</span>`,
@@ -582,7 +594,7 @@ function matin() {
   const d = D();
   const setup = currentSetup();
   // L'essentiel seulement : le poste n'est rappelé que s'il y en a plusieurs.
-  const head = `${D().setups.length > 1 && setup ? `<span class="sm mhead">${E(setup.name)}</span>` : ''}${offlineBar()}${notifBanner()}${sosBanner()}`;
+  const head = `${D().setups.length > 1 && setup ? `<span class="sm mhead">${E(setup.name)}</span>` : ''}${offlineBar()}${sosBanner()}`;
   if (!setup) {
     return `${head}<div class="empty-wrap"><div class="card empty"><b>${t('Décris ton coin café')}</b><span class="sm">${t('Quatre questions courtes et ton premier café est prêt à être lancé.')}</span><button class="btn" data-act="wzstart">${t('C’est parti')}</button></div></div>`;
   }
@@ -1074,7 +1086,7 @@ ${showOld ? `<div class="slist">${old.map((c) => `<button class="srow" data-act=
 }
 
 /* ---------- le comptoir ---------- */
-const freshCpt = () => ({ me: undefined, published: new Set(), admin: false, spot: null, rows: null, more: false, only: false, q: '', gear: '', people: null, who: null, loading: false, err: '', at: 0, handle: '', pending: null, adm: null });
+const freshCpt = () => ({ me: undefined, published: new Set(), admin: false, spot: null, rows: null, more: false, only: false, q: '', gear: '', people: null, who: null, loading: false, err: '', at: 0, handle: '', pending: null, adm: null, news: false, newsAt: 0 });
 U.cpt = freshCpt();
 let mineLoad = null;
 // Mon pseudo et mes tasses publiées : demandés une fois, quand ça sert.
@@ -1105,12 +1117,41 @@ async function loadComptoir({ more = false, force = false } = {}) {
       needMine();
       const [spot, rows] = await Promise.all([cpt.spotlight(), cpt.feed({ following: C.only })]);
       Object.assign(C, { spot: spot || null, rows, more: rows.length === cpt.PAGE, at: Date.now() });
+      if (!C.only && U.screen === 'comptoir') {
+        cpt.seenAll(D().user.id, rows, spot);
+        C.news = false;
+      }
     }
   } catch (e) {
     C.err = e.message;
   }
   C.loading = false;
   if (U.screen === 'comptoir') render();
+}
+// Du nouveau au comptoir ? Demandé à l'ouverture, puis au retour dans l'appli, un quart d'heure au moins entre deux.
+async function checkNews() {
+  const C = U.cpt;
+  if (!D().user || U.screen === 'comptoir' || Date.now() - C.newsAt < 900000) return;
+  C.newsAt = Date.now();
+  try {
+    const [spot, rows] = await Promise.all([cpt.spotlight(), cpt.feed({ limit: 5 })]);
+    if (U.cpt !== C || U.screen === 'comptoir') return;
+    const uid = D().user.id;
+    C.spot = spot || null;
+    C.news = cpt.hasNews(uid, rows, spot);
+    const free = U.screen === 'matin' && !U.sheet && !U.ask && !U.cal && !U.demo && !U.cafe && !U.sosr;
+    // Première ouverture de la semaine : le nouveau café, une seule fois. Pas avant la première tasse d'un nouveau venu.
+    if (spot && !cpt.weekSeen(uid, spot.id) && D().brews.some((b) => b.user_id === uid)) {
+      if (!free) return void (C.newsAt = 0); // une autre fenêtre est ouverte : au prochain retour dans l'appli
+      cpt.setWeekSeen(uid, spot.id);
+      installShown = true; // pas deux fenêtres à la suite
+      U.sheet = 'week';
+      return render();
+    }
+    if (C.news && free) render();
+  } catch {
+    C.newsAt = 0;
+  }
 }
 let findTimer;
 let findNo = 0;
@@ -1137,21 +1178,35 @@ const AVC = ['#2f6b5e', '#8a4b9a', '#b4552d', '#33628f', '#7a6a1c', '#9a3f5b'];
 const avatar = (h) => `<span class="cav" style="background:${AVC[[...String(h)].reduce((n, c) => n + c.charCodeAt(0), 0) % AVC.length]}">${E(String(h || '?')[0].toUpperCase())}</span>`;
 const gearLine = (x) => [x.machine, x.grinder !== x.machine ? x.grinder : ''].filter(Boolean).join(' · ');
 const followBtn = (x) => `<button class="chip fol ${x.following ? 'on' : ''}" data-act="follow" data-v="${x.user_id}" aria-pressed="${!!x.following}">${x.following ? t('Suivi') : t('Suivre')}</button>`;
-function postCard(x, { own = false } = {}) {
+// Ce qu'on voit d'une tasse publiée : le café, la recette, le moulin, les étoiles et les arômes.
+function postBody(x) {
   const m = methodOf(x.method_id) || methodOf('m-espresso');
   const p = x.params || {};
   const secs = m.clock ? num(p[m.clock]) : null;
   const detail = [x.method_name || mName(m), num(p.grind) !== null ? `${x.grinder || t('Mouture')} ${fr(num(p.grind), 2)}` : x.grinder, secs ? fmtTime(secs) : ''].filter(Boolean).join(' · ');
   const fl = cleanFlavors(x.flavors).slice(0, 4);
+  return `<div><b>${E(x.coffee?.name || '')}</b> <span class="sm">${E(x.roaster)}</span></div><div class="cp-big">${E(headline(m, p) || mName(m))}</div><span class="sm">${E(detail)}</span>
+${x.rating || fl.length ? `<div class="cp-t">${x.rating ? `<span class="rstars" aria-label="${tn(x.rating, '{n} étoile', '{n} étoiles')}">${stars(x.rating)}</span>` : ''}${fl.map((id) => `<span class="ctag">${E(noteName(id))}</span>`).join('')}</div>` : ''}`;
+}
+function postCard(x, { own = false } = {}) {
   return `<article class="card cpost"><div class="cp-h"><button class="cp-u" data-act="who" data-v="${x.user_id}">${avatar(x.handle)}<span><b>${E(x.handle)}</b><span class="sm">${E(dayWord(`${x.day}T12:00:00`))}</span></span></button>${x.mine ? `<button class="chip" data-act="unpublish" data-v="${x.brew_id}">${t('Retirer')}</button>` : `${x.following || own ? '' : followBtn(x)}<button class="ib x" data-act="postmenu" data-v="${x.id}" aria-label="${t('Signaler ou bloquer')}">${ic('dots')}</button>`}</div>
-<div><b>${E(x.coffee?.name || '')}</b> <span class="sm">${E(x.roaster)}</span></div><div class="cp-big">${E(headline(m, p) || mName(m))}</div><span class="sm">${E(detail)}</span>
-${x.rating || fl.length ? `<div class="cp-t">${x.rating ? `<span class="rstars" aria-label="${tn(x.rating, '{n} étoile', '{n} étoiles')}">${stars(x.rating)}</span>` : ''}${fl.map((id) => `<span class="ctag">${E(noteName(id))}</span>`).join('')}</div>` : ''}
+${postBody(x)}
 <div class="cp-a"><button class="chip ccup ${x.liked ? 'on' : ''}" data-act="like" data-v="${x.id}" aria-pressed="${!!x.liked}" aria-label="${t('Offrir un café')}" ${x.mine ? 'disabled' : ''}><span class="${U.cpt.pop === x.id ? 'pop' : ''}">☕</span>${x.likes || 0}</button>${x.mine ? '' : `<button class="chip on" data-act="trypost" data-v="${x.id}">${t('Essayer')}</button>`}</div></article>`;
 }
 const personCard = (x) => `<div class="card cperson"><button class="cp-u" data-act="who" data-v="${x.user_id}">${avatar(x.handle)}<span><b>${E(x.handle)}</b><span class="sm">${E(gearLine(x)) || tn(Number(x.posts), '{n} tasse publiée', '{n} tasses publiées')}</span></span></button>${followBtn(x)}</div>`;
+// En-tête d'une mise en avant : photo, maison, café, deux lignes.
+const spotTop = (s, c) => `<div class="cs-h">${s.photo ? `<img src="data:image/jpeg;base64,${E(s.photo)}" alt="${E(c.name)}">` : ''}<div><span class="cs-k">${t('Torréfacteur de la semaine')}${s.sponsored ? ` · ${t('Publicité')}` : ''}</span><b>${E(s.roaster)}</b><span>${E([c.name, c.country, c.region].filter(Boolean).join(' · '))}</span>${c.profile ? `<span>${E(c.profile)}</span>` : ''}</div></div>${s.intro ? `<p>${E(s.intro)}</p>` : ''}`;
 function spotCard(s) {
   const c = s.coffee || {};
-  return `<section class="cspot"><div class="cs-h">${s.photo ? `<img src="data:image/jpeg;base64,${E(s.photo)}" alt="${E(c.name)}">` : ''}<div><span class="cs-k">${t('Torréfacteur de la semaine')}${s.sponsored ? ` · ${t('Publicité')}` : ''}</span><b>${E(s.roaster)}</b><span>${E([c.name, c.country, c.region].filter(Boolean).join(' · '))}</span>${c.profile ? `<span>${E(c.profile)}</span>` : ''}</div></div>${s.intro ? `<p>${E(s.intro)}</p>` : ''}<div class="cs-a"><button class="chip" data-act="spotadd">${ic('plus')}${t('Ajouter à mes cafés')}</button>${s.shop_url ? `<a class="chip" href="${E(s.shop_url)}" target="_blank" rel="noopener${s.sponsored ? ' sponsored' : ''}">${t('Boutique')}</a>` : ''}</div></section>`;
+  return `<section class="cspot">${spotTop(s, c)}<div class="cs-a"><button class="chip" data-act="spotadd">${ic('plus')}${t('Ajouter à mes cafés')}</button>${s.shop_url ? `<a class="chip" href="${E(s.shop_url)}" target="_blank" rel="noopener${s.sponsored ? ' sponsored' : ''}">${t('Boutique')}</a>` : ''}</div></section>`;
+}
+// Le même café, à la première ouverture de la semaine.
+function weekSheet() {
+  const s = U.cpt.spot;
+  if (!s) return '';
+  return sheetWrap(t('Le café de la semaine'), `<div class="pa-h"><h2>${nb(t('Un nouveau café de la semaine !'))}</h2><p class="sm">${t('Un torréfacteur, un café, à découvrir jusqu’à dimanche.')}</p></div>
+<div class="sheet-list"><section class="cspot">${spotTop(s, s.coffee || {})}${s.shop_url ? `<div class="cs-a"><a class="chip" href="${E(s.shop_url)}" target="_blank" rel="noopener${s.sponsored ? ' sponsored' : ''}">${t('Boutique')}</a></div>` : ''}</section></div>
+<button class="btn" data-act="spotadd">${ic('plus')}${t('Ajouter à mes cafés')}</button><button class="btn sec" data-act="closesheet">${t('Plus tard')}</button>`);
 }
 function comptoirScreen() {
   const C = U.cpt;
@@ -1250,6 +1305,26 @@ async function sendPending() {
 function publishRow(brew) {
   const on = U.cpt.published.has(brew.id);
   return `<button class="card pubrow" data-act="publish" data-v="${brew.id}" role="switch" aria-checked="${on}" ${U.busy ? 'disabled' : ''}><span class="grow2"><b>${t('Publier au comptoir')}</b><span class="sm">${on && U.cpt.me ? t('Visible sous le pseudo {name}', { name: E(U.cpt.me.handle) }) : t('Les autres pourront essayer ta recette')}</span></span><span class="swt ${on ? 'on' : ''}"></span></button>`;
+}
+// Tasse réussie : on propose de la montrer, une seule fois, au moment de quitter l'écran de fin.
+function wantsPublish() {
+  const b = U.done?.brew;
+  const C = U.cpt;
+  return !!b && b.rating >= 4 && !U.done.asked && C.me !== undefined && !C.published.has(b.id) && navigator.onLine !== false && !data.pending() && cpt.refusals(D().user.id) < cpt.MAX_NO;
+}
+function leaveDone() {
+  if (U.screen !== 'done' || !wantsPublish()) return home();
+  U.done.asked = true;
+  U.sheet = 'pubask';
+}
+function pubAskSheet() {
+  const { brew } = U.done;
+  const c = find('coffees', brew.coffee_id);
+  const me = U.cpt.me?.handle;
+  const x = { method_id: brew.method_id, params: brew.params, rating: brew.rating, flavors: brew.flavors, coffee: { name: c?.name || '' }, roaster: find('roasters', c?.roaster_id)?.name || '', grinder: grinderName(currentSetup()) };
+  return sheetWrap(t('Montrer cette tasse au comptoir'), `<div class="pa-h"><h2>${nb(t('Elle est réussie !'))}<br>${nb(t('Tu la montres au comptoir ?'))}</h2><p class="sm">${t('Ta recette peut éviter des tasses ratées à quelqu’un d’autre.')}</p></div>
+<div class="sheet-list"><div class="card cpost"><span class="sm"><b>${t('Ce que les autres verront')}</b></span><div class="cp-u">${avatar(me || '?')}<span><b>${E(me || t('ton pseudo'))}</b><span class="sm">${me ? t('Aujourd’hui') : t('Tu le choisis juste après')}</span></span></div>${postBody(x)}</div><span class="sm">${t('Jamais ton prénom, tes notes écrites ni le prix du café.')}</span></div>
+<button class="btn" data-act="pubyes" ${U.busy ? 'disabled' : ''}>${t('Publier ma tasse')}</button><button class="btn sec" data-act="pubno">${t('Pas cette fois')}</button>`);
 }
 /* ---------- SOS réglage ---------- */
 const PROBLEM = () => ({ fast: t('trop rapide'), slow: t('trop lent'), sour: t('trop acide'), bitter: t('trop amer'), dry: t('astringent'), weak: t('trop léger') });
@@ -1546,10 +1621,11 @@ function tabBar() {
   const info = { cafes: ['bean', t('Cafés')], history: ['list', t('Historique')], comptoir: ['cup', t('Comptoir')], settings: ['settings', t('Réglages')] };
   if (!TABS.includes(U.screen)) return '';
   const cur = U.screen;
+  const news = (k) => k === 'comptoir' && U.cpt.news && cur !== 'comptoir';
   const b = (k) =>
     k === 'matin'
       ? `<button class="tb tb-c ${cur === k ? 'on' : ''}" data-act="go" data-v="matin" aria-label="${t('Mon café')}" ${cur === k ? 'aria-current="page"' : ''}><span>${cupMark()}</span></button>`
-      : `<button class="tb ${cur === k ? 'on' : ''}" data-act="go" data-v="${k}" ${cur === k ? 'aria-current="page"' : ''}>${ic(info[k][0])}<span>${info[k][1]}</span></button>`;
+      : `<button class="tb ${cur === k ? 'on' : ''}" data-act="go" data-v="${k}" ${cur === k ? 'aria-current="page"' : ''}${news(k) ? ` aria-label="${t('Comptoir, du nouveau')}"` : ''}>${ic(info[k][0])}${news(k) ? '<i class="tdot"></i>' : ''}<span>${info[k][1]}</span></button>`;
   const c = TABS.indexOf('matin');
   return `<nav class="tabbar" aria-label="${t('Navigation')}"><div>${TABS.slice(0, c).map(b).join('')}</div>${b('matin')}<div>${TABS.slice(c + 1).map(b).join('')}</div></nav>`;
 }
@@ -1641,7 +1717,7 @@ ${data.isOwner() ? `<button class="chip" data-act="newcode">${t('Changer le code
 ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share" ${d.household?.share_community ? 'checked' : ''}> ${t('Partager nos réglages avec la communauté')}</label>` : `<b>${t(d.household?.share_community ? 'Ce foyer partage ses réglages.' : 'Ce foyer ne partage pas ses réglages.')}</b><span class="sm">${t('Seul le propriétaire du foyer peut changer ce choix.')}</span>`}
 <span class="sm">${t('Les réglages de la communauté te sont proposés dans tous les cas, si ton moulin est dans le catalogue commun.')}</span>`),
       recette: () => card('share', t('Recette partagée'), `<span class="sm">${t('Quelqu’un t’a envoyé une recette Coffeegeny ? Colle le lien ou le code ici.')}</span><label class="fld wide"><span>${t('Lien ou code')}</span><textarea rows="2" data-in="x.importtext">${E(U.importText || '')}</textarea></label><button class="chip" data-act="importpaste">${t('Voir la recette')}</button>`),
-      rappels: () => notificationsAvailable() ? card('clock', t('Rappels'), `${notifStatus()}<label class="chk"><input type="checkbox" data-in="x.reminders" ${remindersOn() ? 'checked' : ''}> ${t('Me prévenir sur le téléphone')}</label><span class="sm">${t('Quand un café a fini son repos ou commence à vieillir, quand un paquet est presque vide, et quand un cold brew est prêt.')}</span>`) : '',
+      rappels: () => notificationsAvailable() ? card('clock', t('Rappels'), `${notifStatus()}<label class="chk"><input type="checkbox" data-in="x.reminders" ${remindersOn() ? 'checked' : ''}> ${t('Me prévenir sur le téléphone')}</label><span class="sm">${t('Quand un café a fini son repos ou commence à vieillir, quand un paquet est presque vide, et quand un cold brew est prêt.')}</span><label class="chk"><input type="checkbox" data-in="x.weeknotice" ${D().profile?.week_notice === false ? '' : 'checked'}> ${t('Café de la semaine')}</label><span class="sm">${t('Une notification le lundi matin, quand un torréfacteur est mis en avant.')}</span>`) : '',
       langue: () => card('globe', t('Langue'), `<div class="chips">${[['', t('Automatique')], ...Object.entries(LANGS)].map(([k, l]) => `<button class="chip ${langPref() === k ? 'on' : ''}" data-act="setlang" data-v="${k}">${E(l)}</button>`).join('')}</div>${langPref() ? '' : `<span class="sm">${t('Celle du téléphone : {l}', { l: LANGS[lang()] })}</span>`}`),
       exports: () => card('download', t('Exports'), `<span class="sm">${t('Ton carnet en PDF à imprimer ou envoyer, et tes tasses et tes cafés en tableau (Excel, Numbers, Google Sheets).')}</span>
 <div class="chips"><button class="chip" data-act="exppdf" ${U.busy ? 'disabled' : ''}>${t('Carnet PDF')}</button><button class="chip" data-act="expcsv" data-v="brews">${t('Tasses (CSV)')}</button><button class="chip" data-act="expcsv" data-v="coffees">${t('Cafés (CSV)')}</button></div>`),
@@ -2086,6 +2162,12 @@ function renderNow() {
     saveInstallState({ ...st, shown: (st.shown || 0) + 1, last: Date.now() });
     U.sheet = 'install';
   }
+  // Notifications : après les premiers pas, et pas deux fenêtres à la suite.
+  if (!U.sheet && !installShown && U.screen === 'matin' && U.notif === 'prompt' && D().profile?.current_coffee_id && installOffer(notifAsk())) {
+    installShown = true;
+    notifAsked({ shown: (notifAsk().shown || 0) + 1, last: Date.now() });
+    U.sheet = 'notif';
+  }
   // Recette partagée ouverte depuis un lien web (?r=…) : aperçu dès que le foyer est là, même après connexion.
   // Sans poste café, le lien attend : il faut savoir où ranger la recette.
   if (U.screen === 'matin' && !U.sheet && currentSetup()) {
@@ -2112,7 +2194,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   slide = '';
   trapBack();
   if (U.screen === 'auth' && !U.busy) mountGoogle(root.querySelector('.gslot'), googleToken, googleClick);
@@ -2331,7 +2413,7 @@ const ACT = {
   go: (v) => go(v),
   sheet: (v) => (U.sheet = v),
   syncnow: () => syncNow(),
-  closesheet: () => ((U.sheet = ''), (U.cq = '')),
+  closesheet: () => (U.sheet === 'pubask' ? ACT.pubno() : ((U.sheet = ''), (U.cq = ''))),
   more: () => (U.more = true),
 
   // connexion
@@ -2574,21 +2656,10 @@ const ACT = {
   },
   rescan: (v) => readScale(false, v === 'gallery'),
   notifask: async () => {
-    try {
-      localStorage.setItem(NOTIF_SEEN, '1');
-    } catch {
-      /* ignore */
-    }
+    U.sheet = '';
     U.notif = await askNotifications();
     flash(t(U.notif === 'granted' ? 'Notifications autorisées.' : 'Sans notifications, les rappels ne pourront pas s’afficher.'));
     if (U.notif === 'granted') syncReminders();
-  },
-  notiflater: () => {
-    try {
-      localStorage.setItem(NOTIF_SEEN, '1');
-    } catch {
-      /* ignore */
-    }
   },
   sharelink: async () => {
     const r = find('recipes', U.form?.id);
@@ -2815,15 +2886,27 @@ const ACT = {
       const auto = recipe.variant === `${mName(m)} ${fmtRatio(ratioOf(m, recipe.params))}`.trim();
       await data.save('recipes', { id: recipe.id, params, status: recipe.status === 'ok' || recipe.status === 'test' ? 'tune' : recipe.status, ...(auto ? { variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim() } : {}) });
       flash(advice.kind === 'ratio' ? t('Ratio {r} retenu', { r: `1:${fr(advice.ratio, 2)}` }) : t('Mouture {g} retenue', { g: fr(advice.grind, 2) }));
-      home();
+      leaveDone();
     }),
   validate: () =>
     busy(async () => {
       await data.save('recipes', { id: U.done.recipe.id, status: 'ok' });
       flash(t('Recette validée'));
-      home();
+      leaveDone();
     }),
-  finish: () => home(),
+  finish: () => leaveDone(),
+  pubyes: async () => {
+    const v = U.done.brew.id;
+    U.sheet = '';
+    U.done.leave = true; // après un premier pseudo, on quitte aussi l'écran de fin
+    await ACT.publish(v);
+    if (U.sheet !== 'pseudo') home();
+  },
+  pubno: () => {
+    const uid = D().user.id;
+    cpt.setRefusals(uid, cpt.refusals(uid) + 1);
+    home();
+  },
 
   // comptoir
   cptreload: () => void loadComptoir({ force: true }),
@@ -2926,6 +3009,7 @@ const ACT = {
         await sendPending();
         await cpt.publish(v);
         C.published.add(v);
+        cpt.setRefusals(D().user.id, 0);
         flash(t('Publiée au comptoir'));
       }
       C.at = 0;
@@ -2954,6 +3038,8 @@ const ACT = {
       await sendPending();
       await cpt.publish(v);
       C.published.add(v);
+      cpt.setRefusals(D().user.id, 0);
+      if (U.screen === 'done' && U.done.leave) home();
       flash(t('Publiée au comptoir'));
     }),
   leavecomptoir: async () => {
@@ -2969,6 +3055,7 @@ const ACT = {
   spotadd: () => {
     const s = U.cpt.spot;
     if (!s) return;
+    U.sheet = '';
     ACT.newcoffee();
     for (const k of COFFEE_KEYS) if (s.coffee[k]) U.form[k] = s.coffee[k];
     U.form.roaster = s.roaster;
@@ -3568,6 +3655,10 @@ async function onChange(el) {
   const k = el.dataset.in;
   // Champs de recherche : déjà traités à la frappe ; leur « change » arrive quand le rendu les remplace.
   if (/^(hq|cq|cp|sp|sr|cf|dm|wz)\./.test(k)) return;
+  if (k === 'x.weeknotice') {
+    await data.setProfile({ week_notice: el.checked });
+    return flash(t(el.checked ? 'Rappels activés' : 'Rappels désactivés'));
+  }
   if (k === 'x.notifyfollow') {
     U.cpt.me = await cpt.setProfile(U.cpt.me.handle, el.checked);
     return;
@@ -3701,7 +3792,10 @@ async function enter(session) {
     if (!demoSeen() && !hasWebImport() && Date.now() - new Date(user.created_at || 0) < 864e5) startDemo('new');
   }
   else if (['loading', 'auth', 'household'].includes(U.screen)) U.screen = 'matin';
-  if (D().profile?.household_id) loadSos();
+  if (D().profile?.household_id) {
+    loadSos();
+    checkNews();
+  }
   render();
 }
 export function refresh() {
@@ -3759,7 +3853,7 @@ export function init(el) {
     if (!['chrono', 'result', 'coffee', 'recipe', 'setup', 'auth'].includes(U.screen)) render();
   });
   refreshNotif();
-  document.addEventListener('visibilitychange', () => !document.hidden && (refreshNotif(), U.sos?.length && loadSos()));
+  document.addEventListener('visibilitychange', () => !document.hidden && (refreshNotif(), U.sos?.length && loadSos(), D().profile?.household_id && checkNews()));
   window.__coffeegenyQuiet = quiet;
   initSwipe(el);
   window.addEventListener('popstate', () => {

@@ -66,7 +66,53 @@ export async function mine() {
   return { me: me || null, published: new Set((published || []).map((x) => (typeof x === 'string' ? x : x.my_published))), admin: !!admin };
 }
 export const spotlight = () => rpc('current_spotlight');
-export const feed = ({ following = false, user = null, before = null } = {}) => rpc('comptoir_feed', { p_following: following, p_user: user, p_before: before, p_limit: PAGE });
+export const feed = ({ following = false, user = null, before = null, limit = PAGE } = {}) => rpc('comptoir_feed', { p_following: following, p_user: user, p_before: before, p_limit: limit });
+
+// Point sur l'onglet : dernière tasse des autres et mise en avant déjà vues, par compte, sur ce téléphone.
+const seenKey = (uid) => `coffeegeny.comptoir.vu.v1.${uid}`;
+const latest = (rows, spot) => ({ c: Math.max(0, ...(rows || []).filter((x) => !x.mine).map((x) => Number(x.cursor) || 0)), s: spot?.id || '' });
+export function seenAll(uid, rows, spot) {
+  try {
+    localStorage.setItem(seenKey(uid), JSON.stringify(latest(rows, spot)));
+  } catch {}
+}
+export function hasNews(uid, rows, spot) {
+  const now = latest(rows, spot);
+  let old = {};
+  try {
+    old = JSON.parse(localStorage.getItem(seenKey(uid)) || '{}') || {};
+  } catch {}
+  return now.c > (Number(old.c) || 0) || (!!now.s && now.s !== old.s);
+}
+// Café de la semaine déjà montré à l'ouverture (par compte, sur ce téléphone).
+const weekKey = (uid) => `coffeegeny.semaine.vue.v1.${uid}`;
+export function weekSeen(uid, id) {
+  try {
+    return localStorage.getItem(weekKey(uid)) === id;
+  } catch {
+    return true; // rien ne serait retenu : la fenêtre reviendrait à chaque ouverture
+  }
+}
+export function setWeekSeen(uid, id) {
+  try {
+    localStorage.setItem(weekKey(uid), id);
+  } catch {}
+}
+// « Tu la montres au comptoir ? » : seulement après une tasse à 4 ou 5 étoiles, et plus après deux refus de suite.
+const noKey = (uid) => `coffeegeny.comptoir.non.v1.${uid}`;
+export const MAX_NO = 2;
+export function refusals(uid) {
+  try {
+    return Number(localStorage.getItem(noKey(uid))) || 0;
+  } catch {
+    return MAX_NO; // rien ne serait retenu : mieux vaut ne pas insister
+  }
+}
+export function setRefusals(uid, n) {
+  try {
+    localStorage.setItem(noKey(uid), String(n));
+  } catch {}
+}
 export const people = ({ q = '', grinder = false, machine = false, user = null }) => rpc('find_people', { p_q: q, p_grinder: grinder, p_machine: machine, p_user: user });
 export const setProfile = (handle, notify = null) => rpc('set_public_profile', { p_handle: handle, p_notify: notify });
 export const leave = () => rpc('delete_public_profile');

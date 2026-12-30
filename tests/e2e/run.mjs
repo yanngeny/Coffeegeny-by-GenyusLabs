@@ -79,15 +79,17 @@ const ONLY = process.env.ONLY;
 
 // Ouvre l'appli sur un compte neuf avec le foyer type ; `run` déroule le scénario.
 // install: true → la popup d'installation peut s'ouvrir (sinon « Ne plus afficher » est déjà choisi) ;
+// notif: true → la fenêtre « Activer les notifications » peut s'ouvrir ;
 // query : paramètres ajoutés à l'adresse (raccourcis de l'icône) ; `start` passe avant la connexion,
 // first: true → `run` part du compte tout neuf, sans foyer ni données ;
 // `init` est un script ajouté au chargement de chaque page, `setup` prépare le contexte (fausses réponses…).
-async function scenario(name, run, { locale = 'fr-FR', install = false, news = false, splash = false, query = '', first = false, start, init, setup, userAgent } = {}) {
+async function scenario(name, run, { locale = 'fr-FR', install = false, notif = false, news = false, splash = false, query = '', first = false, start, init, setup, userAgent } = {}) {
   if (ONLY && !name.includes(ONLY)) return;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale, ...(userAgent ? { userAgent } : {}) });
   await ctx.route('**/vendor/supabase.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK }));
   await ctx.addInitScript(FAKES);
   if (!install) await ctx.addInitScript("localStorage.getItem('coffeegeny.web.install') || localStorage.setItem('coffeegeny.web.install', JSON.stringify({ never: true }));");
+  if (!notif) await ctx.addInitScript("addEventListener('DOMContentLoaded', () => localStorage.setItem('coffeegeny.notif.ask.v1', JSON.stringify({ shown: 3 })))"); // après le calcul des nouveautés
   if (!install && !news) await ctx.addInitScript(`localStorage.setItem('coffeegeny.version', '${VERSION}')`);
   if (!splash) await ctx.addInitScript("sessionStorage.setItem('coffeegeny.nosplash', '1')"); // pas d'animation de démarrage
   if (init) await ctx.addInitScript(init);
@@ -484,16 +486,26 @@ await scenario('partage : recette importée depuis un lien', async (p) => {
   check(r.params.grind === 16 && r.params.out === 40, `recette importée : ${JSON.stringify(r.params)}`);
 });
 
-await scenario('notifications : bandeau d’autorisation et rappels', async (p) => {
-  check((await p.locator('.note.notif').count()) === 1, 'bandeau');
-  await p.click('.note.notif [data-act="notifask"]');
+await scenario('notifications : fenêtre des premiers lancements et rappels', async (p) => {
+  check((await p.locator('.sheet [data-act="notifask"]').count()) === 1 && (await p.locator('.note.notif').count()) === 0, 'fenêtre');
+  if (process.env.SHOTS) await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/notif-popup.png` });
+  await p.click('.sheet [data-act="notifask"]');
   await p.clock.runFor(3000);
-  check((await p.locator('.note.notif').count()) === 0, 'bandeau fermé');
+  check((await p.locator('.sheet').count()) === 0, 'fenêtre fermée');
   check((await db(p, () => window.__push?.endpoint)) === 'https://push.example/test', 'abonnement rangé sur le compte');
   const titles = await db(p, () => (window.__reminders || []).map((n) => n.title));
   check(titles.some((x) => /vieillit|est prêt/.test(x)), `rappels déposés : ${titles}`);
   check((await db(p, () => (window.__reminders || []).every((n) => n.rid && n.at && Date.parse(n.at) > Date.now()))), 'rappels datés dans le futur');
-});
+}, { notif: true });
+await scenario('notifications : « Plus tard » ne revient pas tout de suite', async (p) => {
+  await p.click('.sheet .btn.sec[data-act="closesheet"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="go"][data-v="settings"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="go"][data-v="matin"]');
+  await p.clock.runFor(300);
+  check((await p.locator('.sheet').count()) === 0 && (await p.evaluate(() => JSON.parse(localStorage.getItem('coffeegeny.notif.ask.v1')).shown)) === 1, 'une fois par jour');
+}, { notif: true });
 
 const SHARED = (await import('../../js/share.js')).shareLink((await import('../../js/share.js')).sharePayload({ coffee: { name: 'Gesha Village' }, roaster: 'Café Lomi', recipe: { method_id: 'm-espresso', params: { dose: 17, out: 40, grind: 15, time: 30 } }, setup: {} }), '');
 await scenario(
@@ -947,6 +959,61 @@ await scenario('barre du bas, glissement, bouton Retour, mes cafés', async (p, 
   check((await p.locator('.tabbar').count()) === 0, 'pas de barre pendant le chrono');
 });
 
+// Tasse réussie : la question en quittant l'écran de fin ; deux refus de suite et elle ne revient plus.
+await scenario('comptoir : question après une tasse réussie, point sur l’onglet', async (p) => {
+  const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
+  const tick = (ms = 500) => p.clock.runFor(ms);
+  const cup = async (n) => {
+    await brew(p, 28, async () => p.click(`[data-act="rate"][data-v="${n}"]`));
+    await tick(800);
+    check((await p.locator('[data-act="pubyes"]').count()) === 0, 'le conseil d’abord, la question après');
+    await p.click('[data-act="finish"], [data-act="applyadv"]');
+    await tick(900);
+  };
+  check((await p.locator('.tdot').count()) === 1, 'point : tasses jamais vues');
+  await shot('cpt-point');
+  await cup(3);
+  check((await p.locator('.sheet').count()) === 0 && (await screen(p)) === 'matin', 'rien après une tasse moyenne');
+  await cup(5);
+  check(/Tu la montres au comptoir/.test(await text(p, '.sheet')) && (await p.locator('.sheet .cp-big').count()) === 1, 'question avec aperçu');
+  await shot('cpt-question');
+  await p.click('[data-act="pubyes"]');
+  await tick();
+  await p.fill('[data-in="cp.handle"]', 'yann_df54');
+  await p.click('[data-act="savepseudo"]');
+  await tick(900);
+  check((await screen(p)) === 'matin' && (await p.locator('.sheet').count()) === 0 && (await p.evaluate(() => window.__CPT.posts.some((x) => x.handle === 'yann_df54' || x.user_id === 'u-yann'))), 'publiée, retour au matin');
+  await cup(4);
+  await p.click('[data-act="pubno"]');
+  await tick();
+  check((await screen(p)) === 'matin', 'refus : retour au matin');
+  await cup(5);
+  await p.goBack();
+  await tick();
+  check((await screen(p)) === 'matin' && (await p.locator('.sheet').count()) === 0, 'Retour du téléphone = refus');
+  await cup(5);
+  check((await p.locator('.sheet').count()) === 0 && (await screen(p)) === 'matin', 'plus de question après deux refus');
+  await p.click('[data-act="go"][data-v="comptoir"]');
+  await tick(800);
+  await p.click('[data-act="go"][data-v="matin"]');
+  await tick();
+  check((await p.locator('.tdot').count()) === 0, 'point effacé après la visite');
+  // Un café mis en avant : la fenêtre s'ouvre au retour dans l'appli, une seule fois.
+  await p.evaluate(() => (window.__CPT.spot = { id: 'sp9', roaster: 'Les Cafés Félix', intro: 'Deux frères, un four.', shop_url: 'https://boutique.example/x', starts_on: '2026-01-01', ends_on: '2026-01-08', coffee: { name: 'Alizée', country: 'Burundi' }, photo: '', sponsored: false }));
+  const back = async () => {
+    await tick(960000);
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await tick(800);
+  };
+  await back();
+  check(/café de la semaine/.test(await text(p, '.sheet')) && /Alizée/.test(await text(p, '.sheet')), 'fenêtre de la semaine');
+  await shot('cpt-semaine-popup');
+  await p.click('.sheet [data-act="closesheet"]');
+  await tick();
+  check((await p.locator('.tdot').count()) === 1, 'le point reste pour le comptoir');
+  await back();
+  check((await p.locator('.sheet').count()) === 0, 'une seule fois');
+});
 // Le comptoir : publier avec un pseudo, offrir un café, suivre, chercher, essayer, signaler, bloquer.
 await scenario('comptoir : publier, réagir, chercher, essayer, bloquer', async (p) => {
   const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
@@ -1165,7 +1232,6 @@ await scenario('matin : écran allégé, dose et recette en un geste', async (p)
   check(!/Yann|Café en cours|À tester|Chrono|Dose :/i.test(main), `écran allégé : ${main}`);
   check(/36 g en 32 s · mouture 18$/m.test(await text(p, '.last')), `dernière tasse : ${await text(p, '.last')}`);
   if (process.env.SHOTS) {
-    await p.click('[data-act="notiflater"]');
     await p.screenshot({ path: `${process.env.SHOTS}/matin-clair.png` });
     await p.emulateMedia({ colorScheme: 'dark' });
     await p.screenshot({ path: `${process.env.SHOTS}/matin-sombre.png` });
@@ -1194,6 +1260,7 @@ await scenario(
     check((await screen(p)) === 'done' && (await p.locator('.sosrow').count()) === 0, 'pas de SOS sur une bonne tasse');
     await p.click('[data-act="finish"], [data-act="applyadv"]');
     await tick();
+    if (await p.locator('[data-act="pubno"]').count()) await p.click('[data-act="pubno"]'), await tick();
     await brew(p, 15, async () => p.click('[data-act="rate"][data-v="2"]'));
     await tick(800);
     check((await p.locator('.sosrow').count()) === 1, 'SOS proposé sur une tasse ratée');
@@ -1218,6 +1285,7 @@ await scenario(
     check(sent.s.type === 'image/png' && /\?sos=a{64}$/.test(sent.s.text) && /\?sos=a{64}$/.test(sent.c) && (await p.locator('.sheet').count()) === 0, `partage : ${JSON.stringify(sent)}`);
     await p.click('[data-act="finish"], [data-act="applyadv"]');
     await tick();
+    if (await p.locator('[data-act="pubno"]').count()) await p.click('[data-act="pubno"]'), await tick();
     // Une réponse arrive ; un prénom piégé reste du texte.
     await p.evaluate(() => {
       window.__CPT.sos.replies.push({ id: 'x1', name: 'Max', grind: 15.5, yield: 38 }, { id: 'x2', name: '<b>Zoé</b>', grind: null, yield: 34 });
@@ -1314,6 +1382,7 @@ await scenario(
     check(CAFELINK.length < 700, `lien court : ${CAFELINK.length}`);
     await p.click('[data-act="finish"], [data-act="applyadv"]');
     await tick();
+    if (await p.locator('[data-act="pubno"]').count()) await p.click('[data-act="pubno"]'), await tick();
     // Depuis la fiche, avec la photo du paquet.
     const b64 = readFileSync(new URL('../../icons/icon-512.png', import.meta.url)).toString('base64');
     await p.evaluate((x) => {

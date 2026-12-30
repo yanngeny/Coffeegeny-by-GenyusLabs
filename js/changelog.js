@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.46.0',
+    fr: { title: 'le comptoir se fait remarquer', notes: ['Après une tasse à 4 ou 5 étoiles, l’appli te propose de la montrer au comptoir, avec un aperçu de ce que les autres verront. Après deux « Pas cette fois » de suite, elle ne demande plus.', 'Le café de la semaine s’affiche à la première ouverture. Si tu as autorisé les notifications, il est aussi annoncé le lundi matin (à couper dans Réglages, Rappels).', 'Un point sur l’onglet Comptoir signale une nouvelle tasse ou un nouveau café mis en avant.', 'L’appli propose d’activer les notifications dans une fenêtre plus claire, à la place du bandeau de l’écran du matin.'] },
+    en: { title: 'the counter gets noticed', notes: ['After a 4 or 5 star cup, the app offers to show it at the counter, with a preview of what others will see. After two “Not this time” in a row, it stops asking.', 'The coffee of the week shows up the first time you open the app. If you allowed notifications, it is also announced on Monday morning (turn it off in Settings, Reminders).', 'A dot on the Counter tab signals a new cup or a new featured coffee.', 'The app now offers to turn on notifications in a clearer window, instead of the banner on the morning screen.'] },
+  },
+  {
     v: '2.45.0',
     fr: { title: 'une recherche de matériel bien meilleure', notes: ['La recherche de machine et de moulin comprend les fautes de frappe, les mots dans le désordre et beaucoup de références comme EP2231 ou EC9335.', 'Dans Postes café, les modèles s’affichent aussi pendant la frappe.', 'Les De’Longhi Autentica et Magnifica Evo Next sont dans la liste.', 'Pour plusieurs De’Longhi et Philips, la graduation du moulin intégré est déjà remplie.'] },
     en: { title: 'a much better gear search', notes: ['The machine and grinder search handles typos, words in any order and many reference numbers such as EP2231 or EC9335.', 'In Coffee setups, models also show up as you type.', 'De’Longhi Autentica and Magnifica Evo Next are in the list.', 'For several De’Longhi and Philips machines, the built-in grinder’s scale is already filled in.'] },
