@@ -2,6 +2,7 @@
 // Les lignes manipulées sont celles de la base Supabase (noms de colonnes en snake_case).
 // Les libellés sont en français ; ils passent par t() à l'affichage (voir i18n.js).
 import { t, tn, locale } from './i18n.js';
+import { hotWater, drinkNote, cleanDrink, isMilky } from './drink.js';
 
 /* ---------- champs et méthodes ---------- */
 
@@ -311,7 +312,7 @@ export function headline(method, p = {}) {
   const dose = num(p.dose);
   if (!method || !dose) return '';
   if (method.ratio === 'out') return num(p.out) ? `${fr(dose)} g → ${fr(num(p.out))} g` : `${fr(dose)} g`;
-  return num(p.water) ? `${fr(dose)} g · ${t('{g} g d’eau', { g: fr(num(p.water), 0) })}` : `${fr(dose)} g`;
+  return num(p.water) ? `${fr(dose)} g · ${t('{g} g d’eau', { g: fr(hotWater(method, p), 0) })}` : `${fr(dose)} g`;
 }
 
 // Résumé d'une tasse : « 18 → 36 g · DF54 18 · 32 s »
@@ -320,8 +321,9 @@ export function summary(method, p = {}, grinderName = '') {
   const parts = [];
   const dose = num(p.dose);
   if (method.ratio === 'out' && dose && num(p.out)) parts.push(`${fr(dose)} → ${fr(num(p.out))} g`);
-  else if (dose && num(p.water)) parts.push(`${fr(dose)} g / ${fr(num(p.water), 0)} g`);
+  else if (dose && num(p.water)) parts.push(`${fr(dose)} g / ${fr(hotWater(method, p), 0)} g`);
   else if (dose) parts.push(`${fr(dose)} g`);
+  if (drinkNote(method, p)) parts.push(drinkNote(method, p));
   if (num(p.grind) !== null) parts.push(`${grinderName || t('Mouture')} ${fr(num(p.grind), 2)}`);
   if (method.clock && p[method.clock] !== undefined && p[method.clock] !== null) parts.push(fmtTime(p[method.clock]));
   if (num(p.steepH)) parts.push(`${fr(num(p.steepH))} h`);
@@ -475,7 +477,7 @@ export function cleanParams(method, f = {}) {
       if (n !== null) out[k] = n;
     } else if (String(v ?? '').trim()) out[k] = String(v).trim();
   }
-  return out;
+  return { ...out, ...cleanDrink(method, f) };
 }
 
 /* ---------- fraîcheur et stock ---------- */
@@ -761,8 +763,11 @@ export const blendTotal = (rows) => cleanBlend(rows).reduce((s, r) => s + (r.pct
 // Note globale de 1 à 5 en étoiles.
 export const stars = (n) => (n >= 1 && n <= 5 ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
 // Note moyenne des tasses notées, arrondie au dixième ; { avg, n }.
+// Les étoiles d'un latte parlent surtout du latte : elles ne comptent que si le café n'a jamais été noté nature.
 export function ratingAverage(brews) {
-  const r = brews.map((b) => b.rating).filter((x) => x >= 1 && x <= 5);
+  const ok = (b) => b.rating >= 1 && b.rating <= 5;
+  const plain = brews.filter((b) => ok(b) && !isMilky(b.params));
+  const r = (plain.length ? plain : brews.filter(ok)).map((b) => b.rating);
   return r.length ? { avg: Math.round((r.reduce((a, b) => a + b, 0) / r.length) * 10) / 10, n: r.length } : { avg: null, n: 0 };
 }
 

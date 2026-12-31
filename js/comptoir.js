@@ -3,6 +3,7 @@
 // c'est la base qui copie les champs publics.
 import { sb } from './supa.js';
 import { t } from './i18n.js';
+import { isMilky } from './drink.js';
 
 const KNOWN = [
   [/pseudo déjà pris/, () => t('Ce pseudo est déjà pris.')],
@@ -51,7 +52,7 @@ export function problemsOf(brew, target, clock) {
   if (T.acidity >= 4) out.push('sour');
   if (T.bitterness >= 4) out.push('bitter');
   if (T.astringency >= 4) out.push('dry');
-  const bad = out.length || (brew.rating && brew.rating <= 2);
+  const bad = out.length || (brew.rating && brew.rating <= 2 && !isMilky(brew.params)); // un latte raté n'est pas forcément un mauvais réglage
   if (bad && T.body !== undefined && T.body !== null && T.body <= 1) out.push('weak');
   return bad ? out.slice(0, 4) : null;
 }

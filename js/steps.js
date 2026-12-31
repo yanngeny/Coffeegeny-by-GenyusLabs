@@ -2,6 +2,7 @@
 // Une étape : { at: secondes depuis le départ, key: 'bloom' | 'pour' | 'stir' | 'swirl' | 'press' | 'drain' |
 // 'serve' | 'custom', text: texte libre (étape perso), water: grammes d'eau cumulés à atteindre (facultatif) }.
 import { num, methodOf } from './model.js';
+import { ADDS, hotWater } from './drink.js';
 import { t } from './i18n.js';
 
 const base = (m) => m?.base || m?.id;
@@ -10,7 +11,7 @@ const base = (m) => m?.base || m?.id;
 export function defaultSteps(method, p = {}) {
   const b = base(method);
   const dose = num(p.dose) || 15;
-  const water = num(p.water);
+  const water = hotWater(method, p); // les glaçons sont déjà dans le récipient
   const steep = num(p.steep);
   if (['m-pourover', 'm-v60', 'm-chemex', 'm-kalita'].includes(b) && water) {
     const bloomW = Math.min(water, Math.round(dose * 2.5));
@@ -75,6 +76,7 @@ export function scaleParams(method, p, dose) {
   const out = { ...p, dose: d1 };
   if (num(p.out) > 0) out.out = Math.round(num(p.out) * f * 10) / 10;
   if (num(p.water) > 0) out.water = Math.round(num(p.water) * f);
+  for (const k of ADDS) if (num(p[k]) > 0) out[k] = Math.round(num(p[k]) * f);
   if (Array.isArray(p.steps)) out.steps = p.steps.map((s) => (num(s.water) > 0 ? { ...s, water: Math.round(num(s.water) * f) } : s));
   return out;
 }

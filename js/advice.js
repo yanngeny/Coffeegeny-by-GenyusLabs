@@ -14,6 +14,7 @@
 //
 // Ratio. Quand le temps est bon, c'est la dégustation qui décide : acide → tasse plus longue, amer ou plate →
 // plus courte. Acide et amer à la fois : extraction inégale, on garde les réglages et on soigne la préparation.
+import { nextAmount } from './drink.js';
 import { num, fr, fmtTime, fmtRatio, ratioOf, methodOf, extraction, restDays } from './model.js';
 import { t } from './i18n.js';
 
@@ -211,6 +212,15 @@ function shiftRatio(method, params, sign) {
 // Renvoie { kind: 'grind' | 'ratio' | 'prep' | null, grind, change: { key, value }, title, text, basis }.
 export function nextAdvice(method, params, taste, target, setup, fresh = null, learn = {}) {
   const a = baseAdvice(method, params, taste || {}, target, setup, { ...learn, fresh });
+  // Café au lait ou au tonic, extraction bonne : c'est la quantité ajoutée qu'on règle.
+  const add = a.kind === null ? nextAmount(params) : null;
+  if (add) {
+    const less = add.value < add.was;
+    const d = fr(Math.abs(add.value - add.was), 1);
+    const what = add.key === 'milk' ? (less ? t('Un peu moins de lait') : t('Un peu plus de lait')) : less ? t('Un peu moins de tonic') : t('Un peu plus de tonic');
+    const why = less ? t('Le café était trop discret : avec {g} g de moins, il ressort mieux.', { g: d }) : t('Le café prenait toute la place : {g} g de plus l’adoucissent.', { g: d });
+    return { kind: 'add', change: { key: add.key, value: add.value }, was: add.was, grind: a.grind, title: what, text: a.grind !== null ? `${why} ${t('Garde la mouture à {g}.', { g: fr(a.grind, 2) })}` : why };
+  }
   const hint = freshHint(fresh, method, a);
   if (hint) a.text = `${a.text} ${hint}`;
   return a;

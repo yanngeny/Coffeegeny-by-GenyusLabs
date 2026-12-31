@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.51.0',
+    fr: { title: 'latte, cappuccino, americano et café glacé', notes: ['Ajoute du lait, de l’eau, du tonic ou des glaçons à une recette : touche + sur l’écran du matin. Le nom suit les quantités : cortado, flat white, cappuccino, latte…', 'Nouvelle fiche recette : un curseur pour le ratio, un autre pour ce que tu ajoutes.', 'Un latte se note en une question, et le conseil porte sur la quantité de lait. Le café nature garde sa notation complète et la roue des arômes.', 'V60 glacé : l’eau se partage toute seule entre eau chaude et glaçons.'] },
+    en: { title: 'latte, cappuccino, americano and iced coffee', notes: ['Add milk, water, tonic or ice to a recipe: tap + on the morning screen. The name follows the amounts: cortado, flat white, cappuccino, latte…', 'New recipe page: one slider for the ratio, another for what you add.', 'A latte is rated with one question, and the advice is about the milk. Black coffee keeps its full tasting and the flavour wheel.', 'Iced V60: the water splits by itself between hot water and ice.'] },
+  },
+  {
     v: '2.50.0',
     fr: { title: 'la grande roue des arômes', notes: ['Les arômes se choisissent sur une grande roue en couleurs : fais-la tourner du doigt, touche ce que tu reconnais.', 'Après une tasse réussie, tu peux choisir de publier aussi les prochaines au comptoir. Chaque tasse se décoche avant de partir, et tout s’arrête dans Réglages › Mon pseudo.'] },
     en: { title: 'the big flavour wheel', notes: ['Flavours are picked on a big colourful wheel: spin it with your finger, tap what you recognise.', 'After a great cup, you can choose to share the next ones at the counter too. Each cup can be unticked before it goes, and it all stops in Settings › My username.'] },

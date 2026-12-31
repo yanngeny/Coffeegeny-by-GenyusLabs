@@ -22,6 +22,7 @@ import { cleanFlavors, flavorLine, flavorCounts } from '../js/flavors.js';
 import { VERSION } from '../js/version.js';
 import { CHANGELOG, newsSince, isNewer } from '../js/changelog.js';
 import { defaultSteps, stepsOf, stepLabel, stepAt, scaleParams } from '../js/steps.js';
+import { drinkName, drinkLine, autoName, isAuto, renamed, shortName, cleanDrink, nextAmount, iceOf, milkChoices, startAmount } from '../js/drink.js';
 import { brewsCsv, coffeesCsv, pdfText } from '../js/export.js';
 import { setLang, t as tr, tn, lang } from '../js/i18n.js';
 import EN from '../js/lang/en.js';
@@ -592,7 +593,7 @@ t('exports : CSV au format de la langue, texte du PDF', () => {
   const csv = brewsCsv(d);
   assert.ok(csv.startsWith('\ufeffDate;Heure;Café;'));
   const row = csv.split('\r\n')[1];
-  assert.match(row, /^2026-12-20;\d\d:\d\d;"Kenya; ""AA""";Félix;Espresso;Cuisine;18;36,5;;2,03;18,5;29;;;;;3;;;;;;4;"ligne 1\nligne 2";Yann$/);
+  assert.match(row, /^2026-12-20;\d\d:\d\d;"Kenya; ""AA""";Félix;Espresso;;Cuisine;18;36,5;;2,03;18,5;29;;;;;3;;;;;;4;"ligne 1\nligne 2";Yann$/);
   assert.match(coffeesCsv(d).split('\r\n')[1], /^"Kenya; ""AA""";Félix;Kenya;;Lavé;/);
   setLang('en');
   try {
@@ -991,6 +992,64 @@ t('café en double : ressemblance', () => {
   const d = { coffees: [{ id: 'a', roaster_id: 'r', ...col }, { id: 'b', roaster_id: 'r', status: 'done', ...mine }, { id: 'c', roaster_id: 'r', status: 'active', ...mine }], roasters: [{ id: 'r', name: P }] };
   assert.equal(closestCoffee(d, his, 'La Brûlerie de Pithecus').coffee.id, 'c');
   assert.equal(closestCoffee(d, { name: 'Yirgacheffe', country: 'Éthiopie' }, P), null);
+});
+
+t('boissons : noms, quantités, glaçons', () => {
+  const E = methodOf('m-espresso');
+  const V = methodOf('m-v60');
+  const C = methodOf('m-coldbrew');
+  const p = { dose: 18, out: 36, grind: 18 };
+  assert.equal(drinkName(E, p), '');
+  assert.deepEqual([10, 35, 80, 145].map((milk) => drinkName(E, { ...p, milk })), ['Macchiato', 'Cortado', 'Flat white', 'Latte']);
+  assert.equal(drinkName(E, { ...p, milk: 90, foam: 1 }), 'Cappuccino');
+  assert.equal(drinkName(E, { ...p, milk: 200, foam: 1 }), 'Latte'); // trop de lait pour un cappuccino
+  assert.equal(drinkName(E, { ...p, milk: 145, iced: 1 }), 'Latte glacé');
+  assert.equal(drinkName(E, { ...p, added: 120 }), 'Americano');
+  assert.equal(drinkName(E, { ...p, tonic: 120, iced: 1 }), 'Espresso tonic');
+  assert.equal(drinkName(C, { dose: 20, water: 160, milk: 100 }), 'Cold brew au lait');
+  assert.equal(drinkName(V, { dose: 15, water: 240, milk: 200 }), 'Café au lait');
+  assert.equal(headline(E, { ...p, milk: 145 }), '18 g → 36 g');
+  assert.equal(drinkLine(E, { ...p, milk: 145 }), '+ 145 g de lait');
+  assert.equal(drinkLine(E, { ...p, iced: 1 }), 'sur glaçons');
+  // V60 glacé : l'eau de la recette se partage entre eau chaude et glaçons, les étapes ne versent que l'eau chaude.
+  const ice = { dose: 15, water: 240, iced: 1, pours: 3 };
+  assert.equal(iceOf(V, ice), 95);
+  assert.equal(drinkName(V, ice), 'V60 glacé');
+  assert.match(headline(V, ice), /^15 g · 145 g/);
+  assert.equal(drinkLine(V, ice), '+ 95 g de glaçons');
+  assert.equal(Math.max(...defaultSteps(V, ice).map((s) => s.water || 0)), 145);
+  assert.equal(milkChoices(E, { ...p, milk: 145 }).find((d) => d.on).name, 'Latte');
+  for (const d of milkChoices(E, { ...p, milk: 5 })) assert.equal(drinkName(E, { ...p, milk: d.milk, foam: d.foam }), d.name); // chaque raccourci donne bien son nom
+  assert.equal(startAmount(E, p, 'milk'), 145);
+  assert.equal(scaleParams(E, { ...p, milk: 145 }, 36).milk, 290);
+  assert.deepEqual(cleanDrink(E, { milk: '145', tonic: 50, iced: '0', foam: 1 }), { milk: 145, foam: 1 }); // un seul ajout
+  assert.deepEqual(cleanDrink(V, { tonic: 50 }), {});
+  assert.deepEqual(cleanParams(E, { dose: '18', out: '36', milk: '120,5' }), { dose: 18, out: 36, milk: 120.5 });
+});
+
+t('boissons : nom de recette automatique, conseil, notes', () => {
+  const E = methodOf('m-espresso');
+  const p = { dose: 18, out: 36, grind: 18, time: 28 };
+  assert.equal(autoName(E, p), 'Espresso 1:2');
+  assert.equal(shortName(E, p), 'Espresso');
+  assert.ok(isAuto(E, { variant: 'Espresso 1:2', params: p }) && !isAuto(E, { variant: 'Le mien', params: p }));
+  assert.deepEqual(renamed(E, { variant: 'Espresso 1:2', params: p }, { ...p, milk: 145 }), { variant: 'Latte' });
+  assert.deepEqual(renamed(E, { variant: 'Le mien', params: p }, { ...p, milk: 145 }), {});
+  assert.deepEqual(nextAmount({ milk: 145, mix: -1 }), { key: 'milk', was: 145, value: 120 });
+  assert.equal(nextAmount({ milk: 145, mix: 1 }).value, 175);
+  assert.equal(nextAmount({ milk: 145, mix: 0 }), null);
+  assert.equal(nextAmount({ mix: -1 }), null);
+  const setup = { grinder: 'DF54', grind_stepless: true, grind_min: 0, grind_max: 90, coarser_up: true };
+  const latte = { ...p, milk: 145, mix: -1 };
+  const a = nextAdvice(E, latte, {}, [25, 33], setup);
+  assert.equal(a.kind, 'add');
+  assert.deepEqual(a.change, { key: 'milk', value: 120 });
+  assert.match(a.text, /Garde la mouture à 18/);
+  assert.equal(nextAdvice(E, { ...latte, time: 15 }, {}, [25, 33], setup).kind, 'grind'); // le temps d'abord
+  // Les étoiles d'un latte ne comptent pas dans la moyenne d'un café déjà noté nature.
+  const b = (rating, params) => ({ rating, params });
+  assert.equal(ratingAverage([b(5, latte), b(3, p)]).avg, 3);
+  assert.equal(ratingAverage([b(5, latte)]).avg, 5);
 });
 
 t('page de présentation : français et anglais au même niveau', () => {

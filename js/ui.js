@@ -20,6 +20,7 @@ import { planReminders, remindersOn, setReminders } from './reminders.js';
 import { sharePayload, shareLink, readShare, importParams, sameGrinder, COFFEE_KEYS, cafeCode, readCafe, WORD_MAX } from './share.js';
 import { noteName, noteOf, inkOn, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
 import { wheelHtml, wheelStart, mountWheel } from './wheel.js';
+import { ADDS, addsOf, kindOf, isMilky, coffeeIn, isStrong, milkChoices, drinkName, drinkLine, drinkNote, autoName, isAuto, renamed, shortName, startAmount, addMax } from './drink.js';
 import { stepsOf, defaultSteps, cleanSteps, stepLabel, stepAt, scaleParams, STEP_KEYS } from './steps.js';
 import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, scheduleReminders, notificationsAvailable, notificationState, askNotifications } from './alerts.js';
 import { ic, logo, cupButton, cupMark, methodTag } from './icons.js';
@@ -146,7 +147,15 @@ const setupMethods = (setup) => {
   return l.length ? l : [methodOf('m-espresso')];
 };
 const grinderName = (setup) => setup?.grinder || t('Mouture');
-const recipeLabel = (r) => r.variant || `${mName(methodOf(r.method_id))} ${fmtRatio(ratioOf(methodOf(r.method_id), r.params))}`.trim();
+const recipeLabel = (r) => r.variant || autoName(methodOf(r.method_id), r.params);
+// Onglets du matin : « Latte », « Espresso », « V60 » ; le ratio (ou le lait) ne revient que pour départager deux recettes.
+const tabLabel = (r, recs) => {
+  const short = (x) => (isAuto(methodOf(x.method_id), x) ? shortName(methodOf(x.method_id), x.params) : x.variant);
+  const m = methodOf(r.method_id);
+  if (recs.filter((x) => short(x) === short(r)).length < 2 || !isAuto(m, r)) return short(r);
+  const kind = kindOf(r.params);
+  return recs.some((x) => x.id !== r.id && short(x) === short(r) && x.method_id !== r.method_id) ? `${short(r)} · ${mName(m)}` : kind ? `${short(r)} ${fr(num(r.params[kind]), 0)} g` : autoName(m, r.params);
+};
 
 // Paramètres de départ pour un café sur ce poste quand il n'a pas encore de recette.
 // Réglages de la communauté : demandés une fois par moulin, méthode et café, puis gardés le temps de la session.
@@ -633,10 +642,11 @@ function matin() {
   if (r) {
     const m = methodOf(r.method_id);
     const tgt = targetOf(r, m);
+    const day = U.doseToday ? scaleParams(m, r.params, U.doseToday) : r.params;
     const adj = dayGrind(r, coffee, setup);
     const sub = [num(r.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(adj ? adj.grind : num(r.params.grind), 2)}</b>${adj ? ` <span class="sm">(${t('recette')} ${fr(num(r.params.grind), 2)})</span>` : ''}` : '', m.clock === 'time' && tgt ? `${t('cible')} <b>${tgt[0]}–${tgt[1]} s</b>` : '', m.clock === 'steep' && r.params.steep ? `${t('infusion')} <b>${fmtTime(r.params.steep)}</b>` : ''].filter(Boolean).join(' · ');
-    body = `${recs.length > 1 || true ? `<div class="seg" role="tablist" aria-label="${t('Recette')}">${recs.map((x) => `<button role="tab" class="${x.id === r.id ? 'on' : ''}" data-act="pickrecipe" data-v="${x.id}">${E(recipeLabel(x))}</button>`).join('')}<button class="segadd" data-act="newrecipe" aria-label="${t('Nouvelle recette')}">${ic('plus')}</button></div>` : ''}
-<div class="recipe-big"><button class="big" ${num(r.params.dose) > 0 ? `data-act="sheet" data-v="dose" aria-label="${t('Dose du jour')}"` : `data-act="editrecipe" data-v="${r.id}"`}>${E(headline(m, U.doseToday ? scaleParams(m, r.params, U.doseToday) : r.params) || mName(m))}</button><button class="sub" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span>${sub || E(mName(m))}</span>${ic('edit')}</button>${adj ? `<span class="hint sm">${dayGrindNote(adj)}</span>` : ''}${U.doseToday ? `<button class="chip on" data-act="sheet" data-v="dose">${t('Dose : {g} g', { g: fr(U.doseToday) })} · ${t('aujourd’hui')}</button>` : ''}</div>`;
+    body = `${recs.length > 1 || true ? `<div class="seg" role="tablist" aria-label="${t('Recette')}">${recs.map((x) => `<button role="tab" class="${x.id === r.id ? 'on' : ''}" data-act="pickrecipe" data-v="${x.id}">${E(tabLabel(x, recs))}</button>`).join('')}<button class="segadd" data-act="newrecipe" aria-label="${t('Nouvelle recette')}">${ic('plus')}</button></div>` : ''}
+<div class="recipe-big"><button class="big" ${num(r.params.dose) > 0 ? `data-act="sheet" data-v="dose" aria-label="${t('Dose du jour')}"` : `data-act="editrecipe" data-v="${r.id}"`}>${E(headline(m, day) || mName(m))}</button>${drinkLine(m, day) ? `<button class="drk" data-act="editrecipe" data-v="${r.id}">${E(drinkLine(m, day))}</button>` : ''}<button class="sub" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span>${sub || E(mName(m))}</span>${ic('edit')}</button>${adj ? `<span class="hint sm">${dayGrindNote(adj)}</span>` : ''}${U.doseToday ? `<button class="chip on" data-act="sheet" data-v="dose">${t('Dose : {g} g', { g: fr(U.doseToday) })} · ${t('aujourd’hui')}</button>` : ''}</div>`;
   } else {
     const methods = setupMethods(setup);
     const mid = U.firstMethod && methods.some((x) => x.id === U.firstMethod) ? U.firstMethod : methods[0].id;
@@ -674,7 +684,7 @@ function doseSheet() {
   const quick = [[t('Recette'), d0], [t('Pour 2 tasses'), d0 * 2], [t('Moitié'), d0 / 2]];
   return `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${t('Dose du jour')}"><span class="grab"></span><h2>${t('Dose du jour')}</h2>
 <p class="sm">${t('Le reste de la recette suit ; la mouture et les temps ne bougent pas.')}</p>
-<div class="card step"><span class="lbl">${t('Café')}</span><div class="stepr"><button class="sb" data-act="dosestep" data-v="-1" aria-label="${t('Moins')}">−</button><input class="stv" type="text" inputmode="decimal" data-in="dt.dose" value="${fr(d)}" aria-label="${t('Café')}"><b class="u">g</b><button class="sb" data-act="dosestep" data-v="1" aria-label="${t('Plus')}">+</button></div><span class="lbl">${E(headline(m, sc))}</span></div>
+<div class="card step"><span class="lbl">${t('Café')}</span><div class="stepr"><button class="sb" data-act="dosestep" data-v="-1" aria-label="${t('Moins')}">−</button><input class="stv" type="text" inputmode="decimal" data-in="dt.dose" value="${fr(d)}" aria-label="${t('Café')}"><b class="u">g</b><button class="sb" data-act="dosestep" data-v="1" aria-label="${t('Plus')}">+</button></div><span class="lbl">${E([headline(m, sc), drinkLine(m, sc)].filter(Boolean).join(' '))}</span></div>
 <div class="chips">${quick.map(([l, v]) => `<button class="chip ${Math.abs(v - d) < 0.01 ? 'on' : ''}" data-act="doseset" data-v="${v}">${E(l)} · ${fr(v)} g</button>`).join('')}</div>
 <button class="btn big" data-act="closesheet">${t('Utiliser pour cette tasse')}</button>
 ${Math.abs(d - d0) > 0.01 ? `<button class="lnk" data-act="dosekeep">${t('Garder {g} g dans la recette', { g: fr(d) })}</button>` : ''}<button class="lnk" data-act="editrecipe" data-v="${r.id}">${t('Modifier la recette')}</button></div>`;
@@ -724,7 +734,7 @@ function importScreen() {
   return `${topBack(t('Recette partagée'))}
 ${p.f ? `<p class="sm">${t('Envoyée par {name}', { name: E(p.f) })}</p>` : ''}
 <div class="card col"><b class="t1">${E(p.c.name)}</b><span class="sm">${E([p.ro, p.c.country, p.c.region, p.c.process].filter(Boolean).join(' · '))}</span>${p.c.profile ? `<span class="sm">${E(p.c.profile)}</span>` : ''}</div>
-<div class="card col"><b>${E(p.r.mn || mName(m))}${p.r.n ? ` · ${E(p.r.n)}` : ''}</b><span class="big2">${E(headline(m, params) || '')}</span><span class="sm">${E(summary(m, params, p.g || ''))}</span>
+<div class="card col"><b>${E(p.r.mn || mName(m))}${p.r.n ? ` · ${E(p.r.n)}` : ''}</b><span class="big2">${E([headline(m, params), drinkLine(m, params)].filter(Boolean).join(' '))}</span><span class="sm">${E(summary(m, params, p.g || ''))}</span>
 <span class="sm">${same ? t('Même moulin que toi ({g}) : la mouture est reprise.', { g: E(p.g) }) : p.g ? t('Son moulin ({g}) n’est pas le tien : la mouture sera à trouver.', { g: E(p.g) }) : ''}</span></div>
 ${setup ? `<button class="btn big" data-act="importdo" ${U.busy ? 'disabled' : ''}>${ic('plus')}${t('Ajouter à mes cafés')}</button><span class="sm">${t('Sur le poste « {name} ».', { name: E(setup.name) })}</span>` : `<span class="sm">${t('Crée d’abord ton poste café.')}</span>`}`;
 }
@@ -806,7 +816,7 @@ function chrono() {
   const big = clockText(m, elapsedT());
   const waiting = R.pump && !R.started;
   const pumpLine = R.pump ? `<span class="pumpwait ${waiting ? 'on' : ''}">${ic('mic')}${waiting ? t('En attente de la pompe… lance ton café') : t('Arrêt automatique quand la pompe s’arrête')}</span>` : '';
-  return `<div class="chrono"><span class="sm2">${E(find('coffees', R.coffeeId)?.name || '')} · ${E(mName(m))} · ${E(headline(m, R.params))}</span>
+  return `<div class="chrono"><span class="sm2">${E(find('coffees', R.coffeeId)?.name || '')} · ${E(drinkName(m, R.params) || mName(m))} · ${E(headline(m, R.params))}</span>
 ${R.steps?.length ? stepPanel(R, s) : '<div class="grow"></div>'}<b id="secs" class="secs ${R.steps?.length ? 'small' : ''}">${big}</b><span class="sm2">${t(s < 100 || m.clock === 'time' ? 'secondes' : 'minutes')}</span>
 <div class="bar"><i id="barfill" class="fill" style="width:${pct}%"></i>${band}${marks}</div>
 <div class="barl"><span>0</span><span>${tgt ? `${t('cible')} ${tgt[0]}–${tgt[1]} s` : R.params.steep ? `${t('infusion')} ${fmtTime(R.params.steep)}` : ''}</span><span>${fmtTime(Math.round(max))}</span></div>
@@ -961,6 +971,12 @@ function result() {
     // Mouture déjà connue : + / − d'un cran ; première tasse : on la saisit.
     tiles.push(num(R.params.grind) !== null ? stepper(grinderName(setup), 'grind', fr(num(R.params.grind), 2), t('mouture'), 'grind') : `<label class="card step"><span class="lbl">${E(grinderName(setup))}</span><input class="gin" type="text" inputmode="decimal" data-in="rp.grind" placeholder="${t('réglage')}" aria-label="${t('Mouture utilisée')}"><span class="lbl">${t('mouture utilisée')}</span></label>`);
   }
+  // Le lait (ou le tonic) couvre le café : une question suffit, sauf si le café a été goûté avant.
+  const kind = kindOf(R.params);
+  const milky = isMilky(R.params);
+  if (milky) tiles.push(stepper(kind === 'milk' ? t('Lait') : t('Tonic'), kind, fr(num(R.params[kind])), t('grammes')));
+  const full = !milky || (R.full ?? (Object.keys(R.taste).length > 0 || R.flavors?.length > 0));
+  const mix = num(R.params.mix);
   const tgt = R.target;
   const secs = num(R.params[m.clock]);
   const tnote = m.clock === 'time' && tgt && secs !== null ? (secs < tgt[0] ? 'fast' : secs > tgt[1] ? 'slow' : 'ok') : '';
@@ -976,14 +992,17 @@ ${readNote}
 <div class="tiles t${tiles.length}">${tiles.join('')}</div>
 ${tnote ? `<div class="tnote ${tnote === 'ok' ? 'ok' : 'warn'}">${fmtTime(secs)} · ${t({ fast: 'trop rapide', slow: 'trop lent', ok: 'dans la cible' }[tnote])} (${tgt[0]}–${tgt[1]} s)</div>` : ''}
 ${setup?.refractometer ? tdsBlock(R, m) : ''}
-<div class="sec">${t('Dégustation')}<span class="sm">${t('facultatif')}</span></div>
+${milky ? `<div class="sec">${kind === 'milk' ? t('Le café, dans le lait') : t('Le café, dans le tonic')}<span class="sm">${t('facultatif')}</span></div>
+<div class="mix" role="radiogroup" aria-label="${t('Le café, dans la tasse')}">${[[-1, t('Trop discret')], [0, t('Juste bien')], [1, t('Trop fort')]].map(([v, l]) => `<button class="${mix === v ? 'on' : ''}" data-act="mix" data-v="${v}" role="radio" aria-checked="${mix === v}"><i class="m${v + 1}"></i>${l}</button>`).join('')}</div>
+<button class="card flrow" data-act="tastefull" aria-expanded="${full}"><span class="grow2"><b>${t('J’ai goûté le café avant')}</b><span class="sm">${t('Pour noter acidité, amertume, arômes…')}</span></span>${ic(full ? 'up' : 'down')}</button>` : ''}
+${full ? `<div class="sec">${t('Dégustation')}<span class="sm">${t('facultatif')}</span></div>
 ${TASTE.map(([k, lf]) => {
   const l = t(lf);
   const v = R.taste[k];
   const set = v !== undefined && v !== null;
   return `<div class="taste ${set ? '' : 'unset'}" data-k="${k}"><div class="line"><b>${l}<button class="qhelp" data-act="tastehelp" data-v="${k}" aria-label="${t('C’est quoi, {x} ?', { x: l.toLowerCase() })}">?</button></b><span class="tv">${set ? `<span class="val">${v} / 5</span><button class="ib x" data-act="tclear" data-v="${k}" aria-label="${t('Effacer {x}', { x: l })}">${ic('x')}</button>` : `<span class="sm">${t('non noté')}</span>`}</span></div><input type="range" min="0" max="5" step="1" value="${set ? v : 0}" data-in="t.${k}" aria-label="${l}"></div>`;
 }).join('')}
-${flavorPicker(R)}
+${flavorPicker(R)}` : ''}
 <div class="sec">${t('Note globale')}<span class="sm">${t('facultatif')}</span></div>
 <div class="stars" role="radiogroup" aria-label="${t('Note globale')}">${[1, 2, 3, 4, 5].map((n) => `<button class="star ${(R.rating || 0) >= n ? 'on' : ''}" data-act="rate" data-v="${n}" role="radio" aria-checked="${R.rating === n}" aria-label="${tn(n, '{n} étoile', '{n} étoiles')}">★</button>`).join('')}</div>
 ${U.more ? `<label class="fld wide"><span>${t('Note')}</span><textarea rows="2" data-in="r.notes" placeholder="${t('Fruits à noyau bien présents…')}">${E(R.notes)}</textarea></label>` : `<button class="lnk" data-act="more">${t('Ajouter une note')}</button>`}
@@ -1026,6 +1045,7 @@ function nextVisual(advice, brew, m, setup) {
     const way = advice.dir === 'coarser' ? t('plus gros') : t('plus fin');
     return `<div class="nxv"><div class="nxv-row"><div class="nxv-v"><span class="sm">${t('Cette tasse')}</span><b>${fr(cur, 2)}</b></div><div class="nxv-arrow"><span>${E(amount)}</span>${ic('right')}<span>${E(way)}</span></div><div class="nxv-v nxt"><span class="sm">${t('Prochaine')}</span><b>${fr(advice.grind, 2)}</b></div></div>${nextRuler(cur, advice.grind, pos, shown(lo), shown(hi), [t('Fin'), t('Gros')], ticks)}<p class="sm nxv-g">${E(grinderName(setup))}</p></div>`;
   }
+  if (advice.kind === 'add') return `<div class="nxv"><div class="nxv-row"><div class="nxv-v"><span class="sm">${t('Cette tasse')}</span><b>${fr(advice.was, 1)} g</b></div><div class="nxv-arrow">${ic('right')}</div><div class="nxv-v nxt"><span class="sm">${t('Prochaine')}</span><b>${fr(advice.change.value, 1)} g</b></div></div></div>`;
   if (advice.kind === 'ratio') {
     const cur = ratioOf(m, brew.params);
     if (cur === null) return '';
@@ -1049,7 +1069,7 @@ function done() {
   const { brew, recipe, advice } = U.done;
   const m = methodOf(brew.method_id);
   const setup = currentSetup();
-  const line = [stars(brew.rating), summary(m, brew.params, grinderName(setup)), extractionLine(m, brew.params), tasteLine(brew.taste), flavorLine(brew.flavors)].filter(Boolean).join(' · ');
+  const line = [drinkName(m, brew.params), stars(brew.rating), summary(m, brew.params, grinderName(setup)), extractionLine(m, brew.params), tasteLine(brew.taste), flavorLine(brew.flavors)].filter(Boolean).join(' · ');
   const g = num(recipe.params.grind);
   const before = tasteAverage(D().brews.filter((b) => b.coffee_id === brew.coffee_id && b.id !== brew.id));
   const web = ratedCount(brew.taste) >= 3 ? `<div class="card radarc">${radar([...(before.n ? [{ values: before.values, cls: 'avg' }] : []), { values: brew.taste, cls: 'cur' }])}<div class="legend"><span class="cur">${t('Cette tasse')}</span>${before.n ? `<span class="avg">${tn(before.n, 'Moyenne de la précédente', 'Moyenne des {n} précédentes')}</span>` : ''}</div></div>` : '';
@@ -1062,7 +1082,7 @@ ${web}
 ${advice.kind ? `<div class="card adv"><span class="over">${t('Prochaine tasse')}${helpBtn('advice')}</span><b>${E(advice.title)}</b>${nextVisual(advice, brew, m, setup)}<span class="sm">${E(advice.text)}</span></div>` : `<div class="card adv"><span class="over">${t('Prochaine tasse')}${helpBtn('advice')}</span><b>${E(advice.text)}</b>${recipe.status !== 'ok' ? `<span class="sm">${t('Si la tasse te plaît, valide la recette : elle sera proposée en premier.')}</span>` : ''}</div>`}
 ${sosRow(brew, recipe, m)}${publishRow(brew)}
 <div class="grow"></div>
-${advice.kind === 'grind' && advice.grind !== null ? `<button class="btn big" data-act="applyadv">${t('Retenir {g} pour la prochaine tasse', { g: fr(advice.grind, 2) })}</button><button class="lnk" data-act="finish">${t('Garder {g}', { g: fr(g, 2) })}</button>` : advice.kind === 'ratio' ? `<button class="btn big" data-act="applyadv">${t('Retenir {r} pour la prochaine tasse', { r: `1:${fr(advice.ratio, 2)}` })}</button><button class="lnk" data-act="finish">${t('Garder {r}', { r: fmtRatio(ratioOf(m, recipe.params)) })}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}${t('Valider la recette')}</button><button class="lnk" data-act="finish">${t('Plus tard')}</button>` : `<button class="btn big" data-act="finish">${t('Terminer')}</button>`}</div>`;
+${advice.kind === 'grind' && advice.grind !== null ? `<button class="btn big" data-act="applyadv">${t('Retenir {g} pour la prochaine tasse', { g: fr(advice.grind, 2) })}</button><button class="lnk" data-act="finish">${t('Garder {g}', { g: fr(g, 2) })}</button>` : advice.kind === 'add' ? `<button class="btn big" data-act="applyadv">${t('Retenir {x}', { x: drinkNote(m, { [advice.change.key]: advice.change.value }) })}</button><button class="lnk" data-act="finish">${t('Garder {g}', { g: `${fr(advice.was, 1)} g` })}</button>` : advice.kind === 'ratio' ? `<button class="btn big" data-act="applyadv">${t('Retenir {r} pour la prochaine tasse', { r: `1:${fr(advice.ratio, 2)}` })}</button><button class="lnk" data-act="finish">${t('Garder {r}', { r: fmtRatio(ratioOf(m, recipe.params)) })}</button>` : recipe.status !== 'ok' ? `<button class="btn big" data-act="validate">${ic('check')}${t('Valider la recette')}</button><button class="lnk" data-act="finish">${t('Plus tard')}</button>` : `<button class="btn big" data-act="finish">${t('Terminer')}</button>`}</div>`;
 }
 
 /* ---------- choix du café (panneau du bas) ---------- */
@@ -1213,9 +1233,9 @@ function postBody(x) {
   const m = methodOf(x.method_id) || methodOf('m-espresso');
   const p = x.params || {};
   const secs = m.clock ? num(p[m.clock]) : null;
-  const detail = [x.method_name || mName(m), num(p.grind) !== null ? `${x.grinder || t('Mouture')} ${fr(num(p.grind), 2)}` : x.grinder, secs ? fmtTime(secs) : ''].filter(Boolean).join(' · ');
+  const detail = [drinkName(m, p) || x.method_name || mName(m), num(p.grind) !== null ? `${x.grinder || t('Mouture')} ${fr(num(p.grind), 2)}` : x.grinder, secs ? fmtTime(secs) : ''].filter(Boolean).join(' · ');
   const fl = cleanFlavors(x.flavors).slice(0, 4);
-  return `<div><b>${E(x.coffee?.name || '')}</b> <span class="sm">${E(x.roaster)}</span></div><div class="cp-big">${E(headline(m, p) || mName(m))}</div><span class="sm">${E(detail)}</span>
+  return `<div><b>${E(x.coffee?.name || '')}</b> <span class="sm">${E(x.roaster)}</span></div><div class="cp-big">${E(headline(m, p) || mName(m))}</div>${drinkLine(m, p) ? `<b class="cp-add">${E(drinkLine(m, p))}</b>` : ''}<span class="sm">${E(detail)}</span>
 ${x.rating || fl.length ? `<div class="cp-t">${x.rating ? `<span class="rstars" aria-label="${tn(x.rating, '{n} étoile', '{n} étoiles')}">${stars(x.rating)}</span>` : ''}${fl.map((id) => `<span class="ctag">${E(noteName(id))}</span>`).join('')}</div>` : ''}`;
 }
 function postCard(x, { own = false } = {}) {
@@ -1535,8 +1555,8 @@ function cafePicture(S) {
   while (origin.length > 56 && origin.includes(' · ')) origin = origin.slice(0, origin.lastIndexOf(' · '));
   const m = S.recipe && methodOf(S.recipe.method_id);
   const tm = m?.clock === 'time' ? num(S.recipe.params.time) : null;
-  const rec = m ? [headline(m, S.recipe.params), tm ? fmtTime(tm) : ''].filter(Boolean).join(' · ') : '';
-  return cafeImage({ kicker: t('Un café à découvrir'), roaster: S.roaster, name: S.coffee.name, origin, stars: S.rating ? stars(S.rating) : '', flavors: fl, recipe: rec ? [mName(m), rec] : null, word: S.word.trim() || (fl.length ? '' : String(S.coffee.profile || '').slice(0, WORD_MAX)), foot: S.recipe ? t('La fiche et ma recette : lien en commentaire') : t('La fiche du café : lien en commentaire') }, S.photoOn ? S.photo : null);
+  const rec = m ? [headline(m, S.recipe.params), drinkNote(m, S.recipe.params), tm ? fmtTime(tm) : ''].filter(Boolean).join(' · ') : '';
+  return cafeImage({ kicker: t('Un café à découvrir'), roaster: S.roaster, name: S.coffee.name, origin, stars: S.rating ? stars(S.rating) : '', flavors: fl, recipe: rec ? [drinkName(m, S.recipe.params) || mName(m), rec] : null, word: S.word.trim() || (fl.length ? '' : String(S.coffee.profile || '').slice(0, WORD_MAX)), foot: S.recipe ? t('La fiche et ma recette : lien en commentaire') : t('La fiche du café : lien en commentaire') }, S.photoOn ? S.photo : null);
 }
 function cafeSheet() {
   const S = U.cafeOut;
@@ -1557,11 +1577,11 @@ function cafePage() {
   const m = d.recipe && methodOf(d.recipe.m);
   const p = d.recipe?.p || {};
   const tm = m?.clock ? num(p[m.clock]) : null;
-  const cells = m ? [[t('Recette'), headline(m, p)], tm ? [t('Temps'), fmtTime(tm)] : null, num(p.grind) !== null ? [t('Mouture'), fr(num(p.grind), 2)] : null].filter((x) => x?.[1]) : [];
+  const cells = m ? [[t('Recette'), headline(m, p)], drinkNote(m, p) ? [t('Avec'), drinkNote(m, p)] : null, tm ? [t('Temps'), fmtTime(tm)] : null, num(p.grind) !== null ? [t('Mouture'), fr(num(p.grind), 2)] : null].filter((x) => x?.[1]) : [];
   return `${brand}<div class="cafep"><span class="sm">${t('Un café à découvrir')}</span>${d.roaster ? `<b class="cafep-r">${E(d.roaster)}</b>` : ''}<h1>${E(c.name)}</h1>${originLine(c) ? `<span class="sm">${E(originLine(c))}</span>` : ''}${c.decaf ? `<span class="sm">${t('Décaféiné')}</span>` : ''}${d.rating ? `<span class="cafep-s" role="img" aria-label="${d.rating}/5">${stars(d.rating)}</span>` : ''}</div>
 ${d.word ? `<p class="cafep-w">« ${E(d.word)} »</p>` : ''}
 ${d.flavors.length ? `<div class="chips">${flavorDots(d.flavors).map((f) => `<span class="chip cafep-f"><i style="background:${f.color}"></i>${E(f.name)}</span>`).join('')}</div>` : c.profile ? `<p class="sm">${E(c.profile)}</p>` : ''}
-${cells.length ? `<div class="sosc"><span>${t('La recette')} · ${E(d.recipe.mn || mName(m))}</span><div class="sosc-g">${cells.map(([k, v]) => `<span><i>${E(k)}</i>${E(v)}</span>`).join('')}</div>${d.grinder ? `<p>${E(d.grinder)}</p>` : ''}</div>` : ''}
+${cells.length ? `<div class="sosc"><span>${t('La recette')} · ${E(drinkName(m, p) || d.recipe.mn || mName(m))}</span><div class="sosc-g">${cells.map(([k, v]) => `<span><i>${E(k)}</i>${E(v)}</span>`).join('')}</div>${d.grinder ? `<p>${E(d.grinder)}</p>` : ''}</div>` : ''}
 <button class="btn big" data-act="cafeadd">${ic('plus')}${t('Ajouter à mes cafés')}</button><button class="btn sec" data-act="sosleave">${D().user ? t('Revenir à mon appli') : t('Essayer Coffeegeny')}</button>
 ${D().user ? '' : `<p class="sm ctr">${t('Coffeegeny retient tes réglages de café et te dit quoi changer pour la prochaine tasse. Gratuit, sans pub.')}</p>`}`;
 }
@@ -1757,7 +1777,7 @@ function history() {
   const H = U.hist;
   const searching = !!H.q.trim();
   const scope = searching ? 'all' : H.scope; // une recherche porte sur tous les cafés
-  let list = searchBrews(d, H.q, { methodId: H.method, minRating: H.best ? 4 : 0 }).filter((b) => (scope === 'all' || b.coffee_id === coffee?.id) && (H.who === 'all' || b.user_id === me())).slice(0, 200);
+  let list = searchBrews(d, H.q, { methodId: H.method, minRating: H.best ? 4 : 0, milky: H.milk }).filter((b) => (scope === 'all' || b.coffee_id === coffee?.id) && (H.who === 'all' || b.user_id === me())).slice(0, 200);
   if (H.best) list = [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0) || String(b.brewed_at).localeCompare(String(a.brewed_at)));
   const usedMethods = [...new Set(d.brews.map((b) => b.method_id))].map(methodOf).filter(Boolean);
   let day = '';
@@ -1771,8 +1791,8 @@ function history() {
       day = dl;
       const mine = b.user_id === me();
       const picked = H.cmp?.includes(b.id);
-      if (H.cmp) return `${h}<button class="hrow pick ${picked ? 'on' : ''}" data-act="cmppick" data-v="${b.id}" aria-pressed="${picked}"><span class="tag">${picked ? ic('check') : E(methodTag(mName(m)))}</span><span class="grow2"><b>${E(find('coffees', b.coffee_id)?.name || '')}</b><span class="sm">${E(dl)}</span><span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${b.rating ? `<span class="rstars">${stars(b.rating)}</span>` : ''}</span></button>`;
-      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}${H.best ? `<span class="sm">${E(dl)}</span>` : ''}<span class="t1">${E(summary(m, b.params, grinderName(setup)))}</span>${extraction(m, b.params) ? `<span class="sm">${E(extractionLine(m, b.params))}</span>` : ''}${b.rating ? `<span class="rstars" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">${stars(b.rating)}</span>` : ''}${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${(b.flavors || []).length ? `<span class="sm fl">${E(flavorLine(b.flavors))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}<button class="ib x" data-act="sharecup" data-v="${b.id}" aria-label="${t('Partager cette tasse')}">${ic('share')}</button>${mine ? `<button class="ib x" data-act="editbrew" data-v="${b.id}" aria-label="${t('Modifier cette tasse')}">${ic('edit')}</button><button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
+      if (H.cmp) return `${h}<button class="hrow pick ${picked ? 'on' : ''}" data-act="cmppick" data-v="${b.id}" aria-pressed="${picked}"><span class="tag">${picked ? ic('check') : E(methodTag(mName(m)))}</span><span class="grow2"><b>${E(find('coffees', b.coffee_id)?.name || '')}</b><span class="sm">${E(dl)}</span><span class="t1">${E([drinkName(m, b.params), summary(m, b.params, grinderName(setup))].filter(Boolean).join(' · '))}</span>${b.rating ? `<span class="rstars">${stars(b.rating)}</span>` : ''}</span></button>`;
+      return `${h}<div class="hrow"><span class="tag">${E(methodTag(mName(m)))}</span><span class="grow2">${scope === 'all' ? `<b>${E(find('coffees', b.coffee_id)?.name || '')}</b>` : ''}${H.best ? `<span class="sm">${E(dl)}</span>` : ''}<span class="t1">${E([drinkName(m, b.params), summary(m, b.params, grinderName(setup))].filter(Boolean).join(' · '))}</span>${extraction(m, b.params) ? `<span class="sm">${E(extractionLine(m, b.params))}</span>` : ''}${b.rating ? `<span class="rstars" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">${stars(b.rating)}</span>` : ''}${Object.keys(b.taste || {}).length ? `<span class="sm">${E(tasteLine(b.taste))}</span>` : ''}${(b.flavors || []).length ? `<span class="sm fl">${E(flavorLine(b.flavors))}</span>` : ''}${b.notes ? `<span class="sm">${E(b.notes)}</span>` : ''}</span><span class="rt">${many ? `<span class="who ${mine ? 'me' : ''}" title="${E(personName(b.user_id))}">${E((personName(b.user_id) || '?')[0].toUpperCase())}</span>` : ''}<button class="ib x" data-act="sharecup" data-v="${b.id}" aria-label="${t('Partager cette tasse')}">${ic('share')}</button>${mine ? `<button class="ib x" data-act="editbrew" data-v="${b.id}" aria-label="${t('Modifier cette tasse')}">${ic('edit')}</button><button class="ib x" data-act="delbrew" data-v="${b.id}" aria-label="${t('Supprimer cette tasse')}">${ic('trash')}</button>` : ''}</span></div>`;
     })
     .join('');
   const avg = scope === 'coffee' ? tasteAverage(list) : { n: 0 };
@@ -1781,12 +1801,12 @@ function history() {
 ${scope === 'coffee' && coffee ? `<span class="sm hcoffee">${E(coffee.name)}</span>` : ''}
 <label class="search">${ic('search')}<input type="search" data-in="hq.q" value="${E(H.q)}" placeholder="${t('Café, torréfacteur, pays, arôme…')}" aria-label="${t('Rechercher')}" autocomplete="off"></label>
 ${usedMethods.length > 1 ? `<div class="chips"><button class="chip ${H.method ? '' : 'on'}" data-act="hmethod" data-v="">${t('Toutes les méthodes')}</button>${usedMethods.map((m) => `<button class="chip ${H.method === m.id ? 'on' : ''}" data-act="hmethod" data-v="${m.id}">${E(mName(m))}</button>`).join('')}</div>` : ''}
-<div class="chips"><button class="chip ${scope === 'coffee' ? 'on' : ''}" data-act="hscope" data-v="coffee" ${searching ? 'disabled' : ''}>${t('Ce café')}</button><button class="chip ${scope === 'all' ? 'on' : ''}" data-act="hscope" data-v="all">${t('Tous les cafés')}</button><button class="chip ${H.best ? 'on' : ''}" data-act="hbest">★ ${t('Les meilleures')}</button><button class="chip ${H.cmp ? 'on' : ''}" data-act="cmpmode">${t('Comparer')}</button>${many ? `<span class="vsep"></span><button class="chip ${U.hist.who === 'me' ? 'on' : ''}" data-act="hwho" data-v="me">${t('Moi')}</button><button class="chip ${U.hist.who === 'all' ? 'on' : ''}" data-act="hwho" data-v="all">${t('Foyer')}</button>` : ''}</div>
+<div class="chips"><button class="chip ${scope === 'coffee' ? 'on' : ''}" data-act="hscope" data-v="coffee" ${searching ? 'disabled' : ''}>${t('Ce café')}</button><button class="chip ${scope === 'all' ? 'on' : ''}" data-act="hscope" data-v="all">${t('Tous les cafés')}</button><button class="chip ${H.best ? 'on' : ''}" data-act="hbest">★ ${t('Les meilleures')}</button>${H.milk || d.brews.some((b) => isMilky(b.params)) ? `<button class="chip ${H.milk ? 'on' : ''}" data-act="hmilk">${t('Avec lait ou tonic')}</button>` : ''}<button class="chip ${H.cmp ? 'on' : ''}" data-act="cmpmode">${t('Comparer')}</button>${many ? `<span class="vsep"></span><button class="chip ${U.hist.who === 'me' ? 'on' : ''}" data-act="hwho" data-v="me">${t('Moi')}</button><button class="chip ${U.hist.who === 'all' ? 'on' : ''}" data-act="hwho" data-v="all">${t('Foyer')}</button>` : ''}</div>
 ${H.cmp ? `<div class="note">${t(H.cmp.length ? 'Touche une deuxième tasse.' : 'Touche les deux tasses à comparer.')}</div>` : ''}
-${scope === 'coffee' && coffee && !H.best && !H.cmp ? evoCard(coffee) : ''}
+${scope === 'coffee' && coffee && !H.best && !H.cmp && !H.milk ? evoCard(coffee) : ''}
 ${H.cmp ? '' : prof}
 ${scope === 'coffee' && !H.cmp ? flavorCard(list) : ''}
-${rows || (searching || H.method ? `<div class="card empty"><b>${t('Aucune tasse ne correspond')}</b><span class="sm">${t('Essaie un autre mot, ou une autre méthode.')}</span></div>` : `<div class="card empty"><b>${t('Pas encore de tasse')}</b><span class="sm">${t('Chaque tasse enregistrée apparaît ici.')}</span></div>`)}`;
+${rows || (searching || H.milk || H.method ? `<div class="card empty"><b>${t('Aucune tasse ne correspond')}</b><span class="sm">${t('Essaie un autre mot, ou une autre méthode.')}</span></div>` : `<div class="card empty"><b>${t('Pas encore de tasse')}</b><span class="sm">${t('Chaque tasse enregistrée apparaît ici.')}</span></div>`)}`;
 }
 
 /* ---------- réglages ---------- */
@@ -1949,6 +1969,51 @@ ${F.steps.map((s, i) => `<div class="steprow"><label class="fld"><span>${t('À')
 <datalist id="steptexts">${STEP_KEYS.map((k) => `<option value="${E(stepLabel({ key: k }))}">`).join('')}</datalist>
 <div class="chips"><button class="chip dash" data-act="stepadd">${ic('plus')}${t('Ajouter une étape')}</button><button class="chip" data-act="stepsreset">${t('Revenir aux étapes proposées')}</button></div>`;
 }
+// Curseur du ratio : [mini, maxi, pas], élargi si la recette sort des clous.
+const RATIOS = { 'm-espresso': [1, 4, 0.1], 'm-moka': [5, 14, 0.5], 'm-aeropress': [5, 18, 0.5], 'm-coldbrew': [4, 16, 0.5], 'm-turc': [6, 14, 0.5] };
+function ratioRange(m, p) {
+  const [lo, hi, st] = RATIOS[m.base || m.id] || [10, 20, 0.5];
+  const r = ratioOf(m, p) || lo;
+  return [Math.min(lo, Math.floor(r)), Math.max(hi, Math.ceil(r)), st];
+}
+// La tasse, à l'échelle : le café en bas, l'ajout au-dessus.
+function drinkHead(m, p) {
+  const kind = kindOf(p);
+  const c = coffeeIn(m, p);
+  const add = kind ? num(p[kind]) : 0;
+  const full = Math.max(240, (c + add) * 1.12);
+  const pc = (g) => `${((g / full) * 100).toFixed(1)}%`;
+  const foam = kind === 'milk' && isStrong(m) ? (num(p.foam) ? 14 : 4) : 0;
+  return `<div class="glass" aria-hidden="true"><i class="fo" style="height:${foam}%"></i><i class="${kind}" style="height:${pc(add)}"></i><i class="cof" style="height:${pc(c)}"></i>${p.iced ? '<u></u><u></u>' : ''}</div><div class="dkt"><b class="dk-n">${E(shortName(m, p))}</b><b>${E(headline(m, p))}</b><span class="sm">${E(drinkLine(m, p) || t('nature'))}</span></div>`;
+}
+const drinkNames = (m, p) => milkChoices(m, p).map((d) => `<button class="${d.on ? 'on' : ''}" data-act="dkname" data-v="${d.milk}:${d.foam}" aria-pressed="${d.on}">${E(d.name)}</button>`).join('');
+// Pendant qu'un curseur glisse, on ne redessine que ce qui change (le curseur resterait sinon coincé).
+function drinkLive(from) {
+  const F = U.form;
+  const m = methodOf(F.method_id);
+  const p = cleanParams(m, F.params);
+  const kind = kindOf(p);
+  const put = (id, html) => document.getElementById(id) && (document.getElementById(id).innerHTML = html);
+  put('dkhead', drinkHead(m, p));
+  put('dknames', drinkNames(m, p));
+  put('rratio', E(fmtRatio(ratioOf(m, p)) || '–'));
+  const val = { 'dk.dose': F.params.dose, 'fp.dose': F.params.dose, 'fp.out': F.params.out, 'fp.water': F.params.water, 'dk.ratio': ratioOf(m, p), 'dk.add': kind && fr(num(p[kind]), 1), 'dk.addr': kind && num(p[kind]) };
+  for (const [k, v] of Object.entries(val)) {
+    const el = k !== from && root.querySelector(`[data-in="${k}"]`);
+    if (el && v !== null && v !== undefined) el.value = v;
+  }
+}
+// Changer la dose garde le ratio ; changer le ratio garde la dose.
+function setRatio(F, dose, ratio) {
+  const m = methodOf(F.method_id);
+  if (!(dose > 0) || !(ratio > 0)) return;
+  F.params.dose = fr(tenth(dose), 1);
+  F.params[m.ratio === 'out' ? 'out' : 'water'] = m.ratio === 'out' ? fr(tenth(dose * ratio), 1) : fr(Math.round(dose * ratio), 0);
+}
+const formRatio = (F) => {
+  const m = methodOf(F.method_id);
+  return ratioOf(m, cleanParams(m, F.params)) || F.ratio || ratioOf(m, defaultsOf(m.id));
+};
 function recipeForm() {
   const F = U.form;
   const setup = find('setups', F.setup_id) || currentSetup();
@@ -1960,11 +2025,25 @@ function recipeForm() {
   const comm = cr
     ? `<div class="note comm">${ic('users')}<span><b>${t(cr.scope === 'coffee' ? 'La communauté, pour ce café' : 'La communauté, avec ce moulin')}</b> · ${[`${E(grinderName(setup))} ${fr(Number(cr.grind), 2)}`, cr.ratio ? `1:${fr(Number(cr.ratio), 1)}` : '', cr.secs ? fmtTime(Math.round(Number(cr.secs))) : ''].filter(Boolean).join(' · ')} <span class="sm">(${tn(cr.households, '{n} foyer', '{n} foyers')})</span></span></div>`
     : '';
-  return `${topBack(t(F.id ? 'Recette' : 'Nouvelle recette'))}
+  const p = cleanParams(m, F.params);
+  const kind = kindOf(p);
+  const [lo, hi, st] = ratioRange(m, p);
+  const more = F.more ?? num(p.grind) === null; // sans mouture connue, les réglages s'ouvrent tout seuls
+  const line = [num(p.grind) !== null ? `${grinderName(setup)} ${fr(num(p.grind), 2)}` : t('mouture à renseigner'), m.clock === 'time' ? `${F.target_lo || m.target?.[0] || ''}–${F.target_hi || m.target?.[1] || ''} s` : m.clock && p[m.clock] ? fmtTime(p[m.clock]) : '', num(p.temp) ? `${fr(num(p.temp), 0)} °C` : ''].filter((x) => x && x !== '– s').join(' · ');
+  return `${topBack(t(F.id ? 'Ma recette' : 'Nouvelle recette'))}
 <span class="sm">${E(coffee?.name || '')} · ${E(setup?.name || '')}</span>
-${comm}
-${F.id ? '' : `<div class="chips">${setupMethods(setup).map((x) => `<button class="chip ${x.id === m.id ? 'on' : ''}" data-act="rmethod" data-v="${x.id}">${E(mName(x))}</button>`).join('')}</div>`}
-${field(t('Nom'), 'f.variant', F.variant, { wide: true, ph: `${mName(m)} ${fmtRatio(ratioOf(m, cleanParams(m, F.params)))}` })}
+${F.id || setupMethods(setup).length < 2 ? '' : `<div class="seg" role="tablist" aria-label="${t('Méthode')}">${setupMethods(setup).map((x) => `<button role="tab" class="${x.id === m.id ? 'on' : ''}" data-act="rmethod" data-v="${x.id}">${E(mName(x))}</button>`).join('')}</div>`}
+<div class="dkh" id="dkhead" aria-live="polite">${drinkHead(m, p)}</div>
+<div class="card col dkc"><div class="line"><b>${t('Café')}</b><div class="dks"><button class="sb" data-act="dkdose" data-v="-1" aria-label="${t('Moins')}">−</button><span class="fv"><input type="text" inputmode="decimal" data-in="dk.dose" value="${E(F.params.dose ?? '')}" aria-label="${t('Dose de café')}"><i>g</i></span><button class="sb" data-act="dkdose" data-v="1" aria-label="${t('Plus')}">+</button></div></div>
+<input type="range" data-in="dk.ratio" min="${lo}" max="${hi}" step="${st}" value="${ratioOf(m, p) || lo}" aria-label="${t('Ratio')}">
+<div class="line sm"><span>${m.ratio === 'out' ? t('Court') : t('Corsé')}</span><span><b id="rratio">${E(fmtRatio(ratioOf(m, p)) || '–')}</b>${helpBtn('ratio')}</span><span>${m.ratio === 'out' ? t('Allongé') : t('Léger')}</span></div></div>
+<div class="card col dkc"><div class="line"><b>${t('J’ajoute')}</b>${kind ? `<span class="fv"><input type="text" inputmode="decimal" data-in="dk.add" value="${E(fr(num(p[kind]), 1))}" aria-label="${t('Quantité ajoutée')}"><i>g</i></span>` : ''}</div>
+<div class="dkk">${['', ...addsOf(m)].map((k) => `<button class="chip ${k === kind ? 'on' : ''}" data-act="dkkind" data-v="${k}" aria-pressed="${k === kind}">${{ '': t('Rien'), milk: t('Lait'), added: t('Eau'), tonic: t('Tonic') }[k]}</button>`).join('')}</div>
+${kind ? `<input type="range" data-in="dk.addr" min="5" max="${addMax(m, p, kind)}" step="5" value="${num(p[kind])}" aria-label="${t('Quantité ajoutée')}"><div class="dkn" id="dknames">${drinkNames(m, p)}</div>` : ''}
+<label class="chk"><input type="checkbox" data-in="dk.iced" ${p.iced ? 'checked' : ''}> ${t('Sur glaçons')}</label></div>
+<button class="card flrow" data-act="dkmore" aria-expanded="${more}"><span class="grow2"><b>${t('Mouture, temps, température')}</b><span class="sm">${E(line)}</span></span>${ic(more ? 'up' : 'down')}</button>
+${more ? `${comm}
+${field(t('Nom'), 'f.variant', F.variant, { wide: true, ph: autoName(m, p) })}
 <div class="chips">${Object.entries(STATUS).map(([k, l]) => `<button class="chip ${F.status === k ? 'on' : ''}" data-act="rstatus" data-v="${k}">${t(l)}</button>`).join('')}</div>
 <div class="grid2">${m.fields
     .map((k) => {
@@ -1974,10 +2053,9 @@ ${field(t('Nom'), 'f.variant', F.variant, { wide: true, ph: `${mName(m)} ${fmtRa
       return field(label, 'fp.' + k, F.params[k], { mode: f.type === 'text' ? 'text' : 'decimal', unit: f.type === 'time' ? (k === 'steep' ? 'min:s' : 's') : f.unit, help: HELP[k] ? k : null });
     })
     .join('')}</div>
-<p class="sm ratio-line">${t('Ratio')} <b id="rratio">${E(fmtRatio(ratioOf(m, cleanParams(m, F.params))) || '–')}</b>${helpBtn('ratio')}</p>
 ${m.clock === 'time' ? `<div class="grid2">${field(t('Temps cible mini'), 'f.target_lo', F.target_lo, { mode: 'numeric', unit: 's', ph: String(m.target?.[0] ?? ''), help: 'target' })}${field(t('Temps cible maxi'), 'f.target_hi', F.target_hi, { mode: 'numeric', unit: 's', ph: String(m.target?.[1] ?? '') })}</div>` : ''}
 ${m.clock ? stepsEditor(F, m) : ''}
-<label class="fld wide"><span>${t('Notes')}</span><textarea rows="3" data-in="f.notes">${E(F.notes)}</textarea></label>
+<label class="fld wide"><span>${t('Notes')}</span><textarea rows="3" data-in="f.notes">${E(F.notes)}</textarea></label>` : ''}
 <button class="btn big" data-act="saverecipe" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>
 ${F.id ? `<button class="btn sec" data-act="sheet" data-v="share">${ic('share')}${t('Partager cette recette')}</button>` : ''}
 ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic('trash')}${t('Supprimer la recette')}</button>` : ''}`;
@@ -2106,6 +2184,7 @@ function compareScreen() {
 <div class="card col cmp">
 ${row(t('Café'), (x) => find('coffees', x.coffee_id)?.name || '')}
 ${row(t('Méthode'), (x) => mName(methodOf(x.method_id)))}
+${row(t('Boisson'), (x) => [drinkName(methodOf(x.method_id), x.params), drinkNote(methodOf(x.method_id), x.params)].filter(Boolean).join(', '))}
 ${row(t('Café') + ' (g)', p('dose', 1))}
 ${row(t('En tasse') + ' (g)', p('out', 1))}
 ${row(t('Eau') + ' (g)', p('water', 0))}
@@ -2432,14 +2511,18 @@ function openRecipeForm(r) {
   const own = Array.isArray(r.params?.steps) && r.params.steps.length ? r.params.steps.map((s) => ({ at: timeInput(s.at), text: s.key === 'custom' ? s.text : stepLabel(s), water: s.water ?? '' })) : null;
   U.form = {
     steps: own, ...r, params: Object.fromEntries(Object.entries(r.params || {}).map(([k, v]) => [k, FIELDS[k]?.type === 'time' ? timeInput(v) : FIELDS[k]?.type === 'bool' ? !!v : FIELDS[k]?.type === 'num' ? fr(num(v), 2) : String(v ?? '')])), target_lo: r.target_lo ?? '', target_hi: r.target_hi ?? '' };
+  if (isAuto(methodOf(r.method_id), r)) U.form.variant = '';
   go('recipe');
 }
 function newRecipeForm(methodId) {
   const coffee = currentCoffee();
   const setup = currentSetup();
   const mid = methodId || setupMethods(setup)[0].id;
-  const fp = firstParams(coffee, mid, setup);
-  const r = { id: null, coffee_id: coffee.id, setup_id: setup.id, method_id: mid, variant: '', status: 'test', params: fp.params, notes: fp.note, target_lo: null, target_hi: null };
+  // Une autre boisson avec le même café : on repart de la recette déjà réglée, sans l'ajout.
+  const known = recipesHere(coffee, setup).find((x) => x.method_id === mid);
+  const { milk, added, tonic, iced, foam, ...plain } = known?.params || {};
+  const fp = known ? { params: plain, note: '' } : firstParams(coffee, mid, setup);
+  const r = { id: null, coffee_id: coffee.id, setup_id: setup.id, method_id: mid, variant: '', status: 'test', params: fp.params, notes: fp.note, target_lo: known?.target_lo ?? null, target_hi: known?.target_hi ?? null };
   const wasForm = U.screen === 'recipe';
   openRecipeForm(r);
   if (wasForm) U.stack.pop();
@@ -2450,7 +2533,7 @@ async function ensureRecipe(R) {
   // Première tasse : la recette reprend le point de départ, plus la mouture saisie aujourd'hui.
   const today = cleanParams(m, R.params);
   const params = { ...R.base, ...(today.grind !== undefined ? { grind: today.grind } : {}) };
-  return data.save('recipes', { coffee_id: R.coffeeId, setup_id: currentSetup().id, method_id: m.id, variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim(), status: 'test', params, notes: R.note || '' });
+  return data.save('recipes', { coffee_id: R.coffeeId, setup_id: currentSetup().id, method_id: m.id, variant: autoName(m, params), status: 'test', params, notes: R.note || '' });
 }
 // Photo de l'écran de la balance → poids en tasse et temps ; ce qui est lu est surligné dans le résultat.
 // Les chiffres à segments sont lus sur l'image (sevenseg.js).
@@ -2509,9 +2592,10 @@ function localizeLabel(found) {
 }
 // Poids au dixième de gramme : pas de 0,1 g, et la valeur se tape aussi au clavier.
 const WEIGHTS = ['dose', 'out'];
+const mixOf = (R, params) => (isMilky(params) && num(R.params.mix) !== null ? { mix: num(R.params.mix) } : {});
 // Compteurs qu'on peut aussi taper : les poids, et le temps d'écoulement (au dixième de seconde).
-const TYPED = [...WEIGHTS, 'time'];
-const stepOf = (key, setup) => (key === 'grind' ? grindScale(setup).res : WEIGHTS.includes(key) ? 0.1 : 1);
+const TYPED = [...WEIGHTS, ...ADDS, 'time'];
+const stepOf = (key, setup) => (key === 'grind' ? grindScale(setup).res : WEIGHTS.includes(key) ? 0.1 : ADDS.includes(key) ? 5 : 1);
 const tenth = (v) => Math.round(v * 10) / 10;
 
 const ACT = {
@@ -2687,7 +2771,7 @@ const ACT = {
       if (g !== null) {
         const m = methodOf(allMethods().map((x) => x.id).find((id) => W.methods.includes(id)));
         const params = { ...firstParams(coffee, m.id, setup).params, grind: g };
-        const rec = await data.save('recipes', { coffee_id: coffee.id, setup_id: setup.id, method_id: m.id, variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim(), status: 'test', params, notes: '', target_lo: null, target_hi: null });
+        const rec = await data.save('recipes', { coffee_id: coffee.id, setup_id: setup.id, method_id: m.id, variant: autoName(m, params), status: 'test', params, notes: '', target_lo: null, target_hi: null });
         await data.setProfile({ current_recipe_id: rec.id });
       }
       U.wiz = null;
@@ -2808,7 +2892,7 @@ const ACT = {
       if (!setupMethods(setup).some((x) => x.id === p.r.m)) await data.save('setups', { id: setup.id, methods: [...(setup.methods || []), p.r.m] });
       const m = methodOf(p.r.m);
       const params = importParams(p, setup);
-      const variant = (p.r.n || `${mName(m)} ${fmtRatio(ratioOf(m, params))}`).trim() + (p.f ? ` · ${p.f}` : '');
+      const variant = (p.r.n || autoName(m, params)).trim() + (p.f ? ` · ${p.f}` : '');
       const lo = num(p.r.tl);
       const hi = num(p.r.th);
       const rec = await data.save('recipes', { coffee_id: coffee.id, setup_id: setup.id, method_id: p.r.m, variant: variant.slice(0, 60), status: 'test', params, notes: '', target_lo: lo > 0 && hi >= lo ? lo : null, target_hi: lo > 0 && hi >= lo ? hi : null });
@@ -2832,8 +2916,7 @@ const ACT = {
       const r = currentRecipe();
       const m = methodOf(r.method_id);
       const params = scaleParams(m, r.params, U.doseToday);
-      const auto = r.variant === `${mName(m)} ${fmtRatio(ratioOf(m, r.params))}`.trim();
-      await data.save('recipes', { id: r.id, params, ...(auto ? { variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim() } : {}) });
+      await data.save('recipes', { id: r.id, params, ...renamed(m, r, params) });
       U.doseToday = null;
       U.sheet = '';
       flash(t('Recette mise à jour'));
@@ -2934,8 +3017,14 @@ const ACT = {
     const P = U.run.params;
     const setup = runSetup();
     const cur = FIELDS[key]?.type === 'time' ? P[key] || 0 : num(P[key]) ?? (key === 'grind' ? 0 : 0);
-    const n = Math.max(0, Math.round((cur + +dir * stepOf(key, setup)) * 100) / 100);
+    const n = Math.max(ADDS.includes(key) ? 5 : 0, Math.round((cur + +dir * stepOf(key, setup)) * 100) / 100);
     P[key] = n;
+  },
+  mix: (v) => (U.run.params.mix = num(U.run.params.mix) === +v ? null : +v),
+  tastefull: () => {
+    const R = U.run;
+    R.full = !(R.full ?? (Object.keys(R.taste).length > 0 || R.flavors?.length > 0));
+    if (!R.full) Object.assign(R, { taste: {}, flavors: [] }); // refermé : rien de caché n'est enregistré
   },
   tclear: (v) => delete U.run.taste[v],
   openwheel: () => {
@@ -2967,8 +3056,9 @@ const ACT = {
       const m = methodOf(R.methodId);
       if (R.editId) {
         // Le reste de la tasse (étapes, coût, paquet, date) ne bouge pas.
-        const { tds: _, ...before } = find('brews', R.editId)?.params || {};
+        const { tds: _, mix: _m, ...before } = find('brews', R.editId)?.params || {};
         const params = { ...before, ...cleanParams(m, R.params) };
+        Object.assign(params, mixOf(R, params));
         const tds = num(R.params.tds);
         if (tds > 0 && tds < 30) params.tds = tds;
         await data.save('brews', { id: R.editId, params, taste: cleanTaste(R.taste), flavors: cleanFlavors(R.flavors), rating: R.rating || null, notes: String(R.notes || '').trim() });
@@ -2978,6 +3068,7 @@ const ACT = {
       }
       const recipe = await ensureRecipe(R);
       const params = cleanParams(m, R.params);
+      Object.assign(params, mixOf(R, params));
       if (num(R.params.tds) > 0 && num(R.params.tds) < 30) params.tds = num(R.params.tds);
       // Coût figé au prix du paquet d'aujourd'hui : un prochain paquet plus cher ne change pas les anciennes tasses.
       const cost = costPerCup(find('coffees', R.coffeeId), params.dose);
@@ -3004,12 +3095,14 @@ const ACT = {
   applyadv: () =>
     busy(async () => {
       const { recipe, advice } = U.done;
-      const params = advice.kind === 'ratio' ? { ...recipe.params, [advice.change.key]: advice.change.value } : { ...recipe.params, grind: advice.grind };
+      const params = advice.kind === 'ratio' || advice.kind === 'add' ? { ...recipe.params, [advice.change.key]: advice.change.value } : { ...recipe.params, grind: advice.grind };
       const m = methodOf(recipe.method_id);
       // La recette porte le ratio dans son nom par défaut : on le tient à jour s'il n'a pas été renommé.
-      const auto = recipe.variant === `${mName(m)} ${fmtRatio(ratioOf(m, recipe.params))}`.trim();
-      await data.save('recipes', { id: recipe.id, params, status: recipe.status === 'ok' || recipe.status === 'test' ? 'tune' : recipe.status, ...(auto ? { variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim() } : {}) });
-      flash(advice.kind === 'ratio' ? t('Ratio {r} retenu', { r: `1:${fr(advice.ratio, 2)}` }) : t('Mouture {g} retenue', { g: fr(advice.grind, 2) }));
+      await data.save('recipes', { id: recipe.id, params, status: recipe.status === 'ok' || recipe.status === 'test' ? 'tune' : recipe.status, ...renamed(m, recipe, params) });
+      // Même espresso sous une autre boisson (« Espresso » et « Latte ») : la mouture suit partout.
+      if (advice.kind === 'grind')
+        for (const x of D().recipes.filter((y) => y.id !== recipe.id && y.coffee_id === recipe.coffee_id && y.setup_id === recipe.setup_id && y.method_id === recipe.method_id && ['dose', 'out', 'water', 'grind'].every((k) => num(y.params?.[k]) === num(recipe.params?.[k])))) await data.save('recipes', { id: x.id, params: { ...x.params, grind: advice.grind } });
+      flash(advice.kind === 'add' ? t('{g} g pour la prochaine tasse', { g: fr(advice.change.value, 1) }) : advice.kind === 'ratio' ? t('Ratio {r} retenu', { r: `1:${fr(advice.ratio, 2)}` }) : t('Mouture {g} retenue', { g: fr(advice.grind, 2) }));
       leaveDone();
     }),
   validate: () =>
@@ -3280,8 +3373,7 @@ const ACT = {
       const params = { ...r.params };
       if (rep.grind !== null) params.grind = num(rep.grind);
       if (rep.yield !== null) params[sosYield(m)] = num(rep.yield);
-      const auto = r.variant === `${mName(m)} ${fmtRatio(ratioOf(m, r.params))}`.trim();
-      await data.save('recipes', { id: r.id, params, status: r.status === 'ok' || r.status === 'test' ? 'tune' : r.status, ...(auto ? { variant: `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim() } : {}) });
+      await data.save('recipes', { id: r.id, params, status: r.status === 'ok' || r.status === 'test' ? 'tune' : r.status, ...renamed(m, r, params) });
       await data.setProfile({ current_setup_id: r.setup_id, current_coffee_id: r.coffee_id, current_recipe_id: r.id });
       home();
       flash(t('Réglage de {name} prêt : à toi de jouer', { name: rep.name || t('Quelqu’un') }));
@@ -3349,6 +3441,7 @@ const ACT = {
   hscope: (v) => (U.hist.scope = v),
   hwho: (v) => (U.hist.who = v),
   hmethod: (v) => (U.hist.method = v),
+  hmilk: () => (U.hist.milk = !U.hist.milk),
   hbest: () => (U.hist.best = !U.hist.best),
   stperiod: (v) => (U.stats.period = v),
   stwho: (v) => (U.stats.who = v),
@@ -3494,6 +3587,24 @@ const ACT = {
   newrecipe: (v) => newRecipeForm(v),
   editrecipe: (v) => openRecipeForm(find('recipes', v)),
   rmethod: (v) => newRecipeForm(v),
+  dkmore: () => {
+    const F = U.form;
+    F.more = !(F.more ?? num(cleanParams(methodOf(F.method_id), F.params).grind) === null);
+  },
+  dkdose: (v) => setRatio(U.form, Math.max(1, (num(U.form.params.dose) || 0) + +v * 0.5), formRatio(U.form)),
+  dkkind: (v) => {
+    const F = U.form;
+    const m = methodOf(F.method_id);
+    if (kindOf(cleanParams(m, F.params)) === v) return;
+    for (const k of [...ADDS, 'foam']) delete F.params[k];
+    if (v) F.params[v] = startAmount(m, cleanParams(m, F.params), v);
+  },
+  dkname: (v) => {
+    const [milk, foam] = v.split(':').map(Number);
+    Object.assign(U.form.params, { milk, foam });
+    const slider = root.querySelector('[data-in="dk.addr"]');
+    if (slider && milk > +slider.max) slider.max = milk;
+  },
   rstatus: (v) => (U.form.status = v),
   stepsedit: () => {
     const F = U.form;
@@ -3517,7 +3628,7 @@ const ACT = {
       const hi = parseInt(F.target_hi, 10);
       const row = {
         ...(F.id ? { id: F.id } : { coffee_id: F.coffee_id, setup_id: F.setup_id, method_id: F.method_id }),
-        variant: String(F.variant || '').trim() || `${mName(m)} ${fmtRatio(ratioOf(m, params))}`.trim(),
+        variant: String(F.variant || '').trim() || autoName(m, params),
         status: F.status,
         params,
         notes: String(F.notes || '').trim(),
@@ -3745,7 +3856,7 @@ function onInput(el) {
   } else if (ns === 'r') U.run[key] = v;
   else if (ns === 'rw') {
     const n = key === 'time' ? parseTime(v) : num(v);
-    if (n !== null && n >= 0) U.run.params[key] = tenth(n);
+    if (n !== null && (ADDS.includes(key) ? n > 0 : n >= 0)) U.run.params[key] = tenth(n);
   } else if (ns === 'dt') {
     const r = currentRecipe();
     const n = num(v);
@@ -3769,12 +3880,21 @@ function onInput(el) {
   }
   else if (ns === 'fp') {
     U.form.params[key] = v;
-    // Ratio de la recette mis à jour pendant la saisie de la dose, de l'eau ou du poids en tasse.
-    const rr = document.getElementById('rratio');
-    if (rr && ['dose', 'out', 'water'].includes(key)) {
-      const m = methodOf(U.form.method_id);
-      rr.textContent = fmtRatio(ratioOf(m, cleanParams(m, U.form.params))) || '–';
-    }
+    // La tasse et le ratio suivent la saisie de la dose, de l'eau ou du poids en tasse.
+    if (['dose', 'out', 'water'].includes(key)) drinkLive(k);
+  } else if (ns === 'dk') {
+    const F = U.form;
+    const m = methodOf(F.method_id);
+    const p = cleanParams(m, F.params);
+    const n = num(v);
+    F.ratio = formRatio(F); // champ vidé pendant la saisie : le ratio n'est pas perdu
+    if (key === 'iced') {
+      F.params.iced = v ? 1 : 0;
+    } else if (!(n > 0)) return;
+    else if (key === 'dose') setRatio(F, n, F.ratio);
+    else if (key === 'ratio') setRatio(F, num(F.params.dose) || defaultsOf(m.id).dose, n);
+    else F.params[kindOf(p)] = tenth(n);
+    drinkLive(k);
   }
   else if (ns === 'nm') U.form.newm[key] = v;
   else if (ns === 'st') {

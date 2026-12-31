@@ -91,8 +91,8 @@ button.last{background:none;border:0;font-family:inherit;min-height:44px}
 .stepr .stv{width:100%;min-width:0;flex:1;border:0;background:transparent;text-align:center;font:inherit;font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;color:inherit;padding:0;border-bottom:1px dashed var(--line);border-radius:0}
 .stepr .stv:focus{outline:none;border-bottom-color:var(--brand)}
 .stepr b.u{font-size:18px;flex:none}
-.tiles.t3 .step:not(:first-child) .stepr .stv{font-size:20px;letter-spacing:-.5px}
-.tiles.t3 .step:not(:first-child) .stepr{gap:3px}
+.tiles.t4 .stepr .stv,.tiles.t3 .step:not(:first-child) .stepr .stv{font-size:20px;letter-spacing:-.5px}
+.tiles.t4 .stepr,.tiles.t3 .step:not(:first-child) .stepr{gap:3px}
 .sb{width:48px;height:48px;border-radius:14px;border:0;background:var(--brand-soft);color:var(--brand);font-size:26px;font-weight:700;line-height:1;flex:none}
 .gin{width:100%;border:0;background:var(--bg);border-radius:12px;text-align:center;font-size:24px;font-weight:800;min-height:48px;outline:none;color:var(--text)}
 .gin:focus{box-shadow:0 0 0 2px var(--brand)}
@@ -220,8 +220,8 @@ label.chk.left input{margin-top:2px;flex:none}
 .members{display:flex;flex-direction:column;gap:6px}
 .code b{font-size:19px;letter-spacing:1px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .card.step.scanned{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok);background:var(--ok-soft)}
-.tiles.t3 .step:not(:first-child) .stepr b{font-size:23px}
-.tiles.t3 .step:not(:first-child) .sb{width:42px;height:42px}
+.tiles.t4 .stepr b,.tiles.t3 .step:not(:first-child) .stepr b{font-size:23px}
+.tiles.t4 .sb,.tiles.t3 .step:not(:first-child) .sb{width:42px;height:42px}
 .upd-head{display:flex;gap:14px;align-items:center}
 .upd-head svg{border-radius:12px;flex:none}
 .upd-notes{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
@@ -308,6 +308,47 @@ label.chk.left input{margin-top:2px;flex:none}
 .steprow .grow2{grid-column:1/-1;order:-1}
 .chips.ctr{justify-content:center}
 
+.tiles.t4 .step{padding:12px 8px}
+.tiles.t4 .stepr b.u{font-size:14px}
+@media (max-width:380px){.tiles.t4 .stepr .stv{font-size:17px}.tiles.t4 .stepr b:not(.u){font-size:20px}}
+/* boissons : la tasse à l'échelle et ses curseurs (drink.js) */
+.recipe-big button.drk{font-size:22px;font-weight:700;color:var(--brand);min-height:36px;padding:0 8px}
+.dkh{display:flex;align-items:center;gap:20px;padding:2px 4px}
+.glass{position:relative;flex:none;width:92px;height:128px;border:3px solid var(--line);border-color:color-mix(in srgb,var(--muted) 45%,var(--card));border-top:0;border-radius:6px 6px 22px 22px;background:var(--card);overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+.glass i{display:block;flex:none;background:#e9cfb4}
+.glass .fo{background:#fffaf3;border-top:1px solid #e4d5c5}
+.glass .fo[style="height:0%"]{border:0}
+.glass .added{background:#8a5a3c}
+.glass .tonic{background:#cfe0e8}
+.glass .cof{background:#5a2c14}
+.glass u{position:absolute;bottom:22%;left:14px;width:24px;height:24px;border-radius:6px;background:rgba(226,240,248,.75);border:1.5px solid #9dbccd;transform:rotate(-12deg)}
+.glass u+u{left:46px;bottom:30%;transform:rotate(14deg)}
+.dkt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:19px;line-height:1.25}
+.dk-n{font-size:28px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
+.dkt .sm{font-size:16px}
+.dkc{gap:10px}
+.dkc .line>b{font-size:17px}
+.dkc #rratio{color:var(--brand);font-size:16px}
+.dkc input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--brand)}
+.dkc .fv{display:flex;align-items:baseline;justify-content:center;gap:4px;min-width:64px;font-weight:800;font-size:19px}
+.dkc .fv input{width:3.1em;border:0;border-bottom:1px dashed var(--line);border-radius:0;background:none;color:inherit;font:inherit;text-align:right;padding:6px 0}
+.dkc .fv input:focus{outline:none;border-bottom-color:var(--brand)}
+.dkc .fv i{font-style:normal}
+.dks{display:flex;align-items:center;gap:8px}
+.dks .sb{width:44px;height:44px}
+.dkk{display:flex;gap:8px}
+.dkk .chip{flex:1;padding:0 4px;justify-content:center;text-align:center}
+.dkn{display:flex;justify-content:space-between;gap:2px}
+.dkn:empty{display:none}
+.dkn button{border:0;border-bottom:3px solid transparent;background:none;padding:0;min-height:44px;font-size:13px;font-weight:650;color:var(--muted)}
+.dkn .on{color:var(--brand);border-color:var(--brand)}
+.mix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mix button{min-height:92px;padding:10px 4px;border:2px solid var(--line);border-radius:16px;background:var(--card);color:var(--text);font-size:15px;line-height:1.25;font-weight:650;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.mix .on{border-color:var(--brand);background:var(--brand-soft)}
+.mix i{width:30px;height:30px;border-radius:50%;border:3px solid #e4d5c5;background:#c7935f}
+.mix .m0{background:#f3e4d3}
+.mix .m2{background:#5a2c14}
+.cp-add{color:var(--brand)}
 /* arômes : la ligne sur la page, puis la grande roue (wheel.js) */
 .flrow{display:flex;align-items:center;gap:14px;width:100%;text-align:left;color:var(--text);font:inherit}
 .flrow .grow2{display:flex;flex-direction:column;gap:2px;min-width:0}

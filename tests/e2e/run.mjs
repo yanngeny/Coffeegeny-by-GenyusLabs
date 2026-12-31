@@ -167,6 +167,69 @@ async function brew(p, secs, after = async () => {}) {
 
 /* ---------- scénarios ---------- */
 
+// Boissons : un latte à côté de l'espresso, noté sur le lait, conseillé sur le lait.
+await scenario('boissons : latte, notation, conseil, V60 glacé', async (p) => {
+  const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(200), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
+  const tick = (ms = 400) => p.clock.runFor(ms);
+  const slide = (k, v) => p.locator(`[data-in="${k}"]`).evaluate((el, x) => ((el.value = x), el.dispatchEvent(new Event('input', { bubbles: true }))), v);
+  await p.click('.segadd');
+  await tick();
+  check(/Espresso/.test(await text(p, '#dkhead')) && /18 g → 36 g/.test(await text(p, '#dkhead')) && /DF54 18/.test(await text(p, '[data-act="dkmore"]')), 'repart de la recette du café');
+  await p.click('[data-act="dkkind"][data-v="milk"]');
+  await tick();
+  check(/Latte[\s\S]*145 g de lait/.test(await text(p, '#dkhead')), `latte proposé : ${await text(p, '#dkhead')}`);
+  await slide('dk.addr', '35');
+  check(/Cortado/.test(await text(p, '#dkhead')) && (await text(p, '#dknames .on')) === 'Cortado' && (await p.locator('[data-in="dk.add"]').inputValue()) === '35', 'le nom suit le curseur');
+  await p.click('#dknames button:has-text("Cappuccino")');
+  await tick();
+  check(/Cappuccino[\s\S]*90 g/.test(await text(p, '#dkhead')), 'raccourci cappuccino');
+  await p.click('#dknames button:has-text("Latte")');
+  await tick();
+  await slide('dk.ratio', '2.5');
+  check(/18 g → 45 g/.test(await text(p, '#dkhead')) && /1:2,5/.test(await text(p, '#rratio')), 'curseur du ratio');
+  await slide('dk.ratio', '2');
+  await shot('boisson-fiche');
+  await p.click('[data-act="saverecipe"]');
+  await tick(1500);
+  const main = await text(p, 'main');
+  check(/Latte/.test(await text(p, '.seg .on')) && /18 g → 36 g[\s\S]*\+ 145 g de lait/.test(main), `matin : ${main.slice(0, 200)}`);
+  await shot('boisson-matin');
+  await brew(p, 28, async () => {
+    check((await p.locator('.taste').count()) === 0 && (await p.locator('.flrow[data-act="openwheel"]').count()) === 0 && (await p.locator('.mix button').count()) === 3, 'pas de curseurs de goût pour un latte');
+    await p.click('[data-act="tastefull"]');
+    check((await p.locator('.taste').count()) === 5 && (await p.locator('[data-act="openwheel"]').count()) === 1, 'café goûté avant : notation complète');
+    await p.click('[data-act="tastefull"]');
+    await p.click('[data-act="mix"][data-v="-1"]');
+    await p.click('[data-act="rate"][data-v="3"]');
+    await shot('boisson-note');
+  });
+  check(/Un peu moins de lait[\s\S]*145 g[\s\S]*120 g[\s\S]*Garde la mouture à 18/.test(await text(p, '.adv')), `conseil : ${await text(p, '.adv')}`);
+  await shot('boisson-conseil');
+  const b = await db(p, () => window.__DB.brews.at(-1));
+  check(b.params.milk === 145 && b.params.mix === -1 && !Object.keys(b.taste).length, `tasse : ${JSON.stringify(b.params)}`);
+  await p.click('[data-act="applyadv"]');
+  await tick(1200);
+  check(/\+ 120 g de lait/.test(await text(p, 'main')), 'quantité retenue');
+  // Tasse trop rapide : la mouture change aussi sur l'espresso du même café.
+  await brew(p, 15);
+  await p.click('[data-act="applyadv"]');
+  await tick(1200);
+  const g = await db(p, () => window.__DB.recipes.filter((r) => r.coffee_id === 'c1' && r.method_id === 'm-espresso').map((r) => r.params.grind));
+  check(g.length === 2 && g[0] === g[1] && g[0] !== 18, `mouture commune : ${g}`);
+  await p.click('[data-act="go"][data-v="history"]');
+  await tick();
+  await p.click('[data-act="hmilk"]');
+  await tick();
+  check((await p.locator('.hrow').count()) === 2 && /(Latte|Flat white|Cappuccino) · 18 → 36 g · 120 g de lait/.test(await text(p, 'main')), 'historique : au lait seulement');
+  await shot('boisson-historique');
+  await p.click('[data-act="go"][data-v="matin"]');
+  await tick();
+  await p.click('.seg button:has-text("Espresso")');
+  await tick();
+  check(!/lait/.test(await text(p, '.recipe-big')), 'espresso nature intact');
+  await brew(p, 28, async () => check((await p.locator('.taste').count()) === 5 && (await p.locator('.mix').count()) === 0, 'café nature : notation complète'));
+});
+
 await scenario('matin : café, fraîcheur, stock, recette', async (p) => {
   const pick = await text(p, '.coffee-pick');
   check(/Burundi Kayanza/.test(pick) && /J\+12/.test(pick) && /au top/.test(pick), `écran du matin : ${pick}`);
@@ -344,6 +407,7 @@ await scenario('première tasse : régler la recette avant de faire une tasse', 
   check((await p.locator('.recipe-big[data-act="newrecipe"][data-v="m-espresso"]').count()) === 1, 'bloc de départ cliquable');
   await p.click('.recipe-big');
   await p.clock.runFor(300);
+  if (!(await p.locator('[data-in="fp.dose"]').count())) await p.click('[data-act="dkmore"]');
   check((await screen(p)) === 'recipe' && (await p.locator('[data-in="fp.dose"]').inputValue()) === '18', 'fiche recette remplie avec le point de départ');
   await p.fill('[data-in="fp.dose"]', '10');
   await p.fill('[data-in="fp.out"]', '20');
@@ -353,7 +417,7 @@ await scenario('première tasse : régler la recette avant de faire une tasse', 
   await p.clock.runFor(1500);
   const after = await text(p, '.recipe-big');
   check((await screen(p)) === "matin" && /10 g → 20 g/.test(after), `écran du matin (${await screen(p)}) : ${after}`);
-  check(/1:2\b/.test(await text(p, '.seg')), `recette 1:2 : ${await text(p, '.seg')}`);
+  check(/^Espresso$/m.test(await text(p, '.seg')), `onglet au nom court : ${await text(p, '.seg')}`);
   const rid = await db(p, () => window.__DB.profiles.find((x) => x.id === 'u-yann').current_recipe_id);
   check(!!rid && rid !== 'rc1', 'recette en cours = la nouvelle');
   await brew(p, 25);
@@ -737,6 +801,7 @@ await scenario('aides : ratio, temps, mouture, conseil', async (p) => {
   await p.click('.recipe-big [data-act="editrecipe"]');
   await p.clock.runFor(300);
   const before = await text(p, '#rratio');
+  await p.click('[data-act="dkmore"]');
   await p.fill('[data-in="fp.out"]', '45');
   await p.clock.runFor(100);
   const after = await text(p, '#rratio');
