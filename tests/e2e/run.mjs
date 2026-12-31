@@ -177,8 +177,31 @@ await scenario('matin : café, fraîcheur, stock, recette', async (p) => {
 await scenario('tasse : chrono, dégustation, arômes, note, conseil de ratio', async (p) => {
   await brew(p, 29, async () => {
     await p.locator('[data-in="t.bitterness"]').fill('4');
-    await p.click('[data-act="flfam"][data-v="fruit"]');
-    await p.click('[data-act="flavor"][data-v="peach"]');
+    await p.click('[data-act="openwheel"]');
+    const rot = () => p.evaluate(() => Number(getComputedStyle(document.querySelector('#wheel')).getPropertyValue('--r')));
+    const h = () => p.evaluate(() => document.querySelector('#wheel').clientHeight);
+    const [r0, h0] = [await rot(), await h()];
+    const box = await p.locator('#wheel').boundingBox();
+    const seen = (id) => p.evaluate((v) => {
+      const x = document.querySelector(`.wh-n[data-v="${v}"] span`).getBoundingClientRect();
+      const w = document.querySelector('#wheel').getBoundingClientRect();
+      return x.left > 40 && x.top > w.top + 60 && x.bottom < w.bottom - 60;
+    }, id);
+    // Glisser fait tourner et ne choisit rien.
+    await p.mouse.move(250, box.y + 420);
+    await p.mouse.down();
+    await p.mouse.move(250, box.y + 300, { steps: 6 });
+    await p.mouse.up();
+    await p.clock.runFor(2500);
+    check((await rot()) < r0 - 8 && (await p.locator('.wh-n.on').count()) === 0, `la roue tourne : ${r0} → ${await rot()}`);
+    for (let i = 0; i < 9 && !(await seen('peach')); i++) await p.click('[data-act="wheelturn"][data-v="1"]'), await p.clock.runFor(600);
+    await p.locator('.wh-n[data-v="peach"] span').click();
+    await p.locator('.wh-n[data-v="apricot"] span').click();
+    check((await h()) === h0 && (await p.locator('.wh-c .chip').first().textContent()).startsWith('Abricot'), 'la roue garde sa taille, dernier choix en premier');
+    await p.click('.wh-c [data-v="apricot"]');
+    await p.goBack();
+    await p.clock.runFor(300);
+    check((await p.locator('.sheet').count()) === 0 && /Pêche/.test(await text(p, '.flrow')), 'Retour du téléphone : arômes gardés');
     await p.click('[data-act="rate"][data-v="4"]');
   });
   check((await screen(p)) === 'done', 'écran de fin');
@@ -993,6 +1016,28 @@ await scenario('comptoir : question après une tasse réussie, point sur l’ong
   check((await screen(p)) === 'matin' && (await p.locator('.sheet').count()) === 0, 'Retour du téléphone = refus');
   await cup(5);
   check((await p.locator('.sheet').count()) === 0 && (await screen(p)) === 'matin', 'plus de question après deux refus');
+  // « Oui, et les prochaines aussi » : les suivantes partent seules, sauf si on décoche.
+  await p.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('comptoir.non')).forEach((k) => localStorage.removeItem(k)));
+  const posts = () => p.evaluate(() => window.__CPT.posts.filter((x) => x.user_id === 'u-yann').length);
+  const auto = () => p.evaluate(() => window.__DB.profiles.find((x) => x.id === 'u-yann').auto_publish);
+  check(!(await auto()), 'jamais activé sans le demander');
+  await cup(5);
+  await p.click('[data-act="pubauto"]');
+  await tick(900);
+  const n0 = await posts();
+  check((await auto()) === true && (await screen(p)) === 'matin', 'choix retenu');
+  await cup(4);
+  check((await p.locator('.sheet').count()) === 0 && (await posts()) === n0 + 1, 'publiée sans question');
+  await cup(3);
+  check((await posts()) === n0 + 1, 'une tasse moyenne ne part pas');
+  await brew(p, 28, async () => p.click('[data-act="rate"][data-v="5"]'));
+  await tick(800);
+  check((await p.locator('[data-act="pubskip"]').getAttribute('aria-checked')) === 'true' && (await posts()) === n0 + 1, 'cochée, pas encore partie');
+  await shot('cpt-auto');
+  await p.click('[data-act="pubskip"]');
+  await p.click('[data-act="finish"], [data-act="applyadv"]');
+  await tick(900);
+  check((await posts()) === n0 + 1 && (await screen(p)) === 'matin', 'décochée : elle reste chez soi');
   await p.click('[data-act="go"][data-v="comptoir"]');
   await tick(800);
   await p.click('[data-act="go"][data-v="matin"]');

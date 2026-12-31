@@ -52,7 +52,7 @@ Ensuite, Coffeegeny propose le réglage de la prochaine tasse, avec un visuel du
 - **Communauté** (facultatif) : un catalogue commun de moulins et de machines, et des réglages de départ tirés des recettes validées d’autres foyers avec le même moulin — seulement des médianes d’au moins 3 foyers, sans rien qui permette de les reconnaître.
 - **Fiche café complète** : producteur, lot, récolte, photo du paquet, composition des assemblages, prix et coût de la tasse.
 - **Note globale** en étoiles, les meilleures tasses, et l’**évolution** de chaque café (mouture, temps, extraction, note).
-- **Roue des arômes** : pêche, jasmin, chocolat noir… à toucher après la tasse ; les arômes perçus de chaque café.
+- **Roue des arômes** : une grande roue en couleurs à faire tourner du doigt (pêche, jasmin, chocolat noir…) après la tasse ; les arômes perçus de chaque café.
 - **Statistiques et bilan de l’année** : tasses par semaine, café consommé et dépensé, cafés, torréfacteurs et origines préférés, calendrier de l’année, signature aromatique.
 - **Rappels** par notification, appli fermée comprise : café prêt après son repos, café qui vieillit, paquet presque vide, cold brew prêt (sur iPhone, une fois l’appli installée sur l’écran d’accueil).
 - **Partager une recette** avec n’importe qui, par lien ou QR code : elle s’ajoute à ses cafés, avec la mouture si vous avez le même moulin.

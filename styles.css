@@ -308,11 +308,25 @@ label.chk.left input{margin-top:2px;flex:none}
 .steprow .grow2{grid-column:1/-1;order:-1}
 .chips.ctr{justify-content:center}
 
-/* roue des arômes */
-.wheel{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.fam{border:0;border-radius:14px;min-height:44px;background:color-mix(in srgb,var(--fc) 16%,var(--card));color:var(--text);font:inherit;font-size:14px;font-weight:650;border-left:5px solid var(--fc)}
-.fam.on{background:var(--fc);color:#fff}
-.chip[style*="--fc"].on,.chip.fl.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+/* arômes : la ligne sur la page, puis la grande roue (wheel.js) */
+.flrow{display:flex;align-items:center;gap:14px;width:100%;text-align:left;color:var(--text);font:inherit}
+.flrow .grow2{display:flex;flex-direction:column;gap:2px;min-width:0}
+.flw{flex:none;width:46px;height:46px;border-radius:50%;background:radial-gradient(var(--card) 0 9px,transparent 10px),conic-gradient(#c8323c 0 40deg,#cb679d 0 80deg,#e39a2d 0 120deg,#6b3d22 0 160deg,#ae7e50 0 200deg,#9a2f25 0 240deg,#4c3c31 0 280deg,#497d3f 0 320deg,#6f7478 0)}
+.sheet.wh{top:0;max-height:none;border-radius:0;gap:12px;padding-top:calc(18px + env(safe-area-inset-top))}
+.sheet.wh.again{animation:none}
+.wh-c{flex:none;height:48px;margin:0 -20px;padding:0 20px;display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:none}
+.wh-c::-webkit-scrollbar{display:none}
+.wh-c .chip{flex:none;white-space:nowrap;min-height:44px}
+.wh-c .chip .ic{width:14px;height:14px}
+.wh-w{position:relative;flex:1;min-height:0;margin:0 -20px;overflow:hidden;overflow:clip;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;--r:0}
+.wh-in{position:absolute;left:-490px;top:calc(50% - 290px);width:580px;height:580px;border-radius:50%;box-shadow:0 0 0 4px var(--bg);pointer-events:none}
+.wh-f,.wh-n{position:absolute;left:-200px;transform-origin:0 50%}
+.wh-f{top:calc(50% - 22px);width:290px;height:44px;padding-left:212px;display:flex;align-items:center;font-size:14px;line-height:17px;font-weight:750;transform:rotate(calc(var(--a)*1deg));pointer-events:none}
+.wh-n{top:calc(50% - 18px);width:600px;height:36px;padding:0 0 0 304px;border:0;background:transparent;text-align:left;font:inherit;transform:rotate(calc((var(--r) + var(--a))*1deg));pointer-events:none}
+.wh-n span{display:inline-block;padding:4px 12px;border-radius:16px;font-size:17px;line-height:22px;font-weight:650;white-space:nowrap;pointer-events:auto}
+.wh-n.on span{background:#fff;color:#1f1a17;font-weight:800}
+.wh-b{flex:none;display:grid;grid-template-columns:60px minmax(0,1fr) 60px;gap:10px}
+.wh-b .btn{margin:0;padding:0}
 .chip.fl .ic{width:14px;height:14px}
 .sm.fl{font-style:italic}
 .flbar{display:grid;grid-template-columns:110px 1fr 24px;gap:8px;align-items:center;font-size:14px}

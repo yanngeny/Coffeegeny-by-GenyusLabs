@@ -18,7 +18,8 @@ import { brewCaffeine } from './caffeine.js';
 import { readBackup, planRestore } from './backup.js';
 import { planReminders, remindersOn, setReminders } from './reminders.js';
 import { sharePayload, shareLink, readShare, importParams, sameGrinder, COFFEE_KEYS, cafeCode, readCafe, WORD_MAX } from './share.js';
-import { FAMILIES, noteName, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
+import { noteName, noteOf, inkOn, cleanFlavors, flavorLine, flavorCounts } from './flavors.js';
+import { wheelHtml, wheelStart, mountWheel } from './wheel.js';
 import { stepsOf, defaultSteps, cleanSteps, stepLabel, stepAt, scaleParams, STEP_KEYS } from './steps.js';
 import { beep, unlockAudio, scheduleSteps, cancelSteps, soundOn, setSound, scheduleReminders, notificationsAvailable, notificationState, askNotifications } from './alerts.js';
 import { ic, logo, cupButton, cupMark, methodTag } from './icons.js';
@@ -932,14 +933,20 @@ function tdsBlock(R, m) {
   return `<div class="grid2"><label class="fld"><span>TDS${helpBtn('tds', 'TDS')}</span><span class="fv"><input type="text" inputmode="decimal" data-in="rp.tds" value="${E(R.params.tds ?? '')}" placeholder="${fr(lo, 2)}–${fr(hi, 2)}"><i>%</i></span></label><div class="cost"><span class="sm">${t('Extraction')}</span><b id="eyv" class="${x ? `ey-${x.status}` : ''}">${x ? `${x.estimated ? '≈ ' : ''}${fr(x.ey, 1)} %` : '–'}</b></div></div>
 <span class="sm">${t('Repère : {lo}–{hi} % d’extraction.', { lo: EY_RANGE[0], hi: EY_RANGE[1] })}${x?.estimated ? ` ${t('Boisson estimée : l’eau moins 2 g par gramme de café.')}` : ''}</span>`;
 }
-// Roue des arômes : les notes choisies en haut, puis une famille à déplier pour en toucher d'autres.
+// Arômes : une ligne sur la page, et la grande roue en plein écran.
 function flavorPicker(R) {
-  const sel = cleanFlavors(R.flavors);
-  const open = FAMILIES.find((f) => f.id === U.flavorFamily);
   return `<div class="sec">${t('Arômes')}<span class="sm">${t('facultatif')}</span></div>
-${sel.length ? `<div class="chips">${sel.map((id) => `<button class="chip on fl" data-act="flavor" data-v="${id}">${E(noteName(id))} ${ic('x')}</button>`).join('')}</div>` : ''}
-<div class="wheel">${FAMILIES.map((f) => `<button class="fam ${open?.id === f.id ? 'on' : ''}" style="--fc:${f.color}" data-act="flfam" data-v="${f.id}">${E(t(f.name))}</button>`).join('')}</div>
-${open ? `<div class="chips">${open.notes.map(([id]) => `<button class="chip ${sel.includes(id) ? 'on' : ''}" style="--fc:${open.color}" data-act="flavor" data-v="${id}">${E(noteName(id))}</button>`).join('')}</div>` : ''}`;
+<button class="card flrow" data-act="openwheel"><span class="flw" aria-hidden="true"></span><span class="grow2"><b>${E(flavorLine(R.flavors)) || nb(t('Qu’est-ce que tu reconnais ?'))}</b><span class="sm">${R.flavors?.length ? t('Toucher pour changer') : t('Fruité, floral, chocolaté…')}</span></span>${ic('right')}</button>`;
+}
+// Le dernier arôme choisi en premier, sur une seule ligne : la roue garde toujours la même place.
+function wheelSheet() {
+  const sel = U.run?.flavors || [];
+  const again = U.wh.on; // déjà ouverte : pas d'animation à chaque choix
+  U.wh.on = true;
+  return `<div class="sheet wh ${again ? 'again' : ''}" role="dialog" aria-label="${t('Arômes')}"><h2>${t('Qu’est-ce que tu reconnais ?')}</h2>
+<div class="wh-c">${sel.length ? [...sel].reverse().map((id) => `<button class="chip" style="background:${noteOf(id).color};border-color:transparent;color:${inkOn(noteOf(id).color)}" data-act="flavor" data-v="${id}" aria-label="${t('Effacer {x}', { x: noteName(id) })}">${E(noteName(id))}${ic('x')}</button>`).join('') : `<span class="sm">${t('Fais tourner la roue, touche un arôme.')}</span>`}</div>
+${wheelHtml(sel, E)}
+<div class="wh-b"><button class="btn sec" data-act="wheelturn" data-v="-1" aria-label="${t('Famille précédente')}">${ic('up')}</button><button class="btn" data-act="closesheet">${t('C’est bon')}${sel.length ? ` · ${sel.length}` : ''}</button><button class="btn sec" data-act="wheelturn" data-v="1" aria-label="${t('Famille suivante')}">${ic('down')}</button></div></div>`;
 }
 // Poste de la tasse affichée : celui de l'époque quand on modifie une tasse de l'historique.
 const runSetup = () => find('setups', U.run?.setupId) || currentSetup();
@@ -1327,15 +1334,43 @@ async function sendPending() {
 // Interrupteur « Publier au comptoir » de l'écran de fin.
 function publishRow(brew) {
   const on = U.cpt.published.has(brew.id);
+  // Publication automatique choisie : cochée d'avance, rien ne part avant de quitter cet écran.
+  if (!on && autoCup()) return `<button class="card pubrow" data-act="pubskip" role="switch" aria-checked="${willPublish()}"><span class="grow2"><b>${t('Publier au comptoir')}</b><span class="sm">${willPublish() ? t('Partira sous le pseudo {name} en quittant cet écran', { name: E(U.cpt.me.handle) }) : t('Celle-ci reste chez toi')}</span></span><span class="swt ${willPublish() ? 'on' : ''}"></span></button>`;
   return `<button class="card pubrow" data-act="publish" data-v="${brew.id}" role="switch" aria-checked="${on}" ${U.busy ? 'disabled' : ''}><span class="grow2"><b>${t('Publier au comptoir')}</b><span class="sm">${on && U.cpt.me ? t('Visible sous le pseudo {name}', { name: E(U.cpt.me.handle) }) : t('Les autres pourront essayer ta recette')}</span></span><span class="swt ${on ? 'on' : ''}"></span></button>`;
+}
+// Publication automatique : seulement si la personne l'a choisie (profil), avec un pseudo, pour une tasse à 4 ou 5 étoiles.
+const autoCup = () => D().profile?.auto_publish === true && !!U.cpt.me && U.done?.brew?.rating >= 4;
+const willPublish = () => autoCup() && U.done.pub !== false;
+// « Oui, et les prochaines aussi » : retenu une fois la première tasse publiée.
+async function keepAuto(id) {
+  const yes = U.cpt.autoFor === id;
+  U.cpt.autoFor = null;
+  if (yes) await data.setProfile({ auto_publish: true });
+}
+async function autoPublish(id) {
+  try {
+    await sendPending();
+    await cpt.publish(id);
+    U.cpt.published.add(id);
+    U.cpt.at = 0;
+    flash(t('Publiée au comptoir'));
+  } catch (e) {
+    flash(t('Tasse gardée, mais pas publiée : {e}', { e: e.message }));
+  }
+  render();
 }
 // Tasse réussie : on propose de la montrer, une seule fois, au moment de quitter l'écran de fin.
 function wantsPublish() {
   const b = U.done?.brew;
   const C = U.cpt;
-  return !!b && b.rating >= 4 && !U.done.asked && C.me !== undefined && !C.published.has(b.id) && navigator.onLine !== false && !data.pending() && cpt.refusals(D().user.id) < cpt.MAX_NO;
+  return !!b && b.rating >= 4 && !autoCup() && !U.done.asked && C.me !== undefined && !C.published.has(b.id) && navigator.onLine !== false && !data.pending() && cpt.refusals(D().user.id) < cpt.MAX_NO;
 }
 function leaveDone() {
+  if (U.screen === 'done' && willPublish() && !U.cpt.published.has(U.done.brew.id)) {
+    const { id } = U.done.brew;
+    home();
+    return void autoPublish(id);
+  }
   if (U.screen !== 'done' || !wantsPublish()) return home();
   U.done.asked = true;
   U.sheet = 'pubask';
@@ -1346,8 +1381,8 @@ function pubAskSheet() {
   const me = U.cpt.me?.handle;
   const x = { method_id: brew.method_id, params: brew.params, rating: brew.rating, flavors: brew.flavors, coffee: { name: c?.name || '' }, roaster: find('roasters', c?.roaster_id)?.name || '', grinder: grinderName(currentSetup()) };
   return sheetWrap(t('Montrer cette tasse au comptoir'), `<div class="pa-h"><h2>${nb(t('Elle est réussie !'))}<br>${nb(t('Tu la montres au comptoir ?'))}</h2><p class="sm">${t('Ta recette peut éviter des tasses ratées à quelqu’un d’autre.')}</p></div>
-<div class="sheet-list"><div class="card cpost"><span class="sm"><b>${t('Ce que les autres verront')}</b></span><div class="cp-u">${avatar(me || '?')}<span><b>${E(me || t('ton pseudo'))}</b><span class="sm">${me ? t('Aujourd’hui') : t('Tu le choisis juste après')}</span></span></div>${postBody(x)}</div><span class="sm">${t('Jamais ton prénom, tes notes écrites ni le prix du café.')}</span></div>
-<button class="btn" data-act="pubyes" ${U.busy ? 'disabled' : ''}>${t('Publier ma tasse')}</button><button class="btn sec" data-act="pubno">${t('Pas cette fois')}</button>`);
+<div class="sheet-list"><div class="card cpost"><span class="sm"><b>${t('Ce que les autres verront')}</b></span><div class="cp-u">${avatar(me || '?')}<span><b>${E(me || t('ton pseudo'))}</b><span class="sm">${me ? t('Aujourd’hui') : t('Tu le choisis juste après')}</span></span></div>${postBody(x)}</div><span class="sm">${t('Jamais ton prénom, tes notes écrites ni le prix du café.')}${typeof D().profile.auto_publish === 'boolean' ? '' : ` ${t('« Les prochaines » : celles à 4 ou 5 étoiles. Tu pourras décocher chaque tasse, ou tout arrêter dans Réglages › Mon pseudo.')}`}</span></div>
+${typeof D().profile.auto_publish === 'boolean' ? `<button class="btn" data-act="pubyes" ${U.busy ? 'disabled' : ''}>${t('Publier ma tasse')}</button>` : `<button class="btn" data-act="pubauto" ${U.busy ? 'disabled' : ''}>${t('Oui, et les prochaines aussi')}</button><button class="btn sec" data-act="pubyes" ${U.busy ? 'disabled' : ''}>${t('Seulement celle-ci')}</button>`}<button class="btn sec" data-act="pubno">${t('Pas cette fois')}</button>`);
 }
 /* ---------- SOS réglage ---------- */
 const PROBLEM = () => ({ fast: t('trop rapide'), slow: t('trop lent'), sour: t('trop acide'), bitter: t('trop amer'), dry: t('astringent'), weak: t('trop léger') });
@@ -1596,7 +1631,7 @@ function pseudoPage() {
   }
   U.cpt.handle ||= me?.handle || '';
   return `<div class="card col">${handleForm()}<span class="sm">${t('Visible des autres : ton pseudo, ta machine, ton moulin et les tasses que tu publies. Jamais ton e-mail, ton prénom, ton foyer ni tes notes écrites.')}</span><button class="btn" data-act="savepseudo" ${U.busy ? 'disabled' : ''}>${t('Enregistrer')}</button></div>
-${me ? `<div class="card col"><b>${tn(Number(me.posts), '{n} tasse publiée', '{n} tasses publiées')} · ${tn(Number(me.followers), '{n} abonné', '{n} abonnés')}</b><label class="chk"><input type="checkbox" data-in="x.notifyfollow" ${me.notify_follow ? 'checked' : ''}> ${t('Me prévenir quand quelqu’un me suit')}</label></div>
+${me ? `<div class="card col"><b>${tn(Number(me.posts), '{n} tasse publiée', '{n} tasses publiées')} · ${tn(Number(me.followers), '{n} abonné', '{n} abonnés')}</b><label class="chk"><input type="checkbox" data-in="x.notifyfollow" ${me.notify_follow ? 'checked' : ''}> ${t('Me prévenir quand quelqu’un me suit')}</label><label class="chk"><input type="checkbox" data-in="x.autopub" ${D().profile.auto_publish ? 'checked' : ''}> ${t('Publier mes tasses réussies (4 ou 5 étoiles)')}</label><span class="sm">${t('Tu peux décocher chaque tasse avant qu’elle parte.')}</span></div>
 ${me.blocked?.length ? `<div class="card col"><b>${t('Personnes bloquées')}</b>${me.blocked.map((b) => `<div class="row"><span class="grow2">${E(b.handle)}</span><button class="chip" data-act="unblock" data-v="${b.user_id}">${t('Débloquer')}</button></div>`).join('')}</div>` : ''}
 <div class="dzone"><span class="dz-t">${t('Zone sensible')}</span><button class="btn dng light" data-act="leavecomptoir">${t('Quitter le comptoir')}</button><span class="sm">${t('Ton pseudo, tes tasses publiées et tes abonnements disparaissent. Ton historique reste chez toi.')}</span></div>` : ''}`;
 }
@@ -2260,12 +2295,17 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.twin ? twinSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'wheel' ? wheelSheet() : U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.twin ? twinSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   slide = '';
   trapBack();
   if (U.screen === 'auth' && !U.busy) mountGoogle(root.querySelector('.gslot'), googleToken, googleClick);
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
+  if (U.sheet === 'wheel')
+    mountWheel(root.querySelector('#wheel'), U.wh, (id) => {
+      ACT.flavor(id);
+      render();
+    });
   if (U.screen !== 'loading') window.__splashReady?.(); // l'écran de démarrage (splash.js) peut s'ouvrir
   if (focus) {
     const el = root.querySelector(`[data-in="${focus.k}"]`);
@@ -2479,6 +2519,7 @@ const ACT = {
   go: (v) => go(v),
   sheet: (v) => (U.sheet = v),
   syncnow: () => syncNow(),
+  wheelturn: (v) => (U.wh.turn = +v),
   closesheet: () => (U.sheet === 'pubask' ? ACT.pubno() : ((U.sheet = ''), (U.cq = ''))),
   more: () => (U.more = true),
 
@@ -2897,8 +2938,12 @@ const ACT = {
     P[key] = n;
   },
   tclear: (v) => delete U.run.taste[v],
-  flfam: (v) => (U.flavorFamily = U.flavorFamily === v ? '' : v),
+  openwheel: () => {
+    U.wh = { rot: wheelStart(U.run.flavors || []), on: false };
+    U.sheet = 'wheel';
+  },
   flavor: (v) => {
+    navigator.vibrate?.(12);
     const s = new Set(U.run.flavors || []);
     if (s.has(v)) s.delete(v);
     else s.add(v);
@@ -2913,7 +2958,7 @@ const ACT = {
     const r = find('recipes', b.recipe_id);
     U.run = { editId: b.id, setupId: b.setup_id, recipeId: b.recipe_id, coffeeId: b.coffee_id, methodId: b.method_id, params: { ...b.params, ...(num(b.params?.tds) ? { tds: fr(num(b.params.tds), 2) } : {}) }, taste: { ...b.taste }, flavors: [...(b.flavors || [])], rating: b.rating || null, notes: b.notes || '', target: targetOf(r, methodOf(b.method_id)) };
     U.more = !!b.notes;
-    U.flavorFamily = null;
+
     go('result');
   },
   savebrew: () =>
@@ -2974,6 +3019,11 @@ const ACT = {
       leaveDone();
     }),
   finish: () => leaveDone(),
+  pubskip: () => (U.done.pub = !willPublish()),
+  pubauto: () => {
+    U.cpt.autoFor = U.done.brew.id;
+    return ACT.pubyes();
+  },
   pubyes: async () => {
     const v = U.done.brew.id;
     U.sheet = '';
@@ -3089,6 +3139,7 @@ const ACT = {
         await cpt.publish(v);
         C.published.add(v);
         cpt.setRefusals(D().user.id, 0);
+        await keepAuto(v);
         flash(t('Publiée au comptoir'));
       }
       C.at = 0;
@@ -3118,6 +3169,7 @@ const ACT = {
       await cpt.publish(v);
       C.published.add(v);
       cpt.setRefusals(D().user.id, 0);
+      await keepAuto(v);
       if (U.screen === 'done' && U.done.leave) home();
       flash(t('Publiée au comptoir'));
     }),
@@ -3125,6 +3177,7 @@ const ACT = {
     if (!(await ask(t('Quitter le comptoir ? Ton pseudo et tes tasses publiées seront effacés.'), t('Quitter'), true))) return;
     return busy(async () => {
       await cpt.leave();
+      if (D().profile.auto_publish) await data.setProfile({ auto_publish: false });
       const { admin, spot } = U.cpt;
       U.cpt = { ...freshCpt(), me: null, admin, spot };
       flash(t('Tu as quitté le comptoir.'));
@@ -3741,6 +3794,10 @@ async function onChange(el) {
   if (k === 'x.weeknotice') {
     await data.setProfile({ week_notice: el.checked });
     return flash(t(el.checked ? 'Rappels activés' : 'Rappels désactivés'));
+  }
+  if (k === 'x.autopub') {
+    await data.setProfile({ auto_publish: el.checked });
+    return flash(t(el.checked ? 'Tes tasses réussies seront publiées' : 'Plus de publication automatique'));
   }
   if (k === 'x.notifyfollow') {
     U.cpt.me = await cpt.setProfile(U.cpt.me.handle, el.checked);

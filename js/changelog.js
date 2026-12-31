@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.50.0',
+    fr: { title: 'la grande roue des arômes', notes: ['Les arômes se choisissent sur une grande roue en couleurs : fais-la tourner du doigt, touche ce que tu reconnais.', 'Après une tasse réussie, tu peux choisir de publier aussi les prochaines au comptoir. Chaque tasse se décoche avant de partir, et tout s’arrête dans Réglages › Mon pseudo.'] },
+    en: { title: 'the big flavour wheel', notes: ['Flavours are picked on a big colourful wheel: spin it with your finger, tap what you recognise.', 'After a great cup, you can choose to share the next ones at the counter too. Each cup can be unticked before it goes, and it all stops in Settings › My username.'] },
+  },
+  {
     v: '2.49.0',
     fr: { title: 'fini les cafés en double', notes: ['Quand tu ajoutes un café, depuis un lien, une recette partagée, le café de la semaine ou à la main, l’appli le compare aux tiens et te montre à quel point il ressemble à un café que tu as déjà.', 'Si c’est le même, ta fiche est gardée et ses champs vides sont complétés.', 'Depuis la page d’un café partagé, un bouton ramène à ton appli.'] },
     en: { title: 'no more duplicate coffees', notes: ['When you add a coffee, from a link, a shared recipe, the coffee of the week or by hand, the app compares it with yours and shows how close it is to one you already have.', 'If it’s the same one, your coffee is kept and its empty fields are filled in.', 'On a shared coffee’s page, a button takes you back to your app.'] },
