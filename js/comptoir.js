@@ -127,6 +127,9 @@ export const report = (post) => rpc('report_post', { p_post: post });
 export const admin = () => rpc('admin_comptoir');
 export const saveSpotlight = (p) => rpc('admin_save_spotlight', { p });
 export const deleteSpotlight = (id) => rpc('admin_delete_spotlight', { p_id: id });
+export const gearRequests = () => rpc('admin_gear');
+export const gearDone = (id, gear = null) => rpc('admin_gear_done', { p_request: id, p_gear: gear });
+export const gearAdd = (id, p) => rpc('admin_gear_add', { p_request: id, p });
 export const review = (post, hide) => rpc('admin_review', { p_post: post, p_hide: hide });
 
 // Une tasse publiée, au format d'une recette partagée (share.js) : « Essayer » passe par le même écran d'ajout.

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, startingPoint,
-  similarRoaster, coffeeMatch, closestCoffee, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearSuggest, gearSearch, gearLabel, splitGear,
+  similarRoaster, coffeeMatch, closestCoffee, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearSuggest, gearSearch, gearLabel, splitGear, brandOnly, sameGear, guessGear,
   costPerCup, money, cleanBlend, blendLine, blendTotal, stars, ratingAverage, extraction, extractionLine, tdsRange, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
@@ -1050,6 +1050,19 @@ t('boissons : nom de recette automatique, conseil, notes', () => {
   const b = (rating, params) => ({ rating, params });
   assert.equal(ratingAverage([b(5, latte), b(3, p)]).avg, 3);
   assert.equal(ratingAverage([b(5, latte)]).avg, 5);
+});
+
+t('matériel : marque seule, marque et modèle devinés', () => {
+  const C = [{ kind: 'machine', brand: 'Sage', model: 'Barista Express' }, { kind: 'machine', brand: 'De\u2019Longhi', model: 'Dedica' }, { kind: 'grinder', brand: 'DF', model: 'DF54' }];
+  assert.equal(brandOnly(C, 'machine', ' sage '), 'Sage');
+  assert.equal(brandOnly(C, 'machine', 'Breville'), 'Sage');
+  assert.equal(brandOnly(C, 'machine', 'Sage Barista'), '');
+  assert.equal(brandOnly(C, 'grinder', 'Sage'), '');
+  assert.deepEqual(guessGear(C, 'delonghi  Truc 12'), { brand: 'De\u2019Longhi', model: 'Truc 12' });
+  assert.deepEqual(guessGear(C, 'Sage'), { brand: 'Sage', model: '' });
+  assert.deepEqual(guessGear(C, 'Zeta Uno Pro'), { brand: 'Zeta', model: 'Uno Pro' });
+  assert.deepEqual(guessGear(C, 'Zeta'), { brand: '', model: 'Zeta' });
+  assert.ok(sameGear('De’Longhi Dedica', 'delonghi dedica') && !sameGear('Sage', 'Sage Bambino'));
 });
 
 t('page de présentation : français et anglais au même niveau', () => {

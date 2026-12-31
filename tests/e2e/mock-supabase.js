@@ -115,6 +115,12 @@
     if (name === 'set_public_profile') { if (a.p_handle === 'max.expresso') return ko('pseudo déjà pris'); C.me = { handle: a.p_handle, notify_follow: a.p_notify ?? C.me?.notify_follow ?? true }; return okd(myself()); }
     if (name === 'delete_public_profile') { C.me = null; C.posts = C.posts.filter((p) => p.user_id !== u); return okd(null); }
     if (name === 'publish_brew') { const b = DB.brews.find((x) => x.id === a.p_brew); const c = DB.coffees.find((x) => x.id === b.coffee_id); C.posts.unshift({ id: 'mine-' + b.id, cursor: 100, user_id: u, day: new Date().toISOString().slice(0, 10), brew_id: b.id, method_id: b.method_id, method_name: '', coffee: { name: c.name }, roaster: '', params: b.params, rating: b.rating, flavors: [], likes: 0 }); return okd('mine-' + b.id); }
+    if (name === 'admin_gear') return okd(DB.gear_requests.filter((r) => (r.status || 'open') === 'open').map((r) => ({ ...r, builtin: false, cups: 1, stepless: false, grind_step: 0.5, grind_min: null, grind_max: null })));
+    if (name === 'admin_gear_done' || name === 'admin_gear_add') {
+      Object.assign(DB.gear_requests.find((r) => r.id === a.p_request), { status: name === 'admin_gear_done' && !a.p_gear ? 'refused' : 'done' });
+      (window.__ADM ||= []).push([name, a]);
+      return okd(null);
+    }
     if (name === 'coffee_posts') return okd(window.__OTHERS || []);
     if (name === 'unpublish_brew') { C.posts = C.posts.filter((p) => p.brew_id !== a.p_brew); return okd(null); }
     if (name === 'comptoir_feed') return okd(C.posts.filter((p) => !C.blocks.has(p.user_id) && (!a.p_user || p.user_id === a.p_user) && (!a.p_following || C.follows.has(p.user_id) || p.user_id === u) && (!a.p_before || p.cursor < a.p_before)).map(full));

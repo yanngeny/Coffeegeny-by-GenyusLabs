@@ -326,16 +326,16 @@ export async function setShareCommunity(on) {
   emit();
 }
 
-// Matériel absent du catalogue : demande d'ajout pour l'équipe, qui vérifie le nom avant de l'ajouter.
-// Sans réseau ou déjà demandé : rien de grave, on n'insiste pas.
+// Matériel absent du catalogue : demande d'ajout, que l'équipe traite dans Réglages › Administration › Demandes de matériel.
 export async function requestGear(kind, name) {
-  const v = String(name || '').trim().slice(0, 80);
-  if (!v || navigator.onLine === false) return;
-  try {
-    await sb.from('gear_requests').insert({ kind, name: v });
-  } catch {
-    /* demande facultative */
-  }
+  if (navigator.onLine === false) throw new Error(t('Pas de connexion : réessaie dans un instant.'));
+  const { error } = await sb.from('gear_requests').insert({ kind, name });
+  if (error && error.code !== '23505') throw new Error(error.message); // déjà demandé : très bien
+}
+// Demandes jugées trop vagues (« Sage ») : l'appli redemande le modèle.
+export async function vagueGear() {
+  const { data, error } = await sb.from('gear_requests').select('kind,name,status');
+  return error ? [] : data.filter((r) => r.status === 'refused');
 }
 
 // Médianes de la communauté pour ce moulin et cette méthode (et ce café s'il est connu ailleurs).

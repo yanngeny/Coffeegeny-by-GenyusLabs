@@ -659,6 +659,8 @@ label.chk.left input{margin-top:2px;flex:none}
 .wrow:last-child{border-bottom:0}
 .wrow.on{background:var(--brand-soft)}
 .wrow.on .ic{color:var(--brand)}
+.wrow.wq{font-size:15px;min-height:44px;color:var(--muted)}
+.grhead{border:0;background:none;padding:0;min-height:44px}
 .wrow.other{color:var(--brand);font-size:16px}
 .s-wiz .note.ok .lnk{color:inherit;text-decoration:underline;margin-top:6px}
 .wphoto{height:128px;border:2px dashed var(--brand);border-radius:24px;background:var(--brand-soft);color:var(--brand);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:18px;font-weight:700}

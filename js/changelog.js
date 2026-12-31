@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.53.0',
+    fr: { title: 'ton matériel exact, sans deviner', notes: ['Machine et moulin se choisissent maintenant dans le catalogue. Tape une marque, « Sage » par exemple, pour voir tous ses modèles.', 'Ton modèle n’y est pas ? Demande son ajout : tu continues avec son nom, et ton poste se met à jour tout seul dès qu’il est ajouté.'] },
+    en: { title: 'your exact gear, no guessing', notes: ['Machine and grinder are now picked from the catalog. Type a brand, “Sage” for example, to see all its models.', 'Can’t find yours? Ask us to add it: you carry on with its name, and your station updates by itself once it’s added.'] },
+  },
+  {
     v: '2.52.0',
     fr: { title: 'les réglages des autres, et un bouton Retour fiable', notes: ['À la première tasse d’un café, vois les réglages réussis que d’autres ont publiés pour lui. La mouture n’est reprise que si vous avez le même moulin ; sinon, tu pars de leur ratio et de leur temps.', 'Le bouton Retour du téléphone revient toujours à la page d’avant : deux retours rapides ne ferment plus l’appli.', 'Retour pendant une tasse : l’appli demande avant de l’abandonner.'] },
     en: { title: 'other people’s settings, and a reliable Back button', notes: ['On the first cup of a coffee, see the settings that worked for others who shared it. The grind is only copied if you have the same grinder; otherwise you start from their ratio and time.', 'The phone’s Back button always goes to the previous page: two quick presses no longer close the app.', 'Back during a cup: the app asks before discarding it.'] },

@@ -5,7 +5,7 @@ import * as supa from './supa.js';
 import {
   FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, TASTE_HELP, HELP, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
   headline, summary, targetOf, startingPoint, closestCoffee, coffeeMatch, MATCH_SURE, OTHERS_MATCH, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
-  freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, gearSuggest, gearSearch, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
+  freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, brandOnly, sameGear, guessGear, findGear, gearSuggest, gearSearch, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
   SET_PAGES,
 } from './model.js';
 import { radar, ratedCount } from './radar.js';
@@ -50,6 +50,7 @@ const U = {
   done: null, // { brew, recipe, advice }
   form: null, // formulaire ouvert (café, recette, poste)
   others: {},
+  asked: [],
   hist: { scope: 'coffee', who: 'all', q: '', method: '' },
   cq: '', // recherche dans la liste des cafés (réglages et choix du café)
   comm: {}, // réglages de la communauté déjà demandés : clé moulin|méthode|café → lignes
@@ -177,6 +178,18 @@ function wantCommunity(coffee, methodId, setup) {
 // Le même café, publié au comptoir par d'autres : demandé une fois par café, à la première tasse. La mouture d'un autre
 // moulin ne veut rien dire : elle n'est ni montrée ni reprise.
 const grinderOf = (setup) => (setup?.grinder_builtin ? setup.machine : setup?.grinder) || '';
+// Demande de matériel jugée trop vague : on redemande le modèle, sur le poste concerné.
+function vagueRow(setup) {
+  const names = setup ? [!setup.machine_id && setup.machine, !setup.grinder_id && setup.grinder].filter(Boolean) : [];
+  if (!names.length) return '';
+  if (!U.vague || Date.now() - U.vagueAt > 600000) {
+    U.vague ||= [];
+    U.vagueAt = Date.now();
+    data.vagueGear().then((L) => (U.vague = L).length && render()).catch(() => {});
+  }
+  const x = names.find((v) => U.vague.some((y) => sameGear(y.name, v)));
+  return x ? `<button class="card flrow" data-act="editsetup" data-v="${setup.id}"><span class="grow2"><b>${nb(t('Quel est le modèle exact de ton matériel {x} ?', { x: E(x) }))}</b><span class="sm">${t('Pour des conseils de mouture plus justes')}</span></span>${ic('right')}</button>` : '';
+}
 function wantOthers(coffee, setup) {
   if (coffee.id in U.others) return;
   U.others[coffee.id] = null;
@@ -628,6 +641,42 @@ function wizGear(W) {
   const val = (v) => (v === null || v === undefined ? '' : fr(Number(v), 2));
   Object.assign(W, { known, custom: false, stepless: !!g?.stepless, step: g && !g.stepless ? val(g.grind_step) : '', min: val(g?.grind_min), max: val(g?.grind_max), up: g?.coarser_up ?? true });
 }
+// Propositions sous un champ de matériel. Une marque seule montre tous ses modèles ; un nom libre n'est plus accepté :
+// soit on choisit dans la liste, soit on demande l'ajout au catalogue.
+function gearRows(kind, q, row) {
+  const brand = brandOnly(D().catalog, kind, q);
+  const L = gearSearch(D().catalog, kind, q, brand ? 60 : 6).map(gearLabel);
+  return `${brand ? `<div class="wrow wq"><b>${t('Quel modèle de {x} ?', { x: E(brand) })}</b></div>` : ''}${L.map(row).join('')}<button type="button" class="wrow other" data-act="gearask" data-v="${kind}">${ic('plus')}${L.length ? t('Je ne trouve pas mon modèle') : t('Demander l’ajout au catalogue')}</button>`;
+}
+// Nom provisoire accepté : ajout demandé, ou nom déjà enregistré sur ce poste.
+const gearAsked = (v) => U.asked.some((x) => sameGear(x, v));
+const gearKnown = (kind, v) => !D().catalog.length || !!findGear(D().catalog, kind, v);
+function gearAskSheet() {
+  const A = U.gearAsk;
+  return sheetWrap(t('Demander l’ajout au catalogue'), `<h2>${t('Demander l’ajout au catalogue')}</h2>
+<p class="sm">${t('La marque et le modèle sont souvent écrits sous l’appareil ou au dos.')}</p>
+${field(t('Marque'), 'ga.brand', A.brand, { wide: true, ph: 'Sage' })}${field(t('Modèle'), 'ga.model', A.model, { wide: true, ph: 'Barista Express' })}
+<div id="ganear">${gearAskNear()}</div>
+<button class="btn" data-act="gearsend" ${U.busy ? 'disabled' : ''}>${t('Envoyer la demande')}</button>
+<span class="sm">${t('En attendant, tu utilises l’appli normalement avec ce nom. Dès que le modèle est ajouté, ton poste se met à jour tout seul.')}</span>`);
+}
+function gearAskNear() {
+  const A = U.gearAsk;
+  const v = `${A.brand} ${A.model}`.trim();
+  const L = A.model.trim().length < 2 ? [] : gearSearch(D().catalog, A.kind, v, 4).map(gearLabel);
+  return L.length ? `<span class="sm">${t('C’est peut-être l’un de ceux-là ?')}</span><div class="wlist">${L.map((x) => `<button class="wrow" data-act="gearthis" data-v="${E(x)}"><span class="grow2">${E(x)}</span></button>`).join('')}</div>` : '';
+}
+// Nom retenu, venu de la liste ou d'une demande : dans les premiers pas ou dans la fiche du poste.
+function gearTake(kind, name) {
+  if (U.screen === 'wiz') {
+    const W = U.wiz;
+    W[kind] = W.q[kind] = name;
+    if (kind === 'grinder' || W.builtin) wizGear(W);
+  } else if (U.form) {
+    U.form[kind] = name;
+    if (kind === 'grinder' || U.form.grinder_builtin) gearFill(U.form);
+  }
+}
 function wizResults(kind) {
   const W = U.wiz;
   const q = W.q[kind].trim();
@@ -635,8 +684,7 @@ function wizResults(kind) {
   const row = (label, on) => `<button class="wrow ${on ? 'on' : ''}" data-act="wzpick" data-v="${E(label)}" aria-pressed="${on}"><span class="grow2">${E(label)}</span>${on ? ic('check') : ''}</button>`;
   if (picked) return row(picked, true);
   if (q.length < 2) return '';
-  const L = gearSearch(D().catalog, kind, q, 6).map(gearLabel);
-  return `${L.map((x) => row(x, false)).join('')}<button class="wrow other" data-act="wzpick" data-v="${E(q)}">${L.length ? t('Pas dans la liste ? Garder « {x} »', { x: E(q) }) : t('Garder « {x} »', { x: E(q) })}</button>`;
+  return gearRows(kind, q, (x) => row(x, false));
 }
 const wizSearch = (kind, label, ph) => `<label class="search wsearch">${ic('search')}<input type="search" data-in="wz.q_${kind}" value="${E(U.wiz.q[kind])}" placeholder="${E(ph)}" aria-label="${label}" autocomplete="off"></label><div class="wlist" id="wzres">${wizResults(kind)}</div>`;
 function wizScreen() {
@@ -733,7 +781,7 @@ ${othersRow(coffee, setup)}`;
   const lastTime = num(lp.time) ?? num(lp.steep);
   // Poids, temps et mouture de la dernière tasse ; le reste est dans l'historique.
   const lastLine = last ? `${t('{day} :', { day: dayWord(last.brewed_at) })} ${E([lastOut !== null && lastTime !== null ? t('{g} g en {s}', { g: fr(lastOut, 1), s: fmtTime(lastTime) }) : lastOut !== null ? `${fr(lastOut, 1)} g` : lastTime !== null ? fmtTime(lastTime) : '', num(lp.grind) !== null ? t('mouture {g}', { g: fr(num(lp.grind), 2) }) : ''].filter(Boolean).join(' · '))}` : '';
-  return `${head}
+  return `${head}${vagueRow(setup)}
 <button class="coffee-pick" data-act="sheet" data-v="coffees"><span class="cname"><b>${E(coffee.name)}</b>${ic('down')}</span>${roaster || pack ? `<span class="sm">${[E(roaster), pack].filter(Boolean).join(' · ')}</span>` : ''}</button>
 ${alert}
 ${body}
@@ -1748,9 +1796,8 @@ const localDay = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(
 function needAdmin() {
   const C = U.cpt;
   if (C.adm || C.admLoad || C.admErr) return;
-  C.admLoad = cpt
-    .admin()
-    .then((x) => (C.adm = x))
+  C.admLoad = Promise.all([cpt.admin(), cpt.gearRequests()])
+    .then(([x, g]) => Object.assign(C, { adm: x, asks: g }))
     .catch((e) => (C.admErr = e.message))
     .finally(() => {
       C.admLoad = null;
@@ -1759,9 +1806,10 @@ function needAdmin() {
 }
 function adminGroup(row) {
   needAdmin();
-  const n = U.cpt.adm?.reports.length;
+  const C2 = U.cpt;
+  const n = C2.adm?.reports.length;
   const live = U.cpt.spot || U.cpt.adm?.spotlights.find((s) => s.starts_on <= localDay(new Date()) && localDay(new Date()) < s.ends_on);
-  return `<div class="sgroup adm"><span class="sg-t">${ic('shield')}${t('Administration')}</span><span class="sm">${t('Ici, tu modifies l’appli pour tout le monde. Au-dessus, seulement pour toi et ton foyer.')}</span><div class="slist">${row('avant', 'star', live ? t('En ce moment : {name}', { name: live.roaster }) : t('Personne en ce moment'))}${row('signal', 'info', n === undefined ? '' : n ? tn(n, '{n} tasse à regarder', '{n} tasses à regarder') : t('Aucun signalement.'))}</div></div>`;
+  return `<div class="sgroup adm"><span class="sg-t">${ic('shield')}${t('Administration')}</span><span class="sm">${t('Ici, tu modifies l’appli pour tout le monde. Au-dessus, seulement pour toi et ton foyer.')}</span><div class="slist">${row('avant', 'star', live ? t('En ce moment : {name}', { name: live.roaster }) : t('Personne en ce moment'))}${row('signal', 'info', n === undefined ? '' : n ? tn(n, '{n} tasse à regarder', '{n} tasses à regarder') : t('Aucun signalement.'))}${row('materiel', 'home', C2.asks?.length ? tn(C2.asks.length, '{n} demande à traiter', '{n} demandes à traiter') : C2.asks ? t('Aucune demande en attente.') : '')}</div></div>`;
 }
 function adminPage(body) {
   const C = U.cpt;
@@ -1772,6 +1820,35 @@ function adminPage(body) {
   if (!C.admin) return `<div class="card empty"><b>${t('Réservé aux administrateurs')}</b></div>`;
   needAdmin();
   return `<div class="admbar" role="note">${ic('users')}<span>${t('Administration : ce que tu fais ici se voit chez tout le monde.')}</span></div>${C.adm ? body() : `<p class="sm ctr">${C.admErr ? E(C.admErr) : t('Chargement…')}</p>`}`;
+}
+// Demandes d'ajout au catalogue : relier à un modèle existant, ajouter le modèle, ou redemander à la personne.
+const gearAdmin = (fn, done) =>
+  busy(async () => {
+    await fn();
+    U.gr = null;
+    U.cpt.asks = await cpt.gearRequests();
+    U.vague = null;
+    await data.refresh();
+    flash(done);
+  });
+function grHits() {
+  const G = U.gr;
+  const brand = brandOnly(D().catalog, G.kind, G.q);
+  const L = gearSearch(D().catalog, G.kind, G.q, brand ? 60 : 6);
+  const near = gearSuggest(D().catalog, G.kind, G.q); // faute de frappe : « Lelit Ana »
+  return (near && !L.includes(near) ? [near, ...L] : L).map((g) => `<button class="wrow" data-act="grlink" data-v="${g.id}"><span class="grow2">${E(gearLabel(g))}</span></button>`).join('');
+}
+function gearPage() {
+  const L = U.cpt.asks || [];
+  if (!L.length) return `<div class="card empty"><b>${t('Aucune demande en attente.')}</b></div>`;
+  return `<p class="sm">${t('Le poste de la personne prend le bon nom et les graduations du modèle, sauf celles qu’elle a saisies elle-même.')}</p>
+${L.map((x) => {
+  const G = U.gr?.id === x.id ? U.gr : null;
+  const what = [x.kind === 'machine' ? (x.builtin ? t('Machine à moulin intégré') : t('Machine')) : t('Moulin'), tn(x.cups, '{n} tasse', '{n} tasses')].join(' · ');
+  const scale = G && (G.kind === 'grinder' || G.builtin) ? `<div class="chips"><button class="chip ${G.stepless ? '' : 'on'}" data-act="grstep" data-v="">${t('À crans')}</button><button class="chip ${G.stepless ? 'on' : ''}" data-act="grstep" data-v="1">${t('Sans cran (stepless)')}</button></div>${G.stepless ? '' : field(t('Taille d’un cran'), 'gr.grind_step', G.grind_step, { wide: true, mode: 'decimal' })}<div class="grid2">${field(t('Graduation mini'), 'gr.grind_min', G.grind_min, { mode: 'decimal' })}${field(t('Graduation maxi'), 'gr.grind_max', G.grind_max, { mode: 'decimal' })}</div><label class="chk"><input type="checkbox" data-in="gr.coarser_up" ${G.coarser_up ? 'checked' : ''}> ${t('Un chiffre plus haut donne une mouture plus grosse')}</label>` : '';
+  return `<div class="card col"><button class="flrow grhead" data-act="gropen" data-v="${x.id}" aria-expanded="${!!G}"><span class="grow2"><b>${E(x.name)}</b><span class="sm">${what}</span></span>${ic(G ? 'up' : 'down')}</button>
+${!G ? '' : G.add ? `${field(t('Marque'), 'gr.brand', G.brand, { wide: true })}${field(t('Modèle'), 'gr.model', G.model, { wide: true })}${scale}<span class="sm">${t('Laisse vide ce dont tu n’es pas sûr.')}</span><button class="btn" data-act="grsave" ${U.busy ? 'disabled' : ''}>${t('Ajouter au catalogue')}</button><button class="lnk" data-act="gradd">${t('Annuler')}</button>` : `${field(t('C’est ce modèle du catalogue'), 'gr.q', G.q, { wide: true })}<div class="wlist" id="grhits">${grHits()}</div><button class="btn sec" data-act="gradd">${ic('plus')}${t('Ajouter un nouveau modèle')}</button><button class="lnk" data-act="grvague">${t('Trop vague : redemander le modèle')}</button>`}</div>`;
+}).join('')}`;
 }
 function reportsPage() {
   return `<p class="sm">${t('Une tasse signalée par 3 personnes se masque toute seule, en attendant ta décision. « Laisser » la remet dans le fil, « Masquer » la retire pour tout le monde.')}</p>
@@ -1894,6 +1971,7 @@ function settings() {
       comptoir: pseudoPage,
       avant: () => adminPage(spotPage),
       signal: () => adminPage(reportsPage),
+      materiel: () => adminPage(gearPage),
       mesure: () => measurePage(setup),
       foyer: () => card('users', t('Foyer'), `${data.isOwner() ? field(t('Nom du foyer'), 'hh.rename', d.household?.name || '', { wide: true }) : `<b>${E(d.household?.name || '')}</b>`}
 <span class="sm">${t('Pour partager tes cafés et tes recettes, donne ce code à l’autre personne : elle le saisit à la création de son compte. Ne le publie pas.')}</span>
@@ -2129,11 +2207,12 @@ ${F.id ? `<button class="btn sec" data-act="sheet" data-v="share">${ic('share')}
 ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delrecipe">${ic('trash')}${t('Supprimer la recette')}</button>` : ''}`;
 }
 
-// Modèles du catalogue commun proposés sous le champ ; un modèle inconnu peut quand même être gardé.
+// Modèles du catalogue commun proposés sous le champ.
 function gearHits(kind) {
   const v = String(U.form[kind] || '').trim();
   if (v.length < 2 || findGear(D().catalog, kind, v)) return '';
-  return gearSearch(D().catalog, kind, v, 5).map((g) => `<button type="button" class="wrow" data-act="gearpick" data-v="${kind}" data-g="${E(gearLabel(g))}"><span class="grow2">${E(gearLabel(g))}</span></button>`).join('');
+  if (gearAsked(v)) return '';
+  return gearRows(kind, v, (x) => `<button type="button" class="wrow" data-act="gearpick" data-v="${kind}" data-g="${E(x)}"><span class="grow2">${E(x)}</span></button>`);
 }
 // Une correction déjà proposée (« tu voulais dire… ») remplace la liste.
 const gearBox = (kind) => `<div class="wlist" id="gs-${kind}">${gearSuggest(D().catalog, kind, U.form[kind]) ? '' : gearHits(kind)}</div>`;
@@ -2158,7 +2237,8 @@ function gearNote(F) {
     .map(([k, v, g]) => `<span class="sm gearsug">${t('« {x} » : tu voulais dire « {y} » ?', { x: E(String(v).trim()), y: E(gearLabel(g)) })} <button class="chip on" data-act="gearpick" data-v="${k === 'grinder' && !F.grinder_builtin ? 'grinder' : 'machine'}" data-g="${E(gearLabel(g))}">${t('Oui, c’est ça')}</button></span>`)
     .join('');
   if (!unknown.length) return tips || (formGrinder(F) && findGear(D().catalog, 'grinder', formGrinder(F)) ? `<span class="sm">${ic('check')} ${t('Moulin du catalogue commun : ses réglages pourront être comparés à ceux de la communauté.')}</span>` : '');
-  return `${tips}<span class="sm">${t('{x} n’est pas encore dans notre catalogue : on le vérifie et on l’ajoute. En attendant, ce poste marche normalement, seuls les réglages de la communauté ne sont pas proposés.', { x: unknown.map(([, v]) => `« ${E(String(v).trim())} »`).join(t(' et ')) })}</span>`;
+  if (unknown.some(([, v]) => !gearAsked(v))) return `${tips}<span class="sm">${t('Choisis ton modèle dans la liste : ses graduations se remplissent toutes seules.')}</span>`;
+  return `${tips}<span class="sm">${t('{x} n’est pas encore dans notre catalogue : ajout demandé. En attendant, ce poste marche normalement, et il se mettra à jour tout seul.', { x: unknown.map(([, v]) => `« ${E(String(v).trim())} »`).join(t(' et ')) })}</span>`;
 }
 function setupForm() {
   const F = U.form;
@@ -2349,8 +2429,11 @@ async function storeSetup(F) {
       fixed.push(gearLabel(near));
       return near.id;
     }
-    data.requestGear(kind, v);
-    return null;
+    // Nom provisoire : ajout demandé, ou nom que ce poste portait déjà. Le moulin intégré suit sa machine.
+    const was = F.id && find('setups', F.id);
+    if (gearAsked(v) || !D().catalog.length || (was && [was.machine, was.grinder].some((x) => x && sameGear(x, v)))) return null;
+    if (kind === 'grinder' && F.grinder_builtin && (gearKnown('machine', v) || gearSuggest(D().catalog, 'machine', v))) return null;
+    throw new Error(t('« {x} » n’est pas dans le catalogue : choisis ton modèle dans la liste, ou demande son ajout.', { x: v }));
   };
   const fixed = [];
   if (F.grinder_builtin && !String(F.machine || '').trim()) throw new Error(t('Indique la machine : son moulin intégré porte son nom.'));
@@ -2442,7 +2525,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'wheel' ? wheelSheet() : U.sheet === 'others' ? othersSheet() : U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.twin ? twinSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'wheel' ? wheelSheet() : U.sheet === 'others' ? othersSheet() : U.sheet === 'gearask' ? gearAskSheet() : U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.twin ? twinSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   slide = '';
   syncBack();
   if (U.screen === 'auth' && !U.busy) mountGoogle(root.querySelector('.gslot'), googleToken, googleClick);
@@ -2832,13 +2915,13 @@ const ACT = {
     busy(async () => {
       const W = U.wiz;
       const L = wizSteps(W);
-      // Nom tapé sans être choisi dans la liste : on le garde tel quel.
-      if (['machine', 'grinder'].includes(W.at) && !W[W.at]) {
-        W[W.at] = W.q[W.at].trim();
-        if (W.at === 'grinder' && W.grinder) {
-          wizGear(W);
-          if (!W.known) return; // moulin inconnu : on demande d'abord comment il se règle
-        }
+      // Nom tapé sans être choisi : accepté s'il désigne un seul modèle, sinon il faut choisir ou demander l'ajout.
+      if (['machine', 'grinder'].includes(W.at) && !W[W.at] && W.q[W.at].trim()) {
+        const v = W.q[W.at].trim();
+        const g = findGear(D().catalog, W.at, v) || gearSuggest(D().catalog, W.at, v);
+        if (g) gearTake(W.at, gearLabel(g));
+        else if (gearAsked(v) || !D().catalog.length) gearTake(W.at, v);
+        else throw new Error(t('Choisis ton modèle dans la liste, ou demande son ajout.'));
       }
       if (W.at === 'coffee') {
         W.coffeeId = await storeCoffee({ ...W.form, id: W.coffeeId });
@@ -3045,6 +3128,54 @@ const ACT = {
     U.sheet = '';
     await data.setProfile({ measure_mode: v });
     flash(t('Mesure : {m}', { m: t(MEASURE_MODES[v].label) }));
+  },
+  gearask: (v) => {
+    const text = U.screen === 'wiz' ? U.wiz.q[v] : U.form[v];
+    U.gearAsk = { kind: v, ...guessGear(D().catalog, text) };
+    U.sheet = 'gearask';
+  },
+  gearthis: (v) => {
+    gearTake(U.gearAsk.kind, v);
+    U.sheet = '';
+  },
+  gearsend: () =>
+    busy(async () => {
+      const { kind, brand, model } = U.gearAsk;
+      const name = `${brand.trim()} ${model.trim()}`.replace(/\s+/g, ' ').slice(0, 80).trim();
+      if (brand.trim().length < 2 || !model.trim() || sameGear(brand, model)) throw new Error(t('Indique la marque et le modèle.'));
+      const g = findGear(D().catalog, kind, name);
+      if (!g) {
+        await data.requestGear(kind, name);
+        U.asked.push(name);
+      }
+      gearTake(kind, g ? gearLabel(g) : name);
+      U.sheet = '';
+      flash(g ? t('Il est déjà au catalogue') : t('Demande envoyée, merci !'));
+    }),
+  // administration : demandes de matériel
+  gropen: (v) => {
+    const x = U.cpt.asks.find((y) => y.id === v);
+    const s = (n) => (n === null || n === undefined ? '' : fr(Number(n), 2));
+    U.gr = U.gr?.id === v ? null : { id: v, kind: x.kind, q: x.name, add: false, ...guessGear(D().catalog, x.name), builtin: x.builtin, stepless: !!x.stepless, grind_step: s(x.grind_step), grind_min: s(x.grind_min), grind_max: s(x.grind_max), coarser_up: true };
+  },
+  gradd: () => (U.gr.add = !U.gr.add),
+  grstep: (v) => (U.gr.stepless = !!v),
+  grlink: (v) => gearAdmin(() => cpt.gearDone(U.gr.id, v), t('Poste mis à jour')),
+  grvague: async () => {
+    if (await ask(t('Redemander le modèle ? La personne verra un message dans son appli, et ses tasses ne bougent pas.'), t('Redemander'))) {
+      gearAdmin(() => cpt.gearDone(U.gr.id), t('On lui redemandera son modèle'));
+    }
+  },
+  grsave: () => {
+    const G = U.gr;
+    const grinder = G.kind === 'grinder' || G.builtin;
+    return gearAdmin(async () => {
+      if (G.brand.trim().length < 2 || !G.model.trim()) throw new Error(t('Indique la marque et le modèle.'));
+      const lo = num(G.grind_min);
+      const hi = num(G.grind_max);
+      if (grinder && ((lo === null) !== (hi === null) || (lo !== null && !(hi > lo)))) throw new Error(t('Graduation du moulin : indique le mini et le maxi (le maxi plus grand).'));
+      await cpt.gearAdd(G.id, { brand: G.brand.trim(), model: G.model.trim(), builtin: G.builtin, ...(grinder ? { stepless: G.stepless, grind_step: G.stepless ? null : num(G.grind_step), grind_min: lo, grind_max: hi, coarser_up: G.coarser_up } : {}) });
+    }, t('Ajouté au catalogue, poste mis à jour'));
   },
   gearpick: (v, el) => {
     if (!U.form) return;
@@ -3937,6 +4068,14 @@ function onInput(el) {
       const box = document.getElementById('wzres');
       if (box) box.innerHTML = wizResults(kind);
     }
+  } else if (ns === 'ga') {
+    U.gearAsk[key] = v;
+    const box = document.getElementById('ganear');
+    if (box) box.innerHTML = gearAskNear();
+  } else if (ns === 'gr') {
+    U.gr[key] = v;
+    const box = key === 'q' && document.getElementById('grhits');
+    if (box) box.innerHTML = grHits();
   } else if (ns === 'cf') {
     // Phrase ou photo : l'image est refaite sur place, sans perdre le clavier.
     const S = U.cafeOut;
@@ -4220,7 +4359,7 @@ export function init(el) {
   });
   // Toucher une proposition ne ferme pas le champ avant que l'appui compte.
   el.addEventListener('mousedown', (e) => {
-    if (e.target.closest?.('[data-act="gearpick"]')) e.preventDefault();
+    if (e.target.closest?.('[data-act="gearpick"], [data-act="gearask"]')) e.preventDefault();
   });
   el.addEventListener('input', (e) => {
     if (e.target.closest('[data-in]')) onInput(e.target);

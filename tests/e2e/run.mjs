@@ -291,6 +291,50 @@ await scenario('bouton Retour : deux retours de suite, tasse en cours, fenêtres
   check((await screen(p)) === 'matin' && (await lvl()) === 0, `après la fin : ${await screen(p)} ${await lvl()}`);
 });
 
+// Demandes de matériel : l'administrateur relie, ajoute ou redemande ; la personne concernée voit la question.
+await scenario('administration : demandes de matériel', async (p) => {
+  const tick = (ms = 500) => p.clock.runFor(ms);
+  await p.evaluate(() => {
+    window.__CPT.admin = true;
+    const DB = window.__DB;
+    ['Lelit Anna', 'Zeta Uno', 'Sage'].forEach((name, i) => DB.gear_requests.push({ id: `r${i}`, kind: 'machine', name, created_by: 'u-yann', status: 'open' }));
+    Object.assign(DB.setups[0], { machine: 'Sage', machine_id: null });
+  });
+  await p.click('[data-act="go"][data-v="settings"]');
+  await tick(1200);
+  check(/3 demandes à traiter/.test(await text(p, '.sgroup.adm')), 'compteur');
+  await p.click('[data-v="set-materiel"]');
+  await tick();
+  await p.click('[data-act="gropen"][data-v="r0"]');
+  await tick();
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/demandes.png` });
+  await p.click('#grhits [data-act="grlink"][data-v="m-lelit"]');
+  await tick(900);
+  await p.click('[data-act="gropen"][data-v="r1"]');
+  await tick();
+  await p.click('[data-act="gradd"]');
+  await tick();
+  check((await p.inputValue('[data-in="gr.brand"]')) === 'Zeta' && (await p.inputValue('[data-in="gr.model"]')) === 'Uno', 'marque et modèle devinés');
+  await p.click('[data-act="grsave"]');
+  await tick(900);
+  await p.click('[data-act="gropen"][data-v="r2"]');
+  await tick();
+  await p.click('[data-act="grvague"]');
+  await tick();
+  if (await p.locator('#askyes').count()) await p.click('#askyes');
+  await tick(900);
+  const A = await p.evaluate(() => window.__ADM.map(([n, a]) => [n, a.p_request, a.p_gear ?? null]));
+  check(JSON.stringify(A) === JSON.stringify([['admin_gear_done', 'r0', 'm-lelit'], ['admin_gear_add', 'r1', null], ['admin_gear_done', 'r2', null]]), JSON.stringify(A));
+  check(/Aucune demande/.test(await text(p, 'main')), 'liste vide');
+
+  await p.goBack();
+  await tick();
+  await p.click('[data-act="go"][data-v="matin"]');
+  await tick(900);
+  check(/modèle exact de ton matériel Sage/.test(await text(p, 'main')), 'la personne est interrogée');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/redemande.png` });
+});
+
 // Un nouveau café déjà publié par d'autres : ratio et temps pour tous, mouture seulement avec le même moulin.
 await scenario('réglages des autres à la première tasse d’un café', async (p) => {
   const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(250), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
@@ -825,7 +869,27 @@ await scenario('poste avec moulin intégré, catalogue tenu par l’équipe', as
   await p.fill('[data-in="s.grinder"]', 'Moulin Mystère 3000');
   await p.locator('[data-in="s.grinder"]').blur();
   await p.clock.runFor(300);
-  check(/pas encore dans notre catalogue/.test(await text(p, 'main')), 'message pour un moulin inconnu');
+  // Nom libre refusé : il faut choisir, ou demander l'ajout avec une marque et un modèle.
+  await p.click('[data-act="savesetup"]');
+  await p.clock.runFor(500);
+  check(!(await db(p, () => window.__DB.setups.some((x) => x.name === 'Chalet'))) && (await db(p, () => window.__DB.gear_requests.length)) === 0, 'nom hors catalogue refusé');
+  await p.click('#gs-grinder [data-act="gearask"]');
+  await p.clock.runFor(300);
+  await p.fill('[data-in="ga.model"]', '');
+  await p.click('[data-act="gearsend"]');
+  await p.clock.runFor(300);
+  check((await p.locator('.sheet').count()) === 1, 'marque seule refusée');
+  await p.fill('[data-in="ga.model"]', 'Mystère 3000');
+  await p.clock.runFor(3000);
+  if (process.env.SHOTS) await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/demande.png` });
+  await p.click('[data-act="gearsend"]');
+  await p.clock.runFor(600);
+  check((await p.locator('.sheet').count()) === 0 && /ajout demandé/.test(await text(p, 'main')), 'nom provisoire accepté');
+  // Marque seule : tous ses modèles.
+  await p.click('[data-in="s.machine"]');
+  await p.keyboard.type('sage');
+  check(/Quel modèle de Sage/.test(await text(p, '#gs-machine')) && /Barista Express/.test(await text(p, '#gs-machine')), 'marque seule : ses modèles');
+  await p.fill('[data-in="s.machine"]', '');
   await p.click('[data-act="savesetup"]');
   await p.clock.runFor(800);
   check((await db(p, () => window.__DB.catalog_gear.length)) === before, 'catalogue inchangé');
@@ -1308,7 +1372,7 @@ await scenario(
     const tick = (ms = 500) => p.clock.runFor(ms);
     await p.click('[data-act="go"][data-v="settings"]');
     await tick();
-    check((await p.locator('.adm .srow').count()) === 2 && /pour tout le monde/.test(await text(p, '.adm')) && (await p.locator('.sgroup:not(.adm) [data-v="set-avant"]').count()) === 0, 'rubrique Administration à part');
+    check((await p.locator('.adm .srow').count()) === 3 && /pour tout le monde/.test(await text(p, '.adm')) && (await p.locator('.sgroup:not(.adm) [data-v="set-avant"]').count()) === 0, 'rubrique Administration à part');
     if (process.env.SHOTS) await p.locator('.adm').scrollIntoViewIfNeeded(), await p.waitForTimeout(250), await p.screenshot({ path: `${process.env.SHOTS}/adm-reglages.png` });
     await p.click('[data-act="go"][data-v="set-avant"]');
     await tick();
@@ -1903,6 +1967,11 @@ await scenario(
     await p.fill('[data-in="wz.q_grinder"]', 'Moulin <b>Mystère</b>');
     await p.click('[data-act="wznext"]');
     await tick();
+    check((await p.locator('[data-in="wz.q_grinder"]').count()) === 1 && !/Comment se règle-t-il/.test(await text(p, 'main')), 'premiers pas : nom libre refusé');
+    await p.click('[data-act="gearask"]');
+    await tick();
+    await p.click('[data-act="gearsend"]');
+    await tick(600);
     check(/Comment se règle-t-il/.test(await text(p, 'main')) && /Moulin <b>Mystère<\/b>/.test(await text(p, '.wlist')), 'moulin inconnu : on demande');
     await p.fill('[data-in="wz.step"]', '1');
     await p.fill('[data-in="wz.min"]', '1');

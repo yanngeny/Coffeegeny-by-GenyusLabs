@@ -556,6 +556,22 @@ const BRAND_ALIASES = [
   [/^turin/, 'df'],
 ];
 const gearKey = (s) => BRAND_ALIASES.reduce((k, [re, to]) => k.replace(re, to), norm(s).replace(/ /g, ''));
+// Une marque sans modèle (« Sage ») : son nom dans le catalogue, sinon ''.
+export function brandOnly(catalog, kind, text) {
+  const k = gearKey(text);
+  return (k && catalog.find((g) => g.kind === kind && gearKey(g.brand) === k && gearKey(g.model) !== k)?.brand) || '';
+}
+export const sameGear = (a, b) => gearKey(a) === gearKey(b);
+// Marque et modèle devinés dans un texte libre, d'après les marques connues.
+export function guessGear(catalog, text) {
+  const v = String(text || '').trim().replace(/\s+/g, ' ');
+  const k = gearKey(v);
+  const brand = [...new Set(catalog.map((g) => g.brand))].filter((b) => k.startsWith(gearKey(b))).sort((a, b) => b.length - a.length)[0];
+  if (!brand) return v.includes(' ') ? splitGear(v) : { brand: '', model: v };
+  let i = 1;
+  while (i < v.length && gearKey(v.slice(0, i)) !== gearKey(brand)) i++;
+  return { brand, model: v.slice(i).trim() };
+}
 // Modèle du catalogue écrit dans un champ (« df54 », « DF DF54 », « Breville Barista Express »…), ou null.
 // Les modèles vérifiés par l'équipe passent devant les anciens ajouts d'utilisateurs.
 export function findGear(catalog, kind, text) {
@@ -801,4 +817,4 @@ export const extractionLine = (method, p) => {
 };
 
 // Sous-pages des réglages (écrans « set-<clé> ») et leur titre.
-export const SET_PAGES = { compte: 'Mon compte', comptoir: 'Mon pseudo', avant: 'Mise en avant', signal: 'Signalements', postes: 'Postes café', mesure: 'Mesure et chrono', foyer: 'Foyer et membres', communaute: 'Communauté', recette: 'Recette reçue', rappels: 'Rappels', sante: 'Santé Connect', langue: 'Langue', exports: 'Exports', donnees: 'Données et confidentialité' };
+export const SET_PAGES = { compte: 'Mon compte', comptoir: 'Mon pseudo', avant: 'Mise en avant', signal: 'Signalements', materiel: 'Demandes de matériel', postes: 'Postes café', mesure: 'Mesure et chrono', foyer: 'Foyer et membres', communaute: 'Communauté', recette: 'Recette reçue', rappels: 'Rappels', sante: 'Santé Connect', langue: 'Langue', exports: 'Exports', donnees: 'Données et confidentialité' };
