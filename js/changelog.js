@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.48.1',
+    fr: { title: 'le score du café de la semaine', notes: ['Le café de la semaine affiche son score SCA et son procédé.'] },
+    en: { title: 'the coffee of the week’s score', notes: ['The coffee of the week shows its SCA score and its process.'] },
+  },
+  {
     v: '2.48.0',
     fr: { title: 'une démo qui va jusqu’au bout', notes: ['La démo montre maintenant la tasse du lendemain, une fois le conseil suivi, et ce que l’appli sait faire d’autre. Pour la revoir : tout en bas des réglages.', 'L’appli compte combien de fois par jour la démo est ouverte : des totaux, sans rien sur toi. La politique de confidentialité le précise.'] },
     en: { title: 'a demo that goes all the way', notes: ['The demo now shows the next day’s cup, once the advice is followed, and what else the app can do. To watch it again: at the very bottom of the settings.', 'The app counts how many times a day the demo is opened: totals, with nothing about you. The privacy policy says so.'] },
