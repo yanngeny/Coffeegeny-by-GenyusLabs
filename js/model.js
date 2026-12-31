@@ -357,11 +357,79 @@ export function startingPoint(d, coffeeId, methodId, setup) {
   return { recipe: r, from, params, sameGrinder };
 }
 
-// Torréfacteur existant au nom proche (accents, casse, une lettre d'écart : « Pitecus » = « Pithecus »).
+// Torréfacteur existant au nom proche (accents, casse, article, une lettre d'écart : « La Brûlerie de Pitecus » = « Brulerie de Pithecus »).
+const bareName = (s) => norm(s).replace(/^(la|le|les|l|the) (?=.)/, '');
+const closeRoaster = (a, b) => lev(a, b) <= Math.max(1, Math.floor(b.length / 10));
 export function similarRoaster(roasters, name) {
-  const n = norm(name);
+  const n = bareName(name);
   if (!n) return null;
-  return roasters.find((r) => norm(r.name) === n) || roasters.find((r) => lev(norm(r.name), n) <= Math.max(1, Math.floor(n.length / 10))) || null;
+  return roasters.find((r) => bareName(r.name) === n) || roasters.find((r) => closeRoaster(bareName(r.name), n)) || null;
+}
+
+/* ---------- le même café, déjà là ? ---------- */
+// Mots qui ne distinguent pas un café d'un autre.
+const PLAIN = new Set('cafe cafes coffee blend melange assemblage grain grains espresso filtre pure origine single origin bio decafeine decaf de du des la le les l d et the of 100 arabica robusta specialite'.split(' '));
+const PROCESS = { washed: 'lave', natural: 'nature', naturel: 'nature', naturelle: 'nature', miel: 'honey', anaerobic: 'anaerobie', anaerobique: 'anaerobie' };
+const words = (s) => norm(s).split(' ').filter((w) => w && !PLAIN.has(w));
+const sameWord = (a, b) => a === b || (Math.min(a.length, b.length) >= 5 && lev(a, b) <= (Math.min(a.length, b.length) >= 8 ? 2 : 1));
+// Part de mots communs, de 0 à 1 ; null si l'un des deux ne dit rien.
+function wordSim(a, b) {
+  if (!a.length || !b.length) return null;
+  const hit = a.filter((x) => b.some((y) => sameWord(x, y))).length;
+  return Math.min(1, (2 * hit) / (a.length + b.length));
+}
+// Le pays écrit dans le nom ne compte pas : il a sa propre ligne.
+function nameSim(a, b) {
+  const land = [...words(a.country), ...words(b.country)];
+  const [x, y] = [a, b].map((c) => words(c.name).filter((w) => !land.some((l) => sameWord(w, l))));
+  if (x.length && y.length) return wordSim(x, y);
+  if (x.length || y.length) return wordSim(words(a.country), words(b.country)) ? 0.6 : 0; // « Mexique » et « Mexique Chiapas »
+  return norm(a.name) === norm(b.name) || (land.length && wordSim(words(a.name), words(b.name)) === 1) ? 1 : 0;
+}
+const spanOf = (s, re) => {
+  const n = (String(s || '').match(re) || []).map((x) => num(x.replace(/[\s.\u00a0\u202f](?=\d{3})/g, ''))).filter((x) => x !== null);
+  return n.length ? [Math.min(...n), Math.max(...n)] : null;
+};
+const gap = (a, b) => (a && b ? Math.max(0, a[0] - b[1], b[0] - a[1]) : null);
+const steps = (g, near, far) => (g === null ? null : g <= near ? 1 : g <= far ? 0.5 : 0);
+const ALT = /\d{1,2}[\s.\u00a0\u202f]?\d{3}|\d{3}/g;
+
+// Ressemblance de deux cafés, en pourcentage. Seuls comptent les champs remplis des deux côtés. Un torréfacteur, un pays,
+// un procédé ou un déca différent empêche de conclure au même café, même si tout le reste concorde.
+export function coffeeMatch(a, ra, b, rb) {
+  const rows = [
+    ['name', 40, nameSim(a, b)],
+    ['roaster', 25, bareName(ra) && bareName(rb) ? (closeRoaster(bareName(ra), bareName(rb)) ? 1 : 0) : null],
+    ['country', 8, wordSim(words(a.country), words(b.country))],
+    ['region', 8, wordSim(words(a.region), words(b.region))],
+    ['process', 8, wordSim(...[a, b].map((c) => words(c.process).map((w) => PROCESS[w] || w)))],
+    ['altitude', 6, steps(gap(spanOf(a.altitude, ALT), spanOf(b.altitude, ALT)), 0, 150)],
+    ['sca', 8, steps(gap(...[a, b].map((c) => spanOf(c.sca, /\d+(?:[.,]\d+)?/g))), 0.5, 1.5)],
+    ['variety', 4, wordSim(words(a.variety), words(b.variety))],
+    ['roast', 3, wordSim(words(a.roast), words(b.roast))],
+    ['producer', 4, wordSim(words(a.producer), words(b.producer))],
+  ].filter((r) => r[2] !== null);
+  const at = Object.fromEntries(rows.map(([k, , v]) => [k, v]));
+  let pct = (100 * rows.reduce((s, [, w, v]) => s + w * v, 0)) / rows.reduce((s, [, w]) => s + w, 0);
+  const cap = (n, when) => when && (pct = Math.min(pct, n));
+  cap(40, !!a.decaf !== !!b.decaf || at.country === 0);
+  cap(50, at.name < 0.34);
+  cap(60, at.roaster === 0);
+  cap(75, at.process === 0);
+  cap(99, norm(a.name) !== norm(b.name));
+  cap(80, at.roaster === undefined); // torréfacteur inconnu d'un côté : on ne peut pas être sûr
+  return { pct: Math.round(pct), same: rows.filter((r) => r[2] >= 0.5).map((r) => r[0]), diff: rows.filter((r) => r[2] < 0.5).map((r) => r[0]) };
+}
+export const MATCH_ASK = 65; // au-dessus, on demande
+export const MATCH_SURE = 85;
+// Le café du foyer qui ressemble le plus à celui qu'on veut ajouter, ou null.
+export function closestCoffee(d, coffee, roaster) {
+  let best = null;
+  for (const c of d.coffees) {
+    const m = coffeeMatch(coffee, roaster, c, d.roasters.find((r) => r.id === c.roaster_id)?.name);
+    if (m.pct >= MATCH_ASK && (!best || m.pct > best.pct || (m.pct === best.pct && best.coffee.status === 'done' && c.status !== 'done'))) best = { ...m, coffee: c };
+  }
+  return best;
 }
 function lev(a, b) {
   if (Math.abs(a.length - b.length) > 3) return 99;

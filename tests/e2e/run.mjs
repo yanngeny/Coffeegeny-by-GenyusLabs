@@ -1170,6 +1170,9 @@ await scenario(
     if (process.env.SHOTS) await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/cpt-semaine.png` });
     await p.click('[data-act="spotadd"]');
     await tick();
+    check(/déjà ce café/.test(await text(p, '.twin')), 'café de la semaine déjà connu');
+    await p.click('[data-act="twinnew"]');
+    await tick();
     check((await screen(p)) === 'coffee' && (await p.inputValue('[data-in="c.name"]')) === 'Burundi Kayanza' && (await p.inputValue('[data-in="c.roaster"]')) === 'Les Cafés Félix', 'fiche déjà remplie');
   },
   { init: 'window.__cptAdmin = true;' },
@@ -1494,6 +1497,48 @@ if (CAFELINK)
       },
     },
   );
+// Le même café reçu par un lien, écrit autrement : on le reconnaît, on complète la fiche, et on peut toujours refuser.
+const TWIN = `?cafe=${Buffer.from(JSON.stringify([1, ['Burundi - Kayanza', 'Burundi', 'Kayanza', 'Washed', '1800', '86', 'Red Bourbon', 'Claire', '', ''], 0, 'Cafés Félix', 0, '', ''])).toString('base64url')}`;
+await scenario(
+  'café en double : reconnu depuis un lien',
+  async (p) => {
+    const tick = (ms = 700) => p.clock.runFor(ms);
+    await tick();
+    const N = () => p.evaluate(() => [window.__DB.coffees.length, window.__DB.roasters.length, window.__DB.coffees.find((c) => c.id === 'c1')]);
+    const [n, r] = await N();
+    const body = await text(p, '.twin');
+    check(/déjà ce café/.test(body) && /\d\d %/.test(body) && /sera complétée/.test(body), `fenêtre : ${body}`);
+    if (process.env.SHOTS) await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/double.png` });
+    // Retour : rien ne bouge. Puis le même café.
+    await p.goBack();
+    await tick();
+    check((await p.locator('.twin').count()) === 0 && (await screen(p)) === 'matin' && (await N())[0] === n, 'annulé');
+    const again = async (act) => {
+      await p.evaluate(async (l) => localStorage.setItem((await import('./js/ui.js')).WEB_IMPORT || 'coffeegeny.web.import', l), `${BASE}${TWIN}`);
+      await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await tick(1200);
+      await p.click(`[data-act="${act}"]`);
+      await tick(1200);
+    };
+    await again('twinsame');
+    const [n2, r2, c] = await N();
+    check(n2 === n && r2 === r && c.sca === '86' && (await screen(p)) === 'matin', `complété : ${JSON.stringify([n, n2, r, r2, c])}`);
+    // Vraiment un autre : la fiche s'ouvre, et enregistrer ne redemande pas.
+    await again('twinnew');
+    check((await screen(p)) === 'coffee' && (await p.inputValue('[data-in="c.name"]')) === 'Burundi - Kayanza', 'fiche remplie');
+    await p.click('[data-act="savecoffee"]');
+    await tick(1200);
+    check((await N())[0] === n + 1 && (await N())[1] === r && (await p.locator('.twin').count()) === 0, 'nouveau café, même torréfacteur');
+  },
+  {
+    query: TWIN,
+    start: async (p) => {
+      check((await p.locator('[data-act="sosleave"]').count()) === 1, 'sortie sans ajouter');
+      await p.click('[data-act="cafeadd"]');
+      await p.clock.runFor(300);
+    },
+  },
+);
 await scenario('café partagé : lien abîmé', async () => {}, {
   query: '?cafe=n-importe-quoi',
   start: async (p) => {

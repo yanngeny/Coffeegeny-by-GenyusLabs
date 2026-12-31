@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio, summary, headline, methodOf, startingPoint,
-  similarRoaster, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearSuggest, gearSearch, gearLabel, splitGear,
+  similarRoaster, coffeeMatch, closestCoffee, cleanTaste, cleanParams, tasteLine, targetOf, METHODS, TASTE, setCustomMethods, allMethods, defaultsOf, findGear, gearSuggest, gearSearch, gearLabel, splitGear,
   costPerCup, money, cleanBlend, blendLine, blendTotal, stars, ratingAverage, extraction, extractionLine, tdsRange, freshness, freshLine, stockLeft, stockState, tasteAverage,
 } from '../js/model.js';
 import { radar, ratedCount } from '../js/radar.js';
@@ -393,6 +393,7 @@ t('torréfacteur au nom proche reconnu', () => {
   const r = [{ id: 'r1', name: 'Brûlerie de Pithecus' }];
   assert.equal(similarRoaster(r, 'Brulerie de Pitecus')?.id, 'r1');
   assert.equal(similarRoaster(r, 'Les Cafés Félix'), null);
+  assert.equal(similarRoaster(r, 'La Brûlerie de Pithecus')?.id, 'r1');
 });
 
 t('méthodes : chaque champ du chrono fait partie de la méthode', () => {
@@ -963,6 +964,33 @@ t('traduction : anglais, pluriels, nombres et conseils', () => {
   assert.equal(fr(18.5), '18,5');
   assert.equal(tn(1, '{n} tasse', '{n} tasses'), '1 tasse');
   assert.equal(tn(0, '{n} tasse', '{n} tasses'), '0 tasse');
+});
+
+t('café en double : ressemblance', () => {
+  const P = 'Brûlerie de Pithecus';
+  const mine = { name: 'Moka Sidamo', country: 'Éthiopie', region: 'Sidamo', process: 'Nature', altitude: '1 900 – 2 100 m', sca: '85' };
+  const pct = (a, ra, b, rb) => coffeeMatch(a, ra, b, rb).pct;
+  // La fiche du torréfacteur, écrite autrement.
+  const his = { name: 'Éthiopie - Moka Sidamo', country: 'Éthiopie', region: 'Sidama', process: 'Nature', altitude: '1900', sca: '85', variety: 'Arabica', roast: 'Moyenne', producer: 'Ferme sidama' };
+  assert.ok(pct(his, 'La Brûlerie de Pithecus', mine, P) >= 95);
+  // Même maison, autres cafés.
+  const col = { name: 'Colombie Excelso', country: 'Colombie', region: 'Quindío', process: 'Lavé', altitude: '1 000 – 1 900 m' };
+  assert.ok(pct(his, P, col, P) < 65);
+  assert.ok(pct({ ...col, name: 'Colombie Supremo' }, P, col, P) < 65);
+  assert.ok(pct({ name: 'Blend Italien', process: 'Assemblage' }, P, { name: 'Blend Maison', process: 'Assemblage' }, P) < 65);
+  assert.ok(pct({ name: 'Mexique', country: 'Mexique', process: 'Lavé' }, P, { name: 'Blend Italien', process: 'Assemblage' }, P) < 65);
+  // Même café, autre procédé : ça ressemble, sans plus. Autre torréfacteur ou déca : ce n'est pas lui.
+  const nat = pct({ ...mine, process: 'Lavé' }, P, mine, P);
+  assert.ok(nat >= 65 && nat < 85, String(nat));
+  assert.ok(pct(mine, 'Les Cafés Félix', mine, P) < 65);
+  assert.ok(pct({ ...mine, decaf: true }, P, mine, P) < 65);
+  // Anglais et français, torréfacteur inconnu.
+  assert.ok(pct({ name: 'Ethiopia Moka Sidamo', country: 'Ethiopia', process: 'Natural' }, P, mine, P) >= 85);
+  const alone = pct(mine, '', mine, P);
+  assert.ok(alone >= 65 && alone < 85);
+  const d = { coffees: [{ id: 'a', roaster_id: 'r', ...col }, { id: 'b', roaster_id: 'r', status: 'done', ...mine }, { id: 'c', roaster_id: 'r', status: 'active', ...mine }], roasters: [{ id: 'r', name: P }] };
+  assert.equal(closestCoffee(d, his, 'La Brûlerie de Pithecus').coffee.id, 'c');
+  assert.equal(closestCoffee(d, { name: 'Yirgacheffe', country: 'Éthiopie' }, P), null);
 });
 
 t('page de présentation : français et anglais au même niveau', () => {

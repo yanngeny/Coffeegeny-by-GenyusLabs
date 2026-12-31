@@ -4,7 +4,7 @@ import * as data from './data.js';
 import * as supa from './supa.js';
 import {
   FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, TASTE_HELP, HELP, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
-  headline, summary, targetOf, startingPoint, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
+  headline, summary, targetOf, startingPoint, closestCoffee, MATCH_SURE, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
   freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, gearSuggest, gearSearch, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
   SET_PAGES,
 } from './model.js';
@@ -210,6 +210,11 @@ function back() {
 export function goBack() {
   if (U.ask) {
     ACT.askno();
+    render();
+    return true;
+  }
+  if (U.twin) {
+    ACT.twinno();
     render();
     return true;
   }
@@ -1157,7 +1162,7 @@ async function checkNews() {
     const uid = D().user.id;
     C.spot = spot || null;
     C.news = cpt.hasNews(uid, rows, spot);
-    const free = U.screen === 'matin' && !U.sheet && !U.ask && !U.cal && !U.demo && !U.cafe && !U.sosr;
+    const free = U.screen === 'matin' && !U.sheet && !U.ask && !U.twin && !U.cal && !U.demo && !U.cafe && !U.sosr;
     // Première ouverture de la semaine : le nouveau café, une seule fois. Pas avant la première tasse d'un nouveau venu.
     if (spot && !cpt.weekSeen(uid, spot.id) && D().brews.some((b) => b.user_id === uid)) {
       if (!free) return void (C.newsAt = 0); // une autre fenêtre est ouverte : au prochain retour dans l'appli
@@ -1522,21 +1527,64 @@ function cafePage() {
 ${d.word ? `<p class="cafep-w">« ${E(d.word)} »</p>` : ''}
 ${d.flavors.length ? `<div class="chips">${flavorDots(d.flavors).map((f) => `<span class="chip cafep-f"><i style="background:${f.color}"></i>${E(f.name)}</span>`).join('')}</div>` : c.profile ? `<p class="sm">${E(c.profile)}</p>` : ''}
 ${cells.length ? `<div class="sosc"><span>${t('La recette')} · ${E(d.recipe.mn || mName(m))}</span><div class="sosc-g">${cells.map(([k, v]) => `<span><i>${E(k)}</i>${E(v)}</span>`).join('')}</div>${d.grinder ? `<p>${E(d.grinder)}</p>` : ''}</div>` : ''}
-<button class="btn big" data-act="cafeadd">${ic('plus')}${t('Ajouter à mes cafés')}</button>
+<button class="btn big" data-act="cafeadd">${ic('plus')}${t('Ajouter à mes cafés')}</button><button class="btn sec" data-act="sosleave">${D().user ? t('Revenir à mon appli') : t('Essayer Coffeegeny')}</button>
 ${D().user ? '' : `<p class="sm ctr">${t('Coffeegeny retient tes réglages de café et te dit quoi changer pour la prochaine tasse. Gratuit, sans pub.')}</p>`}`;
 }
+// Le café qu'on ajoute ressemble à un café du foyer : on montre à quel point, et on laisse choisir.
+// Renvoie { coffee } (c'est le même), { fresh: true } (rien de proche, ou nouveau café voulu) ou null (annulé).
+const askTwin = (coffee, roaster) => {
+  const twin = closestCoffee(D(), coffee, roaster);
+  if (!twin) return Promise.resolve({ fresh: true });
+  const fill = COFFEE_KEYS.filter((k) => k !== 'decaf' && k !== 'name' && String(coffee[k] || '').trim() && !String(twin.coffee[k] || '').trim());
+  return new Promise((done) => {
+    U.sheet = '';
+    U.twin = { ...twin, fresh: coffee, fill, done };
+    render();
+  });
+};
+function twinDone(x) {
+  const T = U.twin;
+  U.twin = null;
+  T?.done(x);
+}
+// C'est le même : on garde la fiche du foyer, on remplit ses champs vides, et un paquet terminé repart.
+async function keepTwin(T) {
+  const row = Object.fromEntries(T.fill.map((k) => [k, String(T.fresh[k]).trim()]));
+  if (T.coffee.status === 'done') row.status = 'active';
+  if (Object.keys(row).length) await data.save('coffees', { id: T.coffee.id, ...row });
+}
+async function useTwin(x) {
+  await keepTwin(x);
+  await data.setProfile({ current_coffee_id: x.coffee.id, current_recipe_id: null });
+  home();
+  flash(t('C’est bien celui-là : « {name} » est prêt.', { name: x.coffee.name }));
+}
+const FIELD_NAMES = { name: 'Nom', roaster: 'Torréfacteur', country: 'Pays', region: 'Région', process: 'Procédé', altitude: 'Altitude', sca: 'Score SCA', variety: 'Variété', roast: 'Torréfaction', producer: 'Producteur ou ferme', species: 'Espèce', profile: 'Profil', lot: 'Lot', harvest: 'Récolte' };
+function twinSheet() {
+  const T = U.twin;
+  const c = T.coffee;
+  const list = (keys) => keys.map((k) => t(FIELD_NAMES[k]).replace(/^./, (x) => x.toLowerCase())).join(', ');
+  const title = T.pct >= MATCH_SURE ? t('Tu as sûrement déjà ce café') : t('Ça ressemble à un café que tu as');
+  return `<div class="scrim top" data-act="twinno"></div><div class="sheet top twin" role="alertdialog" aria-modal="true" aria-label="${title}"><span class="grab"></span><h2>${title}</h2>
+<div class="twin-h"><b class="twin-p" aria-label="${t('{n} % de ressemblance', { n: T.pct })}">${T.pct} %</b><div><b>${E(c.name)}</b><span class="sm">${E([find('roasters', c.roaster_id)?.name, originLine(c)].filter(Boolean).join(' · '))}</span>${c.status === 'done' ? `<span class="sm">${t('Terminé : il sera remis en cours.')}</span>` : ''}</div></div>
+<div class="twin-l"><span>${ic('check')}<span><b>${t('Pareil :')}</b> ${list(T.same)}</span></span>${T.diff.length ? `<span class="no">${ic('x')}<span><b>${t('Différent :')}</b> ${list(T.diff)}</span></span>` : ''}${T.fill.length ? `<span>${ic('plus')}<span><b>${t('Ta fiche sera complétée :')}</b> ${list(T.fill)}</span></span>` : ''}</div>
+<button class="btn" data-act="twinsame">${t('C’est le même café')}</button><button class="btn sec" data-act="twinnew">${t('Ajouter comme nouveau café')}</button><button class="lnk" data-act="twinno">${t('Annuler')}</button></div>`;
+}
 // Café reçu : avec sa recette, l'aperçu habituel ; sinon une fiche déjà remplie.
-function addCafe(d) {
+async function addCafe(d) {
   if (d.recipe && currentSetup()) {
     U.importing = { v: 1, c: d.coffee, ro: d.roaster, r: d.recipe, g: d.grinder, f: '' };
     U.stack = ['matin'];
     U.screen = 'import';
     return;
   }
+  const x = await askTwin(d.coffee, d.roaster);
+  if (!x) return render();
+  if (x.coffee) return busy(() => useTwin(x));
   ACT.newcoffee();
   for (const k of COFFEE_KEYS) if (d.coffee[k]) U.form[k] = d.coffee[k];
-  U.form.roaster = d.roaster;
-  U.form.more = true;
+  Object.assign(U.form, { roaster: d.roaster, more: true, checked: true });
+  render();
 }
 
 // Réglages › Mon pseudo.
@@ -1772,7 +1820,7 @@ function newsSheet() {
 // Peut-on recharger l'appli sans rien faire perdre ? Demandé par update.js avant de passer à une nouvelle version.
 // Appli à l'écran : seulement depuis l'accueil ; en arrière-plan : aussi depuis les écrans de consultation.
 function quiet(hidden) {
-  if (U.sheet || U.ask || U.cal || U.busy || document.activeElement?.closest?.('input, textarea, select')) return false;
+  if (U.sheet || U.ask || U.twin || U.cal || U.busy || document.activeElement?.closest?.('input, textarea, select')) return false;
   if (['matin', 'loading'].includes(U.screen)) return true;
   if (U.screen === 'auth') return !U.auth.email && !U.auth.password && U.auth.mode !== 'newpw';
   return hidden && ['comptoir', 'cafes', 'history', 'settings', 'stats', 'compare', 'privacy'].includes(U.screen);
@@ -2212,7 +2260,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.twin ? twinSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   slide = '';
   trapBack();
   if (U.screen === 'auth' && !U.busy) mountGoogle(root.querySelector('.gslot'), googleToken, googleClick);
@@ -2697,9 +2745,19 @@ const ACT = {
       const p = U.importing;
       const d = D();
       const setup = currentSetup();
-      let roaster_id = null;
-      if (p.ro) roaster_id = similarRoaster(d.roasters, p.ro)?.id || (await data.save('roasters', { name: p.ro })).id;
-      let coffee = d.coffees.find((c) => norm(c.name) === norm(p.c.name) && c.roaster_id === roaster_id && c.status !== 'done');
+      // Même nom, même torréfacteur, en cours : c'est lui. Sinon, on demande s'il ressemble à un autre.
+      const known = p.ro ? similarRoaster(d.roasters, p.ro)?.id : null;
+      let coffee = d.coffees.find((c) => norm(c.name) === norm(p.c.name) && (c.roaster_id || null) === (known || null) && c.status !== 'done' && (known || !p.ro));
+      if (!coffee) {
+        const x = await askTwin(p.c, p.ro);
+        if (!x) return;
+        if (x.coffee) {
+          await keepTwin(x);
+          coffee = x.coffee;
+        }
+      }
+      let roaster_id = known;
+      if (p.ro && !known && !coffee) roaster_id = (await data.save('roasters', { name: p.ro })).id;
       if (!coffee) {
         const row = { roaster_id, decaf: !!p.c.decaf };
         for (const k of COFFEE_KEYS) if (k !== 'decaf') row[k] = String(p.c[k] || '');
@@ -3073,15 +3131,18 @@ const ACT = {
     });
   },
   // Café mis en avant : fiche déjà remplie, photo comprise ; il reste à vérifier et enregistrer.
-  spotadd: () => {
+  spotadd: async () => {
     const s = U.cpt.spot;
     if (!s) return;
     U.sheet = '';
+    const x = await askTwin(s.coffee, s.roaster);
+    if (!x) return;
+    if (x.coffee) return busy(() => useTwin(x));
     ACT.newcoffee();
     for (const k of COFFEE_KEYS) if (s.coffee[k]) U.form[k] = s.coffee[k];
     U.form.roaster = s.roaster;
     if (s.photo) Object.assign(U.form, { photo: s.photo, photoChanged: true });
-    U.form.more = true;
+    U.form.more = U.form.checked = true;
   },
   savespot: () =>
     busy(async () => {
@@ -3224,7 +3285,7 @@ const ACT = {
       }
     }
     leaveSos();
-    if (ready) addCafe(d);
+    if (ready) return addCafe(d);
     else if (!D().user) U.auth.mode = 'up';
     if (!ready) flash(D().user ? t('Crée d’abord ton poste : ce café t’attend.') : t('Crée ton compte : ce café t’y attendra.'));
   },
@@ -3339,16 +3400,17 @@ const ACT = {
     F.roast_date = '';
     flash(t('Paquet ajouté : indique sa date de torréfaction, puis enregistre'));
   },
+  twinsame: () => twinDone(U.twin),
+  twinnew: () => twinDone({ fresh: true }),
+  twinno: () => twinDone(null),
   savecoffee: () =>
     busy(async () => {
       const F = U.form;
-      const rn = similarRoaster(D().roasters, String(F.roaster || '').trim())?.id || null;
-      if (!F.id && String(F.name || '').trim()) {
-        const twin = D().coffees.find((c) => norm(c.name) === norm(F.name) && c.roaster_id === rn && c.status !== 'done' && (rn || !String(F.roaster || '').trim()));
-        if (twin && !(await ask(t('Tu as déjà « {name} » en cours. En créer un autre quand même ?', { name: twin.name }), t('En créer un autre')))) {
-          await data.setProfile({ current_coffee_id: twin.id, current_recipe_id: null });
-          return home();
-        }
+      if (!F.id && !F.checked && String(F.name || '').trim()) {
+        const x = await askTwin(F, F.roaster);
+        if (!x) return;
+        if (x.coffee) return useTwin(x);
+        F.checked = true;
       }
       const id = await storeCoffee(F);
       if (!F.id) {

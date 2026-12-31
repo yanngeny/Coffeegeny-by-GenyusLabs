@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.49.0',
+    fr: { title: 'fini les cafés en double', notes: ['Quand tu ajoutes un café, depuis un lien, une recette partagée, le café de la semaine ou à la main, l’appli le compare aux tiens et te montre à quel point il ressemble à un café que tu as déjà.', 'Si c’est le même, ta fiche est gardée et ses champs vides sont complétés.', 'Depuis la page d’un café partagé, un bouton ramène à ton appli.'] },
+    en: { title: 'no more duplicate coffees', notes: ['When you add a coffee, from a link, a shared recipe, the coffee of the week or by hand, the app compares it with yours and shows how close it is to one you already have.', 'If it’s the same one, your coffee is kept and its empty fields are filled in.', 'On a shared coffee’s page, a button takes you back to your app.'] },
+  },
+  {
     v: '2.48.1',
     fr: { title: 'le score du café de la semaine', notes: ['Le café de la semaine affiche son score SCA et son procédé.'] },
     en: { title: 'the coffee of the week’s score', notes: ['The coffee of the week shows its SCA score and its process.'] },
