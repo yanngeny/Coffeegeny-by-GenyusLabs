@@ -4,7 +4,7 @@ import * as data from './data.js';
 import * as supa from './supa.js';
 import {
   FIELDS, METHODS, BASKETS, WATERS, allMethods, defaultsOf, TASTE, TASTE_HELP, HELP, PROCESSES, STATUS, methodOf, num, fr, parseTime, fmtTime, timeInput, ratioOf, fmtRatio,
-  headline, summary, targetOf, startingPoint, closestCoffee, MATCH_SURE, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
+  headline, summary, targetOf, startingPoint, closestCoffee, coffeeMatch, MATCH_SURE, OTHERS_MATCH, similarRoaster, cleanTaste, tasteLine, cleanParams, norm,
   freshness, freshLine, stockLeft, stockState, extraction, extractionLine, tdsRange, EY_RANGE, tasteAverage, gearLabel, findGear, gearSuggest, gearSearch, money, costPerCup, cleanBlend, blendTotal, blendLine, stars, ratingAverage,
   SET_PAGES,
 } from './model.js';
@@ -49,6 +49,7 @@ const U = {
   run: null, // tasse en cours : { recipeId, coffeeId, methodId, params, taste, notes, started, elapsed }
   done: null, // { brew, recipe, advice }
   form: null, // formulaire ouvert (café, recette, poste)
+  others: {},
   hist: { scope: 'coffee', who: 'all', q: '', method: '' },
   cq: '', // recherche dans la liste des cafés (réglages et choix du café)
   comm: {}, // réglages de la communauté déjà demandés : clé moulin|méthode|café → lignes
@@ -173,6 +174,50 @@ function wantCommunity(coffee, methodId, setup) {
     })
     .catch(() => {});
 }
+// Le même café, publié au comptoir par d'autres : demandé une fois par café, à la première tasse. La mouture d'un autre
+// moulin ne veut rien dire : elle n'est ni montrée ni reprise.
+const grinderOf = (setup) => (setup?.grinder_builtin ? setup.machine : setup?.grinder) || '';
+function wantOthers(coffee, setup) {
+  if (coffee.id in U.others) return;
+  U.others[coffee.id] = null;
+  cpt
+    .coffeePosts(coffee.name)
+    .then((rows) => {
+      const ro = find('roasters', coffee.roaster_id)?.name || '';
+      const seen = new Set();
+      U.others[coffee.id] = (rows || [])
+        .filter((x) => coffeeMatch(coffee, ro, x.coffee || {}, x.roaster).pct >= OTHERS_MATCH)
+        .map((x) => ({ ...x, same: !!grinderOf(setup) && norm(x.grinder || '') === norm(grinderOf(setup)) }))
+        .sort((a, b) => b.same - a.same)
+        // Une tasse par personne et par boisson : la mieux notée, puis la plus récente (ordre de la base).
+        .filter((x) => {
+          const k = `${x.handle}|${x.method_id}|${drinkName(methodOf(x.method_id), x.params)}`;
+          return !seen.has(k) && seen.add(k);
+        });
+      if (U.others[coffee.id].length) render();
+    })
+    .catch(() => {});
+}
+const othersHere = (coffee, setup) => (U.others[coffee.id] || []).filter((x) => setupMethods(setup).some((m) => m.id === x.method_id));
+const otherParams = (x) => {
+  const p = cleanParams(methodOf(x.method_id), x.params || {});
+  if (!x.same) delete p.grind;
+  return p;
+};
+function othersRow(coffee, setup) {
+  wantOthers(coffee, setup);
+  const L = othersHere(coffee, setup);
+  if (!L.length) return '';
+  const n = L.filter((x) => x.same).length;
+  return `<button class="card flrow" data-act="sheet" data-v="others">${ic('users')}<span class="grow2"><b>${tn(L.length, '{n} réglage réussi par quelqu’un d’autre', '{n} réglages réussis par d’autres')}</b><span class="sm">${n ? tn(n, '{n} avec ton moulin', '{n} avec ton moulin') : t('Avec d’autres moulins : ratio et temps')}</span></span>${ic('right')}</button>`;
+}
+function othersSheet() {
+  const coffee = currentCoffee();
+  const setup = currentSetup();
+  const L = coffee ? othersHere(coffee, setup) : [];
+  return sheetWrap(t('Ce café, réglé par d’autres'), `<h2>${t('Ce café, réglé par d’autres')}</h2>
+<div class="sheet-list">${L.map((x) => `<div class="card cpost"><div class="cp-u">${avatar(x.handle)}<span><b>${E(x.handle)}</b><span class="sm">${x.same ? t('Même moulin que toi') : x.grinder ? t('Moulin : {g}', { g: E(x.grinder) }) : t('Moulin inconnu')}</span></span></div>${postBody({ ...x, params: otherParams(x), grinder: x.same ? x.grinder : '' })}${x.same ? '' : `<span class="sm">${t('Mouture à trouver : son réglage ne vaut que pour son moulin.')}</span>`}<button class="btn sec" data-act="othertry" data-v="${x.id}" ${U.busy ? 'disabled' : ''}>${t('Partir de ce réglage')}</button></div>`).join('')}</div>`);
+}
 function firstParams(coffee, methodId, setup) {
   const sp = startingPoint(D(), coffee.id, methodId, setup);
   if (!sp) {
@@ -215,11 +260,27 @@ function back() {
   if (U.run?.editId) U.run = null; // tasse de l'historique ouverte pour modification
   U.sheet = '';
   U.screen = U.stack.pop() || (D().user ? 'matin' : 'auth');
-  if (['chrono', 'result', 'done'].includes(U.screen)) U.screen = 'matin';
+  if (['chrono', 'result', 'done'].includes(U.screen)) home();
+}
+// Tasse en cours (chrono ou notation, pas encore enregistrée).
+const inRun = () => ['chrono', 'result'].includes(U.screen) && !!U.run && !U.run.editId;
+async function leaveRun() {
+  // Chrono à peine lancé : rien à perdre.
+  if (U.screen === 'chrono' && (!U.run.started || Date.now() - U.run.started < 3000)) return ACT.cancelrun();
+  if (await ask(t('Abandonner cette tasse ? Elle ne sera pas enregistrée.'), t('Abandonner'), true, true)) {
+    if (inRun()) ACT.cancelrun();
+    render();
+  }
 }
 export function goBack() {
   if (U.ask) {
-    ACT.askno();
+    // « Abandonner cette tasse ? » : un deuxième retour confirme.
+    if (U.ask.leave) {
+      const { done } = U.ask;
+      U.ask = null;
+      ACT.cancelrun(); // tout de suite : rien ne doit rester affiché entre les deux
+      done(false);
+    } else ACT.askno();
     render();
     return true;
   }
@@ -241,6 +302,12 @@ export function goBack() {
   if (U.sheet) {
     if (U.sheet === 'pubask') ACT.pubno();
     else U.sheet = '';
+    render();
+    return true;
+  }
+  if (inRun() || U.screen === 'done') {
+    if (inRun()) leaveRun();
+    else leaveDone();
     render();
     return true;
   }
@@ -653,7 +720,8 @@ function matin() {
     wantCommunity(coffee, mid, setup);
     const fp = firstParams(coffee, mid, setup);
     body = `${methods.length > 1 ? `<div class="seg" role="tablist" aria-label="${t('Méthode')}">${methods.map((x) => `<button role="tab" class="${x.id === mid ? 'on' : ''}" data-act="firstmethod" data-v="${x.id}">${E(mName(x))}</button>`).join('')}</div>` : ''}
-<button class="recipe-big" data-act="newrecipe" data-v="${mid}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(methodOf(mid), fp.params) || mName(methodOf(mid)))}</span><span class="sub">${num(fp.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(fp.params.grind), 2)}</b> · ` : ''}${t('Première tasse de ce café ici')}${fp.note ? ' · ' + E(fp.note) : ''} ${ic('edit')}</span></button>`;
+<button class="recipe-big" data-act="newrecipe" data-v="${mid}" aria-label="${t('Modifier la recette')}"><span class="big">${E(headline(methodOf(mid), fp.params) || mName(methodOf(mid)))}</span><span class="sub">${num(fp.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(num(fp.params.grind), 2)}</b> · ` : ''}${t('Première tasse de ce café ici')}${fp.note ? ' · ' + E(fp.note) : ''} ${ic('edit')}</span></button>
+${othersRow(coffee, setup)}`;
   }
   const mid0 = r?.method_id || U.firstMethod || setupMethods(setup)[0].id;
   const pack = packLine(coffee, mid0, r?.params?.dose ?? defaultsOf(mid0).dose);
@@ -1284,10 +1352,10 @@ ${C.more ? `<button class="chip bagold" data-act="cptmore" ${C.loading ? 'disabl
 const sheetWrap = (label, body) => `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${label}"><span class="grab"></span>${body}</div>`;
 /* Fenêtres de l'appli : jamais celles du navigateur (confirm, prompt, liste déroulante, calendrier). */
 // Question oui / non. La phrase qui se termine par « ? » sert de titre, le reste explique. Renvoie true si on accepte.
-const ask = (text, yes, danger = false) =>
+const ask = (text, yes, danger = false, leave = false) =>
   new Promise((done) => {
     U.ask?.done(false);
-    U.ask = { text, yes, danger, done };
+    U.ask = { text, yes, danger, done, leave };
     render();
     document.getElementById('askno')?.focus({ preventScroll: true });
   });
@@ -2374,9 +2442,9 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'wheel' ? wheelSheet() : U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.twin ? twinSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'wheel' ? wheelSheet() : U.sheet === 'others' ? othersSheet() : U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.twin ? twinSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   slide = '';
-  trapBack();
+  syncBack();
   if (U.screen === 'auth' && !U.busy) mountGoogle(root.querySelector('.gslot'), googleToken, googleClick);
   const sc = root.querySelector('.screen');
   if (sc) sc.scrollTop = keep;
@@ -2401,12 +2469,43 @@ function renderNow() {
 
 /* ---------- glisser d'un écran à l'autre, bouton Retour ---------- */
 // Bouton (ou geste) Retour du téléphone : il ferme la fenêtre ou revient en arrière dans l'appli, et ne la quitte que
-// depuis l'écran du matin. Une entrée d'historique du navigateur sert de butée.
-let trapped = false;
-function trapBack() {
-  if (trapped || (!D().user && !U.demo && (U.screen !== 'auth' || U.auth.mode === 'start')) || (U.screen === 'matin' && !U.sheet) || ['loading', 'household'].includes(U.screen)) return;
-  trapped = true;
-  window.history.pushState({ coffeegeny: 1 }, '');
+// depuis l'écran du matin. Chaque niveau de l'appli a son entrée dans l'historique du navigateur, ajoutée au moment où
+// l'on avance. Avec une seule entrée, remise après chaque retour, un deuxième retour rapproché arrivait avant elle et
+// fermait l'appli : ne jamais en ajouter pendant un retour (Chrome peut aussi sauter celles créées sans toucher l'écran).
+let depth = Number(window.history.state?.coffeegeny) || 0; // entrées ajoutées
+let syncing = false; // un recul demandé par l'appli est en route
+// Nombre de retours possibles avant de quitter. Quitter une tasse passe par une question : elle a son niveau à l'avance.
+function backLevels() {
+  const s = U.screen;
+  const over = (U.ask && !U.ask.leave ? 1 : 0) + (U.twin ? 1 : 0) + (U.cal ? 1 : 0);
+  const sheet = U.sheet ? 1 : 0;
+  if (U.sosr || U.cafe) return 1 + over;
+  if (U.demo) return (+s.slice(4) || 1) + (U.demo.from === 'settings' ? 1 : 0) + sheet + over;
+  if (s === 'wiz' && U.wiz) return (U.wiz.at === 'ready' ? wizSteps(U.wiz).length : Math.max(0, wizSteps(U.wiz).indexOf(U.wiz.at))) + 1 + sheet + over;
+  if (s === 'auth') return (['start', 'newpw'].includes(U.auth.mode) ? 0 : 1) + sheet + over;
+  if (s === 'household') return sheet + over;
+  if (inRun()) return (U.ask?.leave ? 1 : 2) + sheet + over;
+  if (s === 'done') return U.sheet === 'pubask' ? 1 : 2 + sheet + over;
+  return U.stack.length + (D().user && (U.stack[0] || s) !== 'matin' ? 1 : 0) + (s === 'set-avant' && U.spot ? 1 : 0) + sheet + over;
+}
+function syncBack() {
+  if (syncing || U.screen === 'loading') return;
+  const want = backLevels();
+  while (depth < want) window.history.pushState({ coffeegeny: ++depth }, '');
+  if (depth > want) {
+    syncing = true; // fermé par un bouton de l'appli : on rend les entrées en trop
+    window.history.go(want - depth);
+  }
+}
+function onPop() {
+  const was = depth;
+  depth = Number(window.history.state?.coffeegeny) || 0;
+  if (syncing) {
+    syncing = false;
+    return syncBack();
+  }
+  if (depth < was) goBack();
+  syncBack();
 }
 
 let dragging = null; // glissement en cours : { x, y, t, dx, to, ghost, dirty }
@@ -2599,7 +2698,7 @@ const stepOf = (key, setup) => (key === 'grind' ? grindScale(setup).res : WEIGHT
 const tenth = (v) => Math.round(v * 10) / 10;
 
 const ACT = {
-  back: () => back(),
+  back: () => (inRun() ? void leaveRun() : back()),
   go: (v) => go(v),
   sheet: (v) => (U.sheet = v),
   syncnow: () => syncNow(),
@@ -2865,6 +2964,21 @@ const ACT = {
     if (!U.importing) throw new Error(t('Lien illisible'));
     go('import');
   },
+  othertry: (v) =>
+    busy(async () => {
+      const coffee = currentCoffee();
+      const setup = currentSetup();
+      const x = (U.others[coffee.id] || []).find((y) => y.id === v);
+      if (!x) return;
+      const m = methodOf(x.method_id);
+      const params = otherParams(x);
+      const mine = num(firstParams(coffee, m.id, setup).params?.grind); // sinon, ce que ses autres cafés ont appris
+      if (!x.same && mine !== null) params.grind = mine;
+      const rec = await data.save('recipes', { coffee_id: coffee.id, setup_id: setup.id, method_id: m.id, variant: autoName(m, params), status: 'test', params, notes: t('Réglage de {name}, vu au comptoir.', { name: x.handle }), target_lo: null, target_hi: null });
+      await data.setProfile({ current_recipe_id: rec.id });
+      home();
+      flash(x.same ? t('Réglage prêt') : t('Ratio et temps repris, mouture à trouver'));
+    }),
   importdo: () =>
     busy(async () => {
       const p = U.importing;
@@ -4127,10 +4241,7 @@ export function init(el) {
   document.addEventListener('visibilitychange', () => !document.hidden && (refreshNotif(), U.sos?.length && loadSos(), D().profile?.household_id && checkNews()));
   window.__coffeegenyQuiet = quiet;
   initSwipe(el);
-  window.addEventListener('popstate', () => {
-    trapped = false;
-    goBack();
-  });
+  window.addEventListener('popstate', onPop);
   // Lien de recette partagée (QR code scanné, lien touché) : aperçu dès que les données sont là.
   {
     // Lien de recette https://…/?r=… : gardé jusqu'à l'écran du matin (connexion Google comprise), puis retiré

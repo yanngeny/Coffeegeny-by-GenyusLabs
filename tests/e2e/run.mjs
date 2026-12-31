@@ -230,6 +230,94 @@ await scenario('boissons : latte, notation, conseil, V60 glacé', async (p) => {
   await brew(p, 28, async () => check((await p.locator('.taste').count()) === 5 && (await p.locator('.mix').count()) === 0, 'café nature : notation complète'));
 });
 
+// Retour du téléphone : jamais d'entrée ajoutée pendant un retour (deux retours rapprochés fermeraient l'appli), et le
+// nombre d'entrées suit toujours la profondeur de l'appli.
+await scenario('bouton Retour : deux retours de suite, tasse en cours, fenêtres', async (p) => {
+  const tick = (ms = 300) => p.clock.runFor(ms);
+  const lvl = () => p.evaluate(() => window.history.state?.coffeegeny || 0);
+  await p.evaluate(() => {
+    window.__noYes = true;
+    window.__pushed = 0;
+    const push = window.history.pushState.bind(window.history);
+    window.history.pushState = (...a) => (window.__pushed++, push(...a));
+  });
+  const back = async () => {
+    await p.evaluate(() => (window.__pushed = 0));
+    await p.evaluate(() => window.history.back());
+    await p.waitForTimeout(120);
+    await tick();
+    check((await p.evaluate(() => window.__pushed)) === 0, 'aucune entrée ajoutée pendant un retour');
+  };
+  check((await lvl()) === 0, `au départ : ${await lvl()}`);
+  // Réglages › sous-page, puis deux retours sans toucher l'écran.
+  await p.click('[data-act="go"][data-v="settings"]');
+  await tick();
+  await p.click('[data-act="go"][data-v="set-mesure"]');
+  await tick();
+  check((await lvl()) === 2, `deux niveaux : ${await lvl()}`);
+  await back();
+  check((await screen(p)) === 'settings', 'premier retour');
+  await back();
+  check((await screen(p)) === 'matin' && (await lvl()) === 0, 'deuxième retour');
+  // Fermé avec les boutons de l'appli : les entrées en trop sont rendues.
+  await p.click('.recipe-big .big');
+  await tick();
+  await p.click('.sheet [data-act="editrecipe"]');
+  await tick();
+  await p.click('[data-act="back"]');
+  await p.waitForTimeout(120);
+  await tick();
+  check((await screen(p)) === 'matin' && (await lvl()) === 0, `flèche de l'appli : ${await lvl()}`);
+  // Tasse mesurée : Retour demande d'abord, un deuxième retour confirme.
+  const n = await db(p, () => window.__DB.brews.length);
+  await p.click('[data-act="launch"]');
+  await tick(20000);
+  await back();
+  check((await p.locator('.ask').count()) === 1 && /Abandonner cette tasse/.test(await text(p, '.ask')) && (await screen(p)) === 'chrono', 'le chrono n’est pas perdu');
+  await p.click('#askno');
+  await p.waitForTimeout(120);
+  await tick(5000);
+  await p.click('[data-act="stop"]');
+  await tick();
+  await back();
+  check((await screen(p)) === 'result' && (await p.locator('.ask').count()) === 1, 'la notation non plus');
+  await back();
+  check((await screen(p)) === 'matin' && (await lvl()) === 0 && (await db(p, () => window.__DB.brews.length)) === n, 'deuxième retour : abandonnée');
+  // Écran de fin.
+  await brew(p, 28);
+  await back();
+  await p.waitForTimeout(120);
+  await tick();
+  check((await screen(p)) === 'matin' && (await lvl()) === 0, `après la fin : ${await screen(p)} ${await lvl()}`);
+});
+
+// Un nouveau café déjà publié par d'autres : ratio et temps pour tous, mouture seulement avec le même moulin.
+await scenario('réglages des autres à la première tasse d’un café', async (p) => {
+  const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(250), await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }));
+  await p.evaluate(() => {
+    const DB = window.__DB;
+    const x = (id, handle, grinder, params, name = 'Kenya Nyeri', roaster = 'Les Cafés Félix') => ({ id, handle, method_id: 'm-espresso', method_name: '', coffee: { name }, roaster, params, rating: 5, flavors: ['blackcurrant'], machine: 'Lelit', grinder });
+    window.__OTHERS = [x('o1', 'lea.cafe', 'DF64', { dose: 17, out: 40, grind: 33, time: 29 }), x('o2', 'max.expresso', 'DF54', { dose: 18, out: 38, grind: 21, time: 28, milk: 120 }), x('o3', 'zoe', 'DF54', { dose: 18, out: 30, grind: 12 }, 'Colombie Huila', 'Autre')];
+    DB.coffees.push({ id: 'c9', household_id: DB.households[0].id, roaster_id: 'r1', name: 'Kenya Nyeri', status: 'active', blend: [], created_by: 'u-yann' });
+    Object.assign(DB.profiles.find((y) => y.id === 'u-yann'), { current_coffee_id: 'c9', current_recipe_id: null });
+  });
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.clock.runFor(1500);
+  const row = '[data-act="sheet"][data-v="others"]';
+  check(/2 réglages[\s\S]*1 avec ton moulin/.test(await text(p, row)), `ligne : ${await text(p, row)}`);
+  await shot('autres-matin');
+  await p.click(row);
+  await p.clock.runFor(300);
+  const cards = await p.locator('.sheet .cpost').allInnerTexts();
+  check(cards.length === 2 && /max\.expresso[\s\S]*Même moulin[\s\S]*120 g de lait[\s\S]*21/.test(cards[0]), `même moulin d’abord : ${cards[0]}`);
+  check(/DF64[\s\S]*17 g → 40 g[\s\S]*Mouture à trouver/.test(cards[1]) && !/33/.test(cards[1]), `autre moulin sans sa mouture : ${cards[1]}`);
+  await shot('autres-fenetre');
+  await p.click('[data-act="othertry"][data-v="o1"]');
+  await p.clock.runFor(1500);
+  const r = await db(p, () => window.__DB.recipes.at(-1));
+  check(r.coffee_id === 'c9' && r.params.out === 40 && r.params.grind !== 33 && /17 g → 40 g/.test(await text(p, 'main')), `recette : ${JSON.stringify(r.params)}`);
+});
+
 await scenario('matin : café, fraîcheur, stock, recette', async (p) => {
   const pick = await text(p, '.coffee-pick');
   check(/Burundi Kayanza/.test(pick) && /J\+12/.test(pick) && /au top/.test(pick), `écran du matin : ${pick}`);

@@ -114,6 +114,7 @@ export function setRefusals(uid, n) {
     localStorage.setItem(noKey(uid), String(n));
   } catch {}
 }
+export const coffeePosts = (name) => rpc('coffee_posts', { p_name: name });
 export const people = ({ q = '', grinder = false, machine = false, user = null }) => rpc('find_people', { p_q: q, p_grinder: grinder, p_machine: machine, p_user: user });
 export const setProfile = (handle, notify = null) => rpc('set_public_profile', { p_handle: handle, p_notify: notify });
 export const leave = () => rpc('delete_public_profile');

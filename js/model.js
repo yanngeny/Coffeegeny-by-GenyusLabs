@@ -424,6 +424,7 @@ export function coffeeMatch(a, ra, b, rb) {
 }
 export const MATCH_ASK = 65; // au-dessus, on demande
 export const MATCH_SURE = 85;
+export const OTHERS_MATCH = 80; // réglages d'autres personnes : mieux vaut en rater que d'en montrer d'un autre café
 // Le café du foyer qui ressemble le plus à celui qu'on veut ajouter, ou null.
 export function closestCoffee(d, coffee, roaster) {
   let best = null;

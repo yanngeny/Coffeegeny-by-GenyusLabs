@@ -115,6 +115,7 @@
     if (name === 'set_public_profile') { if (a.p_handle === 'max.expresso') return ko('pseudo déjà pris'); C.me = { handle: a.p_handle, notify_follow: a.p_notify ?? C.me?.notify_follow ?? true }; return okd(myself()); }
     if (name === 'delete_public_profile') { C.me = null; C.posts = C.posts.filter((p) => p.user_id !== u); return okd(null); }
     if (name === 'publish_brew') { const b = DB.brews.find((x) => x.id === a.p_brew); const c = DB.coffees.find((x) => x.id === b.coffee_id); C.posts.unshift({ id: 'mine-' + b.id, cursor: 100, user_id: u, day: new Date().toISOString().slice(0, 10), brew_id: b.id, method_id: b.method_id, method_name: '', coffee: { name: c.name }, roaster: '', params: b.params, rating: b.rating, flavors: [], likes: 0 }); return okd('mine-' + b.id); }
+    if (name === 'coffee_posts') return okd(window.__OTHERS || []);
     if (name === 'unpublish_brew') { C.posts = C.posts.filter((p) => p.brew_id !== a.p_brew); return okd(null); }
     if (name === 'comptoir_feed') return okd(C.posts.filter((p) => !C.blocks.has(p.user_id) && (!a.p_user || p.user_id === a.p_user) && (!a.p_following || C.follows.has(p.user_id) || p.user_id === u) && (!a.p_before || p.cursor < a.p_before)).map(full));
     if (name === 'find_people') return okd(C.people.filter((x) => !C.blocks.has(x.user_id) && (a.p_user ? x.user_id === a.p_user : (!a.p_grinder || x.grinder === 'DF54') && (!a.p_machine || x.machine === 'Lelit') && (x.handle + x.machine + x.grinder).toLowerCase().includes(a.p_q))).map(card));

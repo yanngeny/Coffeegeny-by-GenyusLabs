@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.52.0',
+    fr: { title: 'les réglages des autres, et un bouton Retour fiable', notes: ['À la première tasse d’un café, vois les réglages réussis que d’autres ont publiés pour lui. La mouture n’est reprise que si vous avez le même moulin ; sinon, tu pars de leur ratio et de leur temps.', 'Le bouton Retour du téléphone revient toujours à la page d’avant : deux retours rapides ne ferment plus l’appli.', 'Retour pendant une tasse : l’appli demande avant de l’abandonner.'] },
+    en: { title: 'other people’s settings, and a reliable Back button', notes: ['On the first cup of a coffee, see the settings that worked for others who shared it. The grind is only copied if you have the same grinder; otherwise you start from their ratio and time.', 'The phone’s Back button always goes to the previous page: two quick presses no longer close the app.', 'Back during a cup: the app asks before discarding it.'] },
+  },
+  {
     v: '2.51.0',
     fr: { title: 'latte, cappuccino, americano et café glacé', notes: ['Ajoute du lait, de l’eau, du tonic ou des glaçons à une recette : touche + sur l’écran du matin. Le nom suit les quantités : cortado, flat white, cappuccino, latte…', 'Nouvelle fiche recette : un curseur pour le ratio, un autre pour ce que tu ajoutes.', 'Un latte se note en une question, et le conseil porte sur la quantité de lait. Le café nature garde sa notation complète et la roue des arômes.', 'V60 glacé : l’eau se partage toute seule entre eau chaude et glaçons.'] },
     en: { title: 'latte, cappuccino, americano and iced coffee', notes: ['Add milk, water, tonic or ice to a recipe: tap + on the morning screen. The name follows the amounts: cortado, flat white, cappuccino, latte…', 'New recipe page: one slider for the ratio, another for what you add.', 'A latte is rated with one question, and the advice is about the milk. Black coffee keeps its full tasting and the flavour wheel.', 'Iced V60: the water splits by itself between hot water and ice.'] },
