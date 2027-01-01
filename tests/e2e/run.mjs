@@ -564,6 +564,38 @@ await scenario('chrono au bruit de la pompe : enregistrement, départ et arrêt 
   check((await db(p, () => window.__DB.pump_prints.length)) === 0 && /Enregistrer ma pompe/.test(await text(p, '.pumpc')), 'oubliée partout');
 });
 
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+await scenario('iPhone et iPad : le micro n’est demandé que si on le choisit', async (p) => {
+  await p.evaluate(() => {
+    const v = Array.from({ length: 24 }, () => -90);
+    window.__mic = 0;
+    window.__pumpFrames = () => (window.__mic++, v);
+    window.__DB.pump_prints.push({ user_id: 'u-yann', setup_id: 's1', device: 'autre', kind: 'phone', print: { pump: v.map((x) => x + 30), ambient: v, at: '2026-12-31T08:00:00Z' } });
+  });
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.clock.runFor(1500);
+  await p.click('[data-act="launch"]');
+  await p.clock.runFor(3000);
+  check((await p.evaluate(() => window.__mic)) === 0 && parseFloat((await text(p, '#secs')).replace(',', '.')) >= 2, 'micro pas demandé, chrono parti au toucher');
+  await p.click('[data-act="stop"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="savebrew"]');
+  await p.clock.runFor(1500);
+  await p.click('[data-act="applyadv"], [data-act="validate"], [data-act="finish"]');
+  await p.clock.runFor(1500);
+  await settingsPage(p, 'mesure');
+  check(!(await p.isChecked('[data-in="x.pumpauto"]')) && /redemandent l’accès/.test(await text(p, '.pumpc')), 'option éteinte et expliquée');
+  await p.check('[data-in="x.pumpauto"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  await p.click('.tabbar [data-v="matin"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="launch"]');
+  await p.clock.runFor(1000);
+  check(/En attente de la pompe/.test(await text(p, '.chrono')) && (await p.evaluate(() => window.__mic)) > 0, 'écoute une fois choisie');
+}, { userAgent: IPHONE });
+
 await scenario('tablette : menu à gauche en paysage, en bas en portrait, rien qui déborde', async (p) => {
   const box = (q) => p.locator(q).first().boundingBox();
   const over = () => p.evaluate(() => document.querySelector('.screen').scrollWidth - document.querySelector('.screen').clientWidth + document.documentElement.scrollWidth - innerWidth);
@@ -581,6 +613,7 @@ await scenario('tablette : menu à gauche en paysage, en bas en portrait, rien q
     }
   }
   await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(200); // le navigateur signale le changement de taille avec un léger retard
   await p.clock.runFor(300);
   check(!(await p.locator('.side').count()), 'téléphone : écran du matin inchangé');
 });
@@ -1058,7 +1091,6 @@ await scenario(
 );
 
 // iPhone (Safari) : popup d'installation, carte des réglages, photo du paquet, lien de recette web.
-const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 await scenario(
   'iPhone : popup d’installation, carte Installer, photo du paquet, lien web',
   async (p) => {

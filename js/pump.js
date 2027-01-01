@@ -197,15 +197,20 @@ export function forgetPumpRef(setupId) {
     /* ignore */
   }
 }
+// iOS n'a pas d'autorisation durable du micro pour une appli de l'écran d'accueil : il la redemande presque à chaque
+// écoute. Sur iPhone et iPad, l'écoute ne démarre donc que si on l'a choisie sur cet appareil ; ailleurs, d'office.
+const ON = 'coffeegeny.pumpauto.on.v1';
+export const micAsks = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export function pumpAutoOn() {
   try {
-    return localStorage.getItem(OFF) !== '1';
+    return micAsks() ? localStorage.getItem(ON) === '1' : localStorage.getItem(OFF) !== '1';
   } catch {
-    return true;
+    return !micAsks();
   }
 }
 export function setPumpAuto(on) {
   try {
+    localStorage.setItem(ON, on ? '1' : '0');
     if (on) localStorage.removeItem(OFF);
     else localStorage.setItem(OFF, '1');
   } catch {

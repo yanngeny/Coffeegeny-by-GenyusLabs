@@ -32,7 +32,7 @@ import { mountGoogle } from './google.js';
 import { installOffer, installState, saveInstallState, isStandalone, installTarget } from './install.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
 import { parseScale, MEASURE_MODES } from './scale.js';
-import { listen, pumpDetector, pumpRef, pumpAutoOn, setPumpAuto, recordPump, pumpScore, MIN_QUALITY } from './pump.js';
+import { listen, pumpDetector, pumpRef, pumpAutoOn, setPumpAuto, micAsks, recordPump, pumpScore, MIN_QUALITY } from './pump.js';
 import { SECTIONS as PRIVACY, UPDATED as PRIVACY_DATE, CONTACT } from './privacy.js';
 import { VERSION, REPO } from './version.js';
 import { CHANGELOG, pendingNews, markSeen } from './changelog.js';
@@ -923,7 +923,7 @@ function pumpCard(setup) {
   const head = `<b class="pumph">${ic('mic')}${t('Chrono auto au bruit de la pompe')}</b>`;
   if (!ref) return `<div class="pumpc">${head}<span class="sm">${t('Pour l’espresso : le chrono démarre quand la pompe se met en route et s’arrête quand elle s’arrête. Enregistre d’abord le bruit de ta machine ({name}), une fois.', { name: E(setup.name) })}</span><button class="chip" data-act="pumprec">${ic('mic')}${t('Enregistrer ma pompe')}</button></div>`;
   const when = new Date(ref.at).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
-  return `<div class="pumpc">${head}<label class="chk"><input type="checkbox" data-in="x.pumpauto" ${pumpAutoOn() ? 'checked' : ''}> ${t('Démarrer et arrêter le chrono tout seul')}</label><span class="sm">${ref.borrowed ? t('Pompe de {name} enregistrée sur un autre appareil le {d}. Si le chrono la rate, réenregistre-la ici.', { name: E(setup.name), d: when }) : t('Pompe de {name} enregistrée le {d}.', { name: E(setup.name), d: when })}</span><div class="chips"><button class="chip" data-act="pumprec">${t('Réenregistrer')}</button><button class="chip" data-act="pumpforget">${t('Oublier')}</button></div></div>`;
+  return `<div class="pumpc">${head}<label class="chk"><input type="checkbox" data-in="x.pumpauto" ${pumpAutoOn() ? 'checked' : ''}> ${t('Démarrer et arrêter le chrono tout seul')}</label>${micAsks() ? `<span class="sm">${t('L’iPhone et l’iPad redemandent l’accès au micro à chaque tasse, l’appli ne peut pas l’éviter. Sans cette option, le chrono démarre dès que tu touches Lancer.')}</span>` : ''}<span class="sm">${ref.borrowed ? t('Pompe de {name} enregistrée sur un autre appareil le {d}. Si le chrono la rate, réenregistre-la ici.', { name: E(setup.name), d: when }) : t('Pompe de {name} enregistrée le {d}.', { name: E(setup.name), d: when })}</span><div class="chips"><button class="chip" data-act="pumprec">${t('Réenregistrer')}</button><button class="chip" data-act="pumpforget">${t('Oublier')}</button></div></div>`;
 }
 function pumpSheet() {
   const P = U.pumpRec || { phase: 'intro' };

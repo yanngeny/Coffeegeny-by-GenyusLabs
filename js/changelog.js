@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.54.1',
+    fr: { title: 'plus de demande de micro sur iPhone et iPad', notes: ['Sur iPhone et iPad, le chrono ne demande plus l’accès au micro : il démarre quand tu touches Lancer. Pour qu’il suive le bruit de la pompe, coche l’option dans Réglages › Mesure et chrono ; l’appareil redemandera alors l’accès à chaque tasse.'] },
+    en: { title: 'no more microphone request on iPhone and iPad', notes: ['On iPhone and iPad, the timer no longer asks for the microphone: it starts when you tap Start. To have it follow the pump’s sound, tick the option in Settings › Measuring and timer; the device will then ask for access with every cup.'] },
+  },
+  {
     v: '2.54.0',
     fr: { title: 'une vraie appli sur tablette', notes: ['Sur tablette, l’appli prend enfin toute la place. En paysage : le menu à gauche, et tes dernières tasses à côté de ta recette. Noter une tasse tient presque sur un seul écran.', 'Le bruit de ta pompe est maintenant gardé sur ton compte : tu le retrouves sur tes autres appareils. Si l’un d’eux l’entend mal, réenregistre-le dessus : chaque appareil garde le sien.'] },
     en: { title: 'a proper app on tablets', notes: ['On a tablet, the app finally uses the whole screen. In landscape: the menu on the left, and your latest cups next to your recipe. Rating a cup fits on almost a single screen.', 'Your pump’s sound is now kept in your account, so your other devices find it. If one of them hears it badly, record it again there: each device keeps its own.'] },

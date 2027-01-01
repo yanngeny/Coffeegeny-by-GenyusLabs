@@ -237,6 +237,7 @@ export default {
   'Micro indisponible sur cet appareil': 'Microphone unavailable on this device',
   'Pompe non entendue : rapproche le téléphone de la machine et réessaie.': 'Pump not heard: move the phone closer to the machine and try again.',
   'Oublier': 'Forget',
+  'L’iPhone et l’iPad redemandent l’accès au micro à chaque tasse, l’appli ne peut pas l’éviter. Sans cette option, le chrono démarre dès que tu touches Lancer.': 'iPhone and iPad ask for microphone access again with every cup, and the app can’t prevent it. Without this option, the timer starts as soon as you tap Start.',
   'Pompe arrêtée': 'Pump off',
   'Pompe de {name} enregistrée le {d}.': '{name} pump recorded on {d}.',
   'Pompe de {name} enregistrée sur un autre appareil le {d}. Si le chrono la rate, réenregistre-la ici.': '{name} pump recorded on another device on {d}. If the timer misses it, record it again here.',
