@@ -3,7 +3,7 @@
 // instant à l'empreinte de la pompe et à celle du calme : le chrono part quand la pompe se met en route et
 // s'arrête quand elle se tait. Ça vaut pour toute pompe (vibrante, rotative) : c'est son empreinte à elle qui
 // compte, pas une fréquence fixée d'avance. Rien n'est enregistré : le son est analysé à la volée, seule
-// l'empreinte (quelques nombres) reste sur le téléphone.
+// l'empreinte (quelques nombres) est gardée, sur l'appareil et sur le compte.
 
 const BANDS = 24;
 const F_LO = 40;
@@ -145,17 +145,44 @@ export async function listen(onFrame) {
   };
 }
 
-/* ---------- empreinte enregistrée, par poste et sur ce téléphone ---------- */
+/* ---------- empreinte enregistrée, par poste et par appareil ---------- */
+// Chaque micro entend à sa façon : une empreinte par appareil, gardée ici et sur le compte (table pump_prints). Un
+// appareil qui n'a pas la sienne emprunte celle d'un autre, du même genre si possible.
+const DEVICE = 'coffeegeny.device.v1';
+let device = '';
+export function deviceId() {
+  if (device) return device;
+  try {
+    device = localStorage.getItem(DEVICE) || '';
+    if (!device) localStorage.setItem(DEVICE, (device = crypto.randomUUID()));
+  } catch {
+    device ||= crypto.randomUUID();
+  }
+  return device;
+}
+// L'iPad se présente comme un Mac : on regarde le tactile et la taille, pas le nom du navigateur.
+export function deviceKind() {
+  if (!(navigator.maxTouchPoints > 1)) return 'computer';
+  return Math.min(screen.width, screen.height) >= 700 ? 'tablet' : 'phone';
+}
+const valid = (r) => r?.pump?.length === BANDS && r?.ambient?.length === BANDS;
+export function pickPrint(rows, setupId, me, kind) {
+  const list = (rows || []).filter((r) => r.setup_id === setupId && valid(r.print));
+  const rank = (r) => (r.device === me ? 2 : r.kind === kind ? 1 : 0);
+  const [r] = list.sort((a, b) => rank(b) - rank(a) || String(b.print.at).localeCompare(String(a.print.at)));
+  return r ? { ...r.print, borrowed: r.device !== me } : null;
+}
 const KEY = 'coffeegeny.pump.v1.';
 const OFF = 'coffeegeny.pumpauto.off.v1';
-export function pumpRef(setupId) {
+export function localPrint(setupId) {
   try {
     const r = JSON.parse(localStorage.getItem(KEY + setupId) || 'null');
-    return r?.pump?.length === BANDS && r?.ambient?.length === BANDS ? r : null;
+    return valid(r) ? r : null;
   } catch {
     return null;
   }
 }
+export const pumpRef = (setupId, rows) => localPrint(setupId) || pickPrint(rows, setupId, deviceId(), deviceKind());
 export function savePumpRef(setupId, ref) {
   try {
     localStorage.setItem(KEY + setupId, JSON.stringify(ref));

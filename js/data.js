@@ -3,9 +3,10 @@
 import { sb, frError } from './supa.js';
 import { t } from './i18n.js';
 import { setCustomMethods } from './model.js';
+import { deviceId, deviceKind, localPrint, savePumpRef, forgetPumpRef } from './pump.js';
 
 const COLLS = ['setups', 'roasters', 'coffees', 'recipes', 'brews', 'custom_methods'];
-const empty = () => ({ user: null, profile: null, household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [], catalog: [] });
+const empty = () => ({ user: null, profile: null, household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [], catalog: [], pumps: [] });
 let D = empty();
 const listeners = new Set();
 export const get = () => D;
@@ -176,12 +177,13 @@ export async function refresh(user = D.user) {
   D.profile = profile;
   const hid = profile.household_id;
   if (!hid) {
-    Object.assign(D, { household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [] });
+    Object.assign(D, { household: null, people: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [], pumps: [] });
     saveCache();
     emit();
     return D;
   }
-  const [household, people, setups, roasters, coffees, recipes, brews, customMethods, catalog] = await Promise.all([
+  const since = Date.now();
+  const [household, people, setups, roasters, coffees, recipes, brews, customMethods, catalog, pumps] = await Promise.all([
     sb.from('households').select('*').eq('id', hid).single().then(ok),
     sb.rpc('household_people', { p_id: hid }).then(ok),
     sb.from('setups').select('*').eq('household_id', hid).order('created_at').then(ok),
@@ -192,13 +194,45 @@ export async function refresh(user = D.user) {
     // Base pas encore migrée : pas de méthodes perso plutôt qu'une erreur.
     sb.from('custom_methods').select('*').eq('household_id', hid).order('created_at').then((r) => (r.error ? [] : r.data)),
     sb.from('catalog_gear').select('*').order('brand').limit(3000).then((r) => (r.error ? [] : r.data)),
+    sb.from('pump_prints').select('setup_id,device,kind,print').eq('user_id', user.id).then((r) => (r.error ? null : r.data)),
   ]);
-  Object.assign(D, { household, people, setups, roasters, coffees, recipes, brews, custom_methods: customMethods, catalog });
+  Object.assign(D, { household, people, setups, roasters, coffees, recipes, brews, custom_methods: customMethods, catalog, pumps: pumps || [] });
   // Ce qui n'a pas encore pu partir reste visible.
   for (const op of OUT) applyLocal(op);
   saveCache();
   emit();
+  if (pumps) syncPumps(since).catch(() => {}); // sans gravité : réessayé au prochain chargement
   return D;
+}
+
+/* ---------- bruit de la pompe : une empreinte par appareil, gardée sur le compte ---------- */
+async function sendPump(setupId, { up, ...print }) {
+  const row = { user_id: D.user.id, setup_id: setupId, device: deviceId(), kind: deviceKind(), print };
+  await call(() => sb.from('pump_prints').upsert(row, { onConflict: 'user_id,setup_id,device' }));
+  savePumpRef(setupId, { ...print, up: true });
+  D.pumps = [...D.pumps.filter((r) => r.setup_id !== setupId || r.device !== row.device), row];
+  saveCache();
+}
+// Ce qui n'est pas encore parti (enregistré hors ligne ou avant la 2.54) part ; ce qui a été oublié depuis un autre
+// appareil est oublié ici aussi.
+async function syncPumps(since) {
+  for (const s of D.setups) {
+    const mine = localPrint(s.id);
+    if (!mine) continue;
+    if (!mine.up) await sendPump(s.id, mine);
+    // Enregistrée pendant le chargement : la liste reçue ne la connaît pas encore, on la garde.
+    else if (Date.parse(mine.at) < since - 60000 && !D.pumps.some((r) => r.setup_id === s.id && r.device === deviceId())) forgetPumpRef(s.id);
+  }
+}
+export function savePump(setupId, print) {
+  savePumpRef(setupId, print);
+  return sendPump(setupId, print).catch(() => {}); // hors ligne : gardée ici, envoyée au prochain chargement
+}
+export async function forgetPump(setupId) {
+  await call(() => sb.from('pump_prints').delete().eq('user_id', D.user.id).eq('setup_id', setupId));
+  forgetPumpRef(setupId);
+  D.pumps = D.pumps.filter((r) => r.setup_id !== setupId);
+  saveCache();
 }
 
 /* ---------- écritures ---------- */
@@ -426,6 +460,7 @@ export function exportJson(comptoir = null) {
       coffees: strip(D.coffees),
       recipes: strip(D.recipes),
       custom_methods: strip(D.custom_methods || []),
+      pump_sounds: D.pumps || [],
       my_brews: strip(D.brews.filter((b) => b.user_id === me)),
     },
     null,

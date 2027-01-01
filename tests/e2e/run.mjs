@@ -127,7 +127,7 @@ async function scenario(name, run, { locale = 'fr-FR', install = false, notif = 
     if (errors.length) throw new Error(`erreur JavaScript : ${errors[0]}`);
     results.push([true, name, Date.now() - t0]);
   } catch (e) {
-    results.push([false, name, Date.now() - t0, e.message.split('\n')[0] + (errors.length && !/erreur JavaScript/.test(e.message) ? ` (erreur JavaScript : ${errors[0]})` : '')]);
+    results.push([false, name, Date.now() - t0, e.message.split('\n')[0] + (/Timeout/.test(e.message) ? ` [${e.message.match(/locator\(.*\)/)?.[0] || ''}]` : '') + (errors.length && !/erreur JavaScript/.test(e.message) ? ` (erreur JavaScript : ${errors[0]})` : '')]);
   } finally {
     await ctx.close();
   }
@@ -523,6 +523,66 @@ await scenario('chrono au bruit de la pompe : enregistrement, départ et arrêt 
   await p.clock.runFor(1500);
   const tm = await db(p, () => window.__DB.brews.at(-1).params.time);
   check(Math.abs(tm - 28) <= 0.2 && Math.round(tm * 10) === tm * 10, `tasse enregistrée à 28 s au dixième : ${tm}`);
+  // L'empreinte est sur le compte ; un appareil qui n'a pas la sienne emprunte celle d'un autre.
+  check((await db(p, () => window.__DB.pump_prints.map((r) => `${r.kind} ${r.print.pump.length}`).join())) === 'computer 24', 'empreinte gardée sur le compte');
+  await sound('calm');
+  await p.evaluate(() => {
+    window.__DB.pump_prints[0].device = 'autre';
+    window.__DB.pump_prints[0].kind = 'phone';
+    for (const k of Object.keys(localStorage)) if (k.startsWith('coffeegeny.pump.')) localStorage.removeItem(k);
+  });
+  await p.click('[data-act="applyadv"], [data-act="validate"], [data-act="finish"]');
+  await p.clock.runFor(1500);
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.clock.runFor(1500);
+  await p.click('[data-act="launch"]');
+  await p.clock.runFor(1000);
+  check(/En attente de la pompe/.test(await text(p, '.chrono')), 'empreinte d’un autre appareil essayée');
+  await p.click('[data-act="manualstart"]');
+  await p.clock.runFor(26000);
+  await p.click('[data-act="stop"]');
+  await p.clock.runFor(300);
+  await p.click('.note[data-act="pumprec"]');
+  await p.clock.runFor(200);
+  await p.click('[data-act="pumpgo"]');
+  await p.clock.runFor(3200);
+  await sound('pump');
+  await p.clock.runFor(3500);
+  await p.click('[data-act="pumpdone"].btn');
+  await p.clock.runFor(300);
+  check((await db(p, () => window.__DB.pump_prints.length)) === 2 && !(await p.locator('.note[data-act="pumprec"]').count()), 'cet appareil a maintenant la sienne');
+  await p.click('[data-act="savebrew"]');
+  await p.clock.runFor(1500);
+  await p.click('[data-act="applyadv"], [data-act="validate"], [data-act="finish"]');
+  await p.clock.runFor(1500);
+  await p.click('.tabbar [data-v="settings"]');
+  await p.clock.runFor(300);
+  await p.click('[data-v="set-mesure"]');
+  await p.clock.runFor(300);
+  await p.click('[data-act="pumpforget"]');
+  await p.clock.runFor(500);
+  check((await db(p, () => window.__DB.pump_prints.length)) === 0 && /Enregistrer ma pompe/.test(await text(p, '.pumpc')), 'oubliée partout');
+});
+
+await scenario('tablette : menu à gauche en paysage, en bas en portrait, rien qui déborde', async (p) => {
+  const box = (q) => p.locator(q).first().boundingBox();
+  const over = () => p.evaluate(() => document.querySelector('.screen').scrollWidth - document.querySelector('.screen').clientWidth + document.documentElement.scrollWidth - innerWidth);
+  for (const [w, h] of [[1180, 820], [820, 1180]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.clock.runFor(300);
+    const wide = w > h;
+    for (const v of ['cafes', 'history', 'comptoir', 'settings', 'matin']) {
+      await p.click(`.tabbar [data-v="${v}"]`);
+      await p.clock.runFor(700);
+      await p.waitForTimeout(250); // fin du glissement
+      const [m, s] = [await box('.tabbar'), await box('.screen')];
+      check(wide ? m.width <= 84 && m.height >= h - 2 && s.x >= m.width - 1 && s.width > 1000 : m.width >= w - 2 && m.height <= 62 && s.width >= w - 2, `${v} ${w} : menu ${Math.round(m.width)} × ${Math.round(m.height)}`);
+      check((await over()) <= 0, `${v} ${w} : rien ne déborde`);
+    }
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.clock.runFor(300);
+  check(!(await p.locator('.side').count()), 'téléphone : écran du matin inchangé');
 });
 
 await scenario('première tasse : régler la recette avant de faire une tasse', async (p) => {
@@ -567,7 +627,7 @@ await scenario('réglages : accueil en groupes et sous-pages', async (p) => {
   await p.click('[data-act="go"][data-v="settings"]');
   await p.clock.runFor(300);
   const home = await text(p, 'main');
-  check(['MON CAFÉ', 'PARTAGE', 'SUR CE TÉLÉPHONE', 'MES DONNÉES'].every((g) => home.toUpperCase().includes(g)), `groupes : ${home.slice(0, 200)}`);
+  check(['MON CAFÉ', 'PARTAGE', 'SUR CET APPAREIL', 'MES DONNÉES'].every((g) => home.toUpperCase().includes(g)), `groupes : ${home.slice(0, 200)}`);
   check(/Cuisine · Lelit · DF54/.test(home) && /Chrono intégré/.test(home), `états affichés : ${home.slice(0, 300)}`);
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/reglages-accueil.png`, fullPage: true });
   for (const [page, title] of [['compte', 'Mon compte'], ['comptoir', 'Mon pseudo'], ['postes', 'Postes café'], ['mesure', 'Mesure et chrono'], ['foyer', 'Foyer et membres'], ['communaute', 'Communauté'], ['recette', 'Recette reçue'], ['langue', 'Langue'], ['exports', 'Exports'], ['donnees', 'Données et confidentialité']]) {
@@ -2043,14 +2103,21 @@ await scenario('questions et calendrier dans l’appli, bouton Retour compris', 
   // Calendrier : mois précédent, jour choisi ; pas de jour à venir pour une torréfaction.
   await p.click('[data-act="cal"]');
   await tick();
-  check(/décembre 2026/i.test(await text(p, '.calh')) && (await p.locator('.calh [data-v="1"]').isDisabled()), `calendrier : ${await text(p, '.calh')}`);
+  // Le calendrier s'ouvre sur la date de torréfaction du café, 12 jours plus tôt.
+  const now = new Date(Date.now() - 12 * 86400000);
+  const last = now.getMonth() === new Date().getMonth();
+  const month = (k) => new Date(now.getFullYear(), now.getMonth() + k, 1, 12);
+  const long = (x) => x.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  const same = async (k) => (await text(p, '.calh')).toLowerCase().includes(long(month(k)));
+  check((await same(0)) && (await p.locator('.calh [data-v="1"]').isDisabled()) === last, `calendrier : ${await text(p, '.calh')}`);
   await shot('cal');
   await p.click('.calh [data-v="-1"]');
   await tick();
-  check(/novembre 2026/i.test(await text(p, '.calh')) && (await p.locator('.cday').count()) === 30, 'mois précédent');
-  await p.click('[data-act="calpick"][data-v="2026-11-30"]');
+  check(await same(-1), 'mois précédent');
+  const pick = new Date(now.getFullYear(), now.getMonth() - 1, 15, 12);
+  await p.click(`[data-act="calpick"][data-v="${pick.getFullYear()}-${String(pick.getMonth() + 1).padStart(2, '0')}-15"]`);
   await tick();
-  check(/30 nov. 2026/.test(await text(p, '.datef')), `date : ${await text(p, '.datef')}`);
+  check((await text(p, '.datef')).includes(pick.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })), `date : ${await text(p, '.datef')}`);
   // Question : Retour et Annuler ne font rien, le bouton rouge agit.
   const n = () => p.evaluate(() => window.__DB.coffees.length);
   const before = await n();
@@ -2067,7 +2134,7 @@ await scenario('questions et calendrier dans l’appli, bouton Retour compris', 
   await tick();
   await p.click('#askno');
   await tick();
-  check((await n()) === before && /30 nov/.test(await text(p, '.datef')), 'Annuler : rien de supprimé');
+  check((await n()) === before && (await text(p, '.datef')).includes('15 '), 'Annuler : rien de supprimé');
   await p.click('[data-act="delcoffee"]');
   await tick();
   await p.click('[data-act="askyes"]');

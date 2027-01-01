@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.54.0',
+    fr: { title: 'une vraie appli sur tablette', notes: ['Sur tablette, l’appli prend enfin toute la place. En paysage : le menu à gauche, et tes dernières tasses à côté de ta recette. Noter une tasse tient presque sur un seul écran.', 'Le bruit de ta pompe est maintenant gardé sur ton compte : tu le retrouves sur tes autres appareils. Si l’un d’eux l’entend mal, réenregistre-le dessus : chaque appareil garde le sien.'] },
+    en: { title: 'a proper app on tablets', notes: ['On a tablet, the app finally uses the whole screen. In landscape: the menu on the left, and your latest cups next to your recipe. Rating a cup fits on almost a single screen.', 'Your pump’s sound is now kept in your account, so your other devices find it. If one of them hears it badly, record it again there: each device keeps its own.'] },
+  },
+  {
     v: '2.53.0',
     fr: { title: 'ton matériel exact, sans deviner', notes: ['Machine et moulin se choisissent maintenant dans le catalogue. Tape une marque, « Sage » par exemple, pour voir tous ses modèles.', 'Ton modèle n’y est pas ? Demande son ajout : tu continues avec son nom, et ton poste se met à jour tout seul dès qu’il est ajouté.'] },
     en: { title: 'your exact gear, no guessing', notes: ['Machine and grinder are now picked from the catalog. Type a brand, “Sage” for example, to see all its models.', 'Can’t find yours? Ask us to add it: you carry on with its name, and your station updates by itself once it’s added.'] },

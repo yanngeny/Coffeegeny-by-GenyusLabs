@@ -3,7 +3,7 @@
 (function () {
   const uid = () => crypto.randomUUID();
   const now = () => new Date().toISOString();
-  const DB = { profiles: [], households: [], household_members: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [], coffee_photos: [], gear_requests: [], catalog_gear: [{ id: 'g-df54', kind: 'grinder', brand: 'DF', model: 'DF54', stepless: true, grind_min: 0, grind_max: 90, coarser_up: true, verified: true }, { id: 'g-encore', kind: 'grinder', brand: 'Baratza', model: 'Encore', stepless: false, grind_step: 1, grind_min: 1, grind_max: 40, coarser_up: true, verified: true }, { id: 'g-sage-be', kind: 'grinder', brand: 'Sage', model: 'Barista Express', stepless: false, grind_step: 1, grind_min: 1, grind_max: 16, coarser_up: true, verified: true }, { id: 'm-lelit', kind: 'machine', brand: 'Lelit', model: 'Anna PL41EM', verified: true }, { id: 'm-sage-be', kind: 'machine', brand: 'Sage', model: 'Barista Express', verified: true }] };
+  const DB = { pump_prints: [], profiles: [], households: [], household_members: [], setups: [], roasters: [], coffees: [], recipes: [], brews: [], custom_methods: [], coffee_photos: [], gear_requests: [], catalog_gear: [{ id: 'g-df54', kind: 'grinder', brand: 'DF', model: 'DF54', stepless: true, grind_min: 0, grind_max: 90, coarser_up: true, verified: true }, { id: 'g-encore', kind: 'grinder', brand: 'Baratza', model: 'Encore', stepless: false, grind_step: 1, grind_min: 1, grind_max: 40, coarser_up: true, verified: true }, { id: 'g-sage-be', kind: 'grinder', brand: 'Sage', model: 'Barista Express', stepless: false, grind_step: 1, grind_min: 1, grind_max: 16, coarser_up: true, verified: true }, { id: 'm-lelit', kind: 'machine', brand: 'Lelit', model: 'Anna PL41EM', verified: true }, { id: 'm-sage-be', kind: 'machine', brand: 'Sage', model: 'Barista Express', verified: true }] };
   let session = null;
   let listeners = [];
   const USER = { id: 'u-yann', email: 'yann@example.com', created_at: window.__newUser ? now() : '2026-01-01T00:00:00Z', user_metadata: { display_name: 'Yann' } };
@@ -38,7 +38,7 @@
         const list = Array.isArray(this.payload) ? this.payload : [this.payload];
         rows = list.map((pl) => { const r = { ...base, id: uid(), ...pl }; T.push(r); return r; });
       } else if (this.op === 'upsert') {
-        const T2 = DB[this.t]; const i = T2.findIndex((r) => r.coffee_id === this.payload.coffee_id);
+        const T2 = DB[this.t]; const K = this.t === 'pump_prints' ? ['user_id', 'setup_id', 'device'] : ['coffee_id']; const i = T2.findIndex((r) => K.every((k) => r[k] === this.payload[k]));
         if (i >= 0) T2[i] = { ...this.payload }; else T2.push({ ...this.payload }); rows = [this.payload];
       } else if (this.op === 'update') {
         rows = T.filter(m); rows.forEach((r) => Object.assign(r, this.payload, { updated_at: now() }));

@@ -32,7 +32,7 @@ import { mountGoogle } from './google.js';
 import { installOffer, installState, saveInstallState, isStandalone, installTarget } from './install.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
 import { parseScale, MEASURE_MODES } from './scale.js';
-import { listen, pumpDetector, pumpRef, savePumpRef, forgetPumpRef, pumpAutoOn, setPumpAuto, recordPump, pumpScore, MIN_QUALITY } from './pump.js';
+import { listen, pumpDetector, pumpRef, pumpAutoOn, setPumpAuto, recordPump, pumpScore, MIN_QUALITY } from './pump.js';
 import { SECTIONS as PRIVACY, UPDATED as PRIVACY_DATE, CONTACT } from './privacy.js';
 import { VERSION, REPO } from './version.js';
 import { CHANGELOG, pendingNews, markSeen } from './changelog.js';
@@ -738,6 +738,25 @@ ${setup?.grinder ? `<label class="wgrind"><span class="grow2"><b>${t('Mouture ac
 }
 
 /* ---------- le matin ---------- */
+/* ---------- tablette ---------- */
+// Deux mises en page : « wide » en paysage (menu à gauche, deux colonnes), « tall » en portrait. Mêmes seuils que styles.css.
+const WIDE = matchMedia('(min-width:960px) and (min-height:500px) and (orientation:landscape)');
+const TABLET = matchMedia('(min-width:700px) and (min-height:500px)');
+for (const q of [WIDE, TABLET]) q.addEventListener('change', () => U.screen !== 'chrono' && U.screen !== 'loading' && !document.activeElement?.matches?.('input, textarea') && render());
+// À côté du matin : les dernières tasses de ce café et, en paysage, les autres paquets ouverts.
+function sidePanel(coffee, setup) {
+  const cups = D().brews.filter((b) => b.coffee_id === coffee.id && b.setup_id === setup.id).slice(0, 3);
+  const others = WIDE.matches ? activeCoffees().filter((c) => c.id !== coffee.id).slice(0, 3) : [];
+  const cup = (b) => {
+    const p = b.params || {};
+    const w = num(p.out) ?? num(p.water);
+    const s = num(p.time) ?? num(p.steep);
+    const main = w !== null && s !== null ? t('{g} g en {s}', { g: fr(w, 1), s: fmtTime(s) }) : w !== null ? `${fr(w, 1)} g` : s !== null ? fmtTime(s) : mName(methodOf(b.method_id));
+    return `<button class="sdrow" data-act="go" data-v="history"><span><span class="sm">${E(dayWord(b.brewed_at))}</span><b>${E(main)}</b>${num(p.grind) !== null ? `<span class="sm">${E(t('mouture {g}', { g: fr(num(p.grind), 2) }))}</span>` : ''}</span>${b.rating ? `<span class="sdst" aria-label="${tn(b.rating, '{n} étoile', '{n} étoiles')}">★ ${b.rating}</span>` : ''}</button>`;
+  };
+  const box = (title, rows) => (rows ? `<section class="sdbox"><h2>${title}</h2><div>${rows}</div></section>` : '');
+  return `<aside class="side">${box(t('Tes dernières tasses'), cups.map(cup).join(''))}${box(t('Changer de café'), others.map((c) => `<button class="sdrow" data-act="usecoffee" data-v="${c.id}"><span><b>${E(c.name)}</b><span class="sm">${packLine(c) || E(find('roasters', c.roaster_id)?.name || '')}</span></span>${ic('right')}</button>`).join(''))}</aside>`;
+}
 function matin() {
   const d = D();
   const setup = currentSetup();
@@ -781,14 +800,15 @@ ${othersRow(coffee, setup)}`;
   const lastTime = num(lp.time) ?? num(lp.steep);
   // Poids, temps et mouture de la dernière tasse ; le reste est dans l'historique.
   const lastLine = last ? `${t('{day} :', { day: dayWord(last.brewed_at) })} ${E([lastOut !== null && lastTime !== null ? t('{g} g en {s}', { g: fr(lastOut, 1), s: fmtTime(lastTime) }) : lastOut !== null ? `${fr(lastOut, 1)} g` : lastTime !== null ? fmtTime(lastTime) : '', num(lp.grind) !== null ? t('mouture {g}', { g: fr(num(lp.grind), 2) }) : ''].filter(Boolean).join(' · '))}` : '';
-  return `${head}${vagueRow(setup)}
+  const side = TABLET.matches ? sidePanel(coffee, setup) : '';
+  return `<div class="main">${head}${vagueRow(setup)}
 <button class="coffee-pick" data-act="sheet" data-v="coffees"><span class="cname"><b>${E(coffee.name)}</b>${ic('down')}</span>${roaster || pack ? `<span class="sm">${[E(roaster), pack].filter(Boolean).join(' · ')}</span>` : ''}</button>
 ${alert}
 ${body}
 <div class="grow"></div>
 ${launchButton()}
 <div class="grow"></div>
-${lastLine ? `<button class="last" data-act="go" data-v="history">${lastLine}</button>` : '<p class="last">&nbsp;</p>'}`;
+${side ? '' : lastLine ? `<button class="last" data-act="go" data-v="history">${lastLine}</button>` : '<p class="last">&nbsp;</p>'}</div>${side}`;
 }
 function doseSheet() {
   const r = currentRecipe();
@@ -899,17 +919,17 @@ function dayWord(iso) {
 
 /* ---------- chrono au bruit de la pompe : réglage et enregistrement ---------- */
 function pumpCard(setup) {
-  const ref = pumpRef(setup.id);
+  const ref = pumpRef(setup.id, D().pumps);
   const head = `<b class="pumph">${ic('mic')}${t('Chrono auto au bruit de la pompe')}</b>`;
   if (!ref) return `<div class="pumpc">${head}<span class="sm">${t('Pour l’espresso : le chrono démarre quand la pompe se met en route et s’arrête quand elle s’arrête. Enregistre d’abord le bruit de ta machine ({name}), une fois.', { name: E(setup.name) })}</span><button class="chip" data-act="pumprec">${ic('mic')}${t('Enregistrer ma pompe')}</button></div>`;
   const when = new Date(ref.at).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
-  return `<div class="pumpc">${head}<label class="chk"><input type="checkbox" data-in="x.pumpauto" ${pumpAutoOn() ? 'checked' : ''}> ${t('Démarrer et arrêter le chrono tout seul')}</label><span class="sm">${t('Pompe de {name} enregistrée le {d}.', { name: E(setup.name), d: when })}</span><div class="chips"><button class="chip" data-act="pumprec">${t('Réenregistrer')}</button><button class="chip" data-act="pumpforget">${t('Oublier')}</button></div></div>`;
+  return `<div class="pumpc">${head}<label class="chk"><input type="checkbox" data-in="x.pumpauto" ${pumpAutoOn() ? 'checked' : ''}> ${t('Démarrer et arrêter le chrono tout seul')}</label><span class="sm">${ref.borrowed ? t('Pompe de {name} enregistrée sur un autre appareil le {d}. Si le chrono la rate, réenregistre-la ici.', { name: E(setup.name), d: when }) : t('Pompe de {name} enregistrée le {d}.', { name: E(setup.name), d: when })}</span><div class="chips"><button class="chip" data-act="pumprec">${t('Réenregistrer')}</button><button class="chip" data-act="pumpforget">${t('Oublier')}</button></div></div>`;
 }
 function pumpSheet() {
   const P = U.pumpRec || { phase: 'intro' };
   const bar = (x) => `<div class="pbar"><i id="pumpbar" style="width:${Math.round((x || 0) * 100)}%"></i></div>`;
   const body = {
-    intro: `<ol class="sm pumpsteps"><li>${t('Pose le téléphone près de la machine, là où il sera pendant tes cafés.')}</li><li>${t('3 secondes de calme : machine allumée, pompe arrêtée.')}</li><li>${t('Puis lance la pompe (avec le porte-filtre ou à vide) : j’écoute 3 secondes.')}</li></ol><span class="sm">${t('Le son est analysé sur le téléphone et n’est pas enregistré : seule une empreinte de la pompe est gardée.')}</span><button class="btn big" data-act="pumpgo">${ic('mic')}${t('Commencer')}</button>`,
+    intro: `<ol class="sm pumpsteps"><li>${t('Pose ton appareil près de la machine, là où il sera pendant tes cafés.')}</li><li>${t('3 secondes de calme : machine allumée, pompe arrêtée.')}</li><li>${t('Puis lance la pompe (avec le porte-filtre ou à vide) : j’écoute 3 secondes.')}</li></ol><span class="sm">${t('Le son est analysé sur ton appareil et n’est pas enregistré : seule une empreinte de la pompe, quelques nombres, est gardée sur ton compte.')}</span><button class="btn big" data-act="pumpgo">${ic('mic')}${t('Commencer')}</button>`,
     calm: `<b class="pumpbig">${t('Calme… ne lance pas encore la pompe')}</b>${bar(P.p)}`,
     wait: `<b class="pumpbig go">${t('Lance la pompe maintenant')}</b><span class="sm">${t('J’attends de l’entendre.')}</span>`,
     pump: `<b class="pumpbig">${t('J’écoute ta pompe…')}</b>${bar(P.p)}`,
@@ -932,11 +952,11 @@ function chrono() {
   const big = clockText(m, elapsedT());
   const waiting = R.pump && !R.started;
   const pumpLine = R.pump ? `<span class="pumpwait ${waiting ? 'on' : ''}">${ic('mic')}${waiting ? t('En attente de la pompe… lance ton café') : t('Arrêt automatique quand la pompe s’arrête')}</span>` : '';
-  return `<div class="chrono"><span class="sm2">${E(find('coffees', R.coffeeId)?.name || '')} · ${E(drinkName(m, R.params) || mName(m))} · ${E(headline(m, R.params))}</span>
+  return `<div class="chrono"><div class="ch-l"><span class="sm2">${E(find('coffees', R.coffeeId)?.name || '')} · ${E(drinkName(m, R.params) || mName(m))} · ${E(headline(m, R.params))}</span>
 ${R.steps?.length ? stepPanel(R, s) : '<div class="grow"></div>'}<b id="secs" class="secs ${R.steps?.length ? 'small' : ''}">${big}</b><span class="sm2">${t(s < 100 || m.clock === 'time' ? 'secondes' : 'minutes')}</span>
 <div class="bar"><i id="barfill" class="fill" style="width:${pct}%"></i>${band}${marks}</div>
 <div class="barl"><span>0</span><span>${tgt ? `${t('cible')} ${tgt[0]}–${tgt[1]} s` : R.params.steep ? `${t('infusion')} ${fmtTime(R.params.steep)}` : ''}</span><span>${fmtTime(Math.round(max))}</span></div>
-${pumpLine}<div class="grow"></div>${waiting ? `<button class="stop go" data-act="manualstart">${ic('play')}<span>${t('À la main')}</span></button>` : `<button class="stop" data-act="stop">${ic('stop')}<span>${t('Stop')}</span></button>`}<button class="lnk light" data-act="cancelrun">${t('Annuler')}</button></div>`;
+${pumpLine}</div><div class="grow"></div><div class="ch-r">${waiting ? `<button class="stop go" data-act="manualstart">${ic('play')}<span>${t('À la main')}</span></button>` : `<button class="stop" data-act="stop">${ic('stop')}<span>${t('Stop')}</span></button>`}<button class="lnk light" data-act="cancelrun">${t('Annuler')}</button></div></div>`;
 }
 // Durée affichée par la barre : la cible de temps, l'infusion, ou la dernière étape.
 function clockMax(R) {
@@ -1069,7 +1089,7 @@ function wheelSheet() {
   const sel = U.run?.flavors || [];
   const again = U.wh.on; // déjà ouverte : pas d'animation à chaque choix
   U.wh.on = true;
-  return `<div class="sheet wh ${again ? 'again' : ''}" role="dialog" aria-label="${t('Arômes')}"><h2>${t('Qu’est-ce que tu reconnais ?')}</h2>
+  return `<div class="scrim" data-act="closesheet"></div><div class="sheet wh ${again ? 'again' : ''}" role="dialog" aria-label="${t('Arômes')}"><h2>${t('Qu’est-ce que tu reconnais ?')}</h2>
 <div class="wh-c">${sel.length ? [...sel].reverse().map((id) => `<button class="chip" style="background:${noteOf(id).color};border-color:transparent;color:${inkOn(noteOf(id).color)}" data-act="flavor" data-v="${id}" aria-label="${t('Effacer {x}', { x: noteName(id) })}">${E(noteName(id))}${ic('x')}</button>`).join('') : `<span class="sm">${t('Fais tourner la roue, touche un arôme.')}</span>`}</div>
 ${wheelHtml(sel, E)}
 <div class="wh-b"><button class="btn sec" data-act="wheelturn" data-v="-1" aria-label="${t('Famille précédente')}">${ic('up')}</button><button class="btn" data-act="closesheet">${t('C’est bon')}${sel.length ? ` · ${sel.length}` : ''}</button><button class="btn sec" data-act="wheelturn" data-v="1" aria-label="${t('Famille suivante')}">${ic('down')}</button></div></div>`;
@@ -1105,24 +1125,24 @@ function result() {
   return `${topBack(edited ? t('Modifier la tasse') : t('C’était comment ?'), R.scanned ? `<button class="ib" data-act="rescan" aria-label="${t('Reprendre la photo de la balance')}">${ic('camera')}</button>` : '')}
 ${edited ? `<p class="sm ctr">${E([find('coffees', edited.coffee_id)?.name, mName(m), dayWord(edited.brewed_at)].filter(Boolean).join(' · '))}</p>` : ''}
 ${readNote}
-<div class="tiles t${tiles.length}">${tiles.join('')}</div>
+${R.pumpMiss ? `<button class="note warn tap" data-act="pumprec">${t('La pompe n’a pas été reconnue sur cet appareil : touche ici pour l’enregistrer.')}</button>` : ''}
+<div class="rs ${full ? '' : 'one'}"><div class="rs-a"><div class="tiles t${tiles.length}">${tiles.join('')}</div>
 ${tnote ? `<div class="tnote ${tnote === 'ok' ? 'ok' : 'warn'}">${fmtTime(secs)} · ${t({ fast: 'trop rapide', slow: 'trop lent', ok: 'dans la cible' }[tnote])} (${tgt[0]}–${tgt[1]} s)</div>` : ''}
 ${setup?.refractometer ? tdsBlock(R, m) : ''}
 ${milky ? `<div class="sec">${kind === 'milk' ? t('Le café, dans le lait') : t('Le café, dans le tonic')}<span class="sm">${t('facultatif')}</span></div>
 <div class="mix" role="radiogroup" aria-label="${t('Le café, dans la tasse')}">${[[-1, t('Trop discret')], [0, t('Juste bien')], [1, t('Trop fort')]].map(([v, l]) => `<button class="${mix === v ? 'on' : ''}" data-act="mix" data-v="${v}" role="radio" aria-checked="${mix === v}"><i class="m${v + 1}"></i>${l}</button>`).join('')}</div>
 <button class="card flrow" data-act="tastefull" aria-expanded="${full}"><span class="grow2"><b>${t('J’ai goûté le café avant')}</b><span class="sm">${t('Pour noter acidité, amertume, arômes…')}</span></span>${ic(full ? 'up' : 'down')}</button>` : ''}
-${full ? `<div class="sec">${t('Dégustation')}<span class="sm">${t('facultatif')}</span></div>
+</div>${full ? `<div class="rs-b"><div class="sec">${t('Dégustation')}<span class="sm">${t('facultatif')}</span></div>
 ${TASTE.map(([k, lf]) => {
   const l = t(lf);
   const v = R.taste[k];
   const set = v !== undefined && v !== null;
   return `<div class="taste ${set ? '' : 'unset'}" data-k="${k}"><div class="line"><b>${l}<button class="qhelp" data-act="tastehelp" data-v="${k}" aria-label="${t('C’est quoi, {x} ?', { x: l.toLowerCase() })}">?</button></b><span class="tv">${set ? `<span class="val">${v} / 5</span><button class="ib x" data-act="tclear" data-v="${k}" aria-label="${t('Effacer {x}', { x: l })}">${ic('x')}</button>` : `<span class="sm">${t('non noté')}</span>`}</span></div><input type="range" min="0" max="5" step="1" value="${set ? v : 0}" data-in="t.${k}" aria-label="${l}"></div>`;
-}).join('')}
-${flavorPicker(R)}` : ''}
+}).join('')}</div>` : ''}<div class="rs-c">${full ? flavorPicker(R) : ''}
 <div class="sec">${t('Note globale')}<span class="sm">${t('facultatif')}</span></div>
 <div class="stars" role="radiogroup" aria-label="${t('Note globale')}">${[1, 2, 3, 4, 5].map((n) => `<button class="star ${(R.rating || 0) >= n ? 'on' : ''}" data-act="rate" data-v="${n}" role="radio" aria-checked="${R.rating === n}" aria-label="${tn(n, '{n} étoile', '{n} étoiles')}">★</button>`).join('')}</div>
 ${U.more ? `<label class="fld wide"><span>${t('Note')}</span><textarea rows="2" data-in="r.notes" placeholder="${t('Fruits à noyau bien présents…')}">${E(R.notes)}</textarea></label>` : `<button class="lnk" data-act="more">${t('Ajouter une note')}</button>`}
-<button class="btn big" data-act="savebrew" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button>`;
+<button class="btn big" data-act="savebrew" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('Enregistrer')}</button></div></div>`;
 }
 
 /* ---------- prochaine tasse : visuel du réglage à faire ---------- */
@@ -1245,7 +1265,7 @@ function cafesScreen() {
   return `${topMain(t('Mes cafés'))}
 <div class="bagadd"><button class="btn" data-act="photosrc" data-v="scanphoto" ${U.busy ? 'disabled' : ''}>${ic('camera')}${t('Photographier un paquet')}</button><button class="ib" data-act="newcoffee" aria-label="${t('Ajouter à la main')}">${ic('plus')}</button></div>
 ${d.coffees.length > 6 ? coffeeSearch() : ''}
-${open.map(card).join('') || (U.cq.trim() ? '' : `<div class="card empty"><b>${t('Pas de paquet ouvert')}</b><span class="sm">${t('Prends une étiquette en photo : la fiche se remplit toute seule.')}</span></div>`)}
+${open.length ? `<div class="duo">${open.map(card).join('')}</div>` : (U.cq.trim() ? '' : `<div class="card empty"><b>${t('Pas de paquet ouvert')}</b><span class="sm">${t('Prends une étiquette en photo : la fiche se remplit toute seule.')}</span></div>`)}
 ${U.cq.trim() && !found.length ? `<p class="sm ctr">${t('Aucun café.')}</p>` : ''}
 ${old.length && !U.cq.trim() ? `<button class="chip bagold" data-act="oldcoffees" aria-expanded="${!!U.oldCoffees}">${tn(old.length, '{n} café terminé', '{n} cafés terminés')}</button>` : ''}
 ${showOld ? `<div class="slist">${old.map((c) => `<button class="srow" data-act="editcoffee" data-v="${c.id}"><span class="sr-t"><b>${E(c.name)}</b><span class="sm">${sub(c) || t('terminé')}</span></span>${ic('right')}</button>`).join('')}</div>` : ''}`;
@@ -1384,7 +1404,7 @@ function comptoirScreen() {
 ${gear.length ? `<div class="chips">${gear.map(([k, l]) => `<button class="chip ${C.gear === k ? 'on' : ''}" data-act="samegear" data-v="${k}" aria-pressed="${C.gear === k}">${l}</button>`).join('')}</div>` : ''}`;
   if (searching) {
     const L = C.people;
-    return `${top}${L === null ? `<p class="sm ctr">${t('Chargement…')}</p>` : L.length ? L.map(personCard).join('') : `<div class="card empty"><b>${t('Personne pour l’instant')}</b><span class="sm">${t('Essaie un autre pseudo, un autre moulin ou une autre machine.')}</span></div>`}`;
+    return `${top}${L === null ? `<p class="sm ctr">${t('Chargement…')}</p>` : L.length ? `<div class="duo">${L.map(personCard).join('')}</div>` : `<div class="card empty"><b>${t('Personne pour l’instant')}</b><span class="sm">${t('Essaie un autre pseudo, un autre moulin ou une autre machine.')}</span></div>`}`;
   }
   const rows = C.rows || [];
   const empty = C.only
@@ -1394,7 +1414,7 @@ ${gear.length ? `<div class="chips">${gear.map(([k, l]) => `<button class="chip 
 ${C.spot ? spotCard(C.spot) : ''}
 <div class="chips"><button class="chip ${C.only ? '' : 'on'}" data-act="cptonly" data-v="">${t('Tout le monde')}</button><button class="chip ${C.only ? 'on' : ''}" data-act="cptonly" data-v="1">${t('Mes abonnements')}</button></div>
 ${C.err ? `<div class="card empty"><b>${E(C.err)}</b><button class="chip" data-act="cptreload">${t('Réessayer')}</button></div>` : ''}
-${C.rows ? rows.map((x) => postCard(x)).join('') || (C.err ? '' : empty) : C.err ? '' : `<p class="sm ctr">${t('Chargement…')}</p>`}
+${C.rows ? (rows.length ? `<div class="duo">${rows.map((x) => postCard(x)).join('')}</div>` : '') || (C.err ? '' : empty) : C.err ? '' : `<p class="sm ctr">${t('Chargement…')}</p>`}
 ${C.more ? `<button class="chip bagold" data-act="cptmore" ${C.loading ? 'disabled' : ''}>${t('Voir plus')}</button>` : ''}`;
 }
 const sheetWrap = (label, body) => `<div class="scrim" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${label}"><span class="grab"></span>${body}</div>`;
@@ -1942,16 +1962,14 @@ function history() {
     .join('');
   const avg = scope === 'coffee' ? tasteAverage(list) : { n: 0 };
   const prof = avg.n && ratedCount(avg.values) >= 3 ? `<div class="card radarc">${radar([{ values: avg.values, cls: 'avg' }], t('Profil moyen'))}<div class="legend"><span class="avg">${tn(avg.n, 'Profil moyen · {n} tasse notée', 'Profil moyen · {n} tasses notées')}</span></div></div>` : '';
+  const cards = [scope === 'coffee' && coffee && !H.best && !H.cmp && !H.milk ? evoCard(coffee) : '', H.cmp ? '' : prof, scope === 'coffee' && !H.cmp ? flavorCard(list) : ''].join('');
   return `${topMain(t('Historique'), `<button class="ib" data-act="go" data-v="stats" aria-label="${t('Statistiques')}">${ic('chart')}</button>`)}
 ${scope === 'coffee' && coffee ? `<span class="sm hcoffee">${E(coffee.name)}</span>` : ''}
 <label class="search">${ic('search')}<input type="search" data-in="hq.q" value="${E(H.q)}" placeholder="${t('Café, torréfacteur, pays, arôme…')}" aria-label="${t('Rechercher')}" autocomplete="off"></label>
 ${usedMethods.length > 1 ? `<div class="chips"><button class="chip ${H.method ? '' : 'on'}" data-act="hmethod" data-v="">${t('Toutes les méthodes')}</button>${usedMethods.map((m) => `<button class="chip ${H.method === m.id ? 'on' : ''}" data-act="hmethod" data-v="${m.id}">${E(mName(m))}</button>`).join('')}</div>` : ''}
 <div class="chips"><button class="chip ${scope === 'coffee' ? 'on' : ''}" data-act="hscope" data-v="coffee" ${searching ? 'disabled' : ''}>${t('Ce café')}</button><button class="chip ${scope === 'all' ? 'on' : ''}" data-act="hscope" data-v="all">${t('Tous les cafés')}</button><button class="chip ${H.best ? 'on' : ''}" data-act="hbest">★ ${t('Les meilleures')}</button>${H.milk || d.brews.some((b) => isMilky(b.params)) ? `<button class="chip ${H.milk ? 'on' : ''}" data-act="hmilk">${t('Avec lait ou tonic')}</button>` : ''}<button class="chip ${H.cmp ? 'on' : ''}" data-act="cmpmode">${t('Comparer')}</button>${many ? `<span class="vsep"></span><button class="chip ${U.hist.who === 'me' ? 'on' : ''}" data-act="hwho" data-v="me">${t('Moi')}</button><button class="chip ${U.hist.who === 'all' ? 'on' : ''}" data-act="hwho" data-v="all">${t('Foyer')}</button>` : ''}</div>
 ${H.cmp ? `<div class="note">${t(H.cmp.length ? 'Touche une deuxième tasse.' : 'Touche les deux tasses à comparer.')}</div>` : ''}
-${scope === 'coffee' && coffee && !H.best && !H.cmp && !H.milk ? evoCard(coffee) : ''}
-${H.cmp ? '' : prof}
-${scope === 'coffee' && !H.cmp ? flavorCard(list) : ''}
-${rows || (searching || H.milk || H.method ? `<div class="card empty"><b>${t('Aucune tasse ne correspond')}</b><span class="sm">${t('Essaie un autre mot, ou une autre méthode.')}</span></div>` : `<div class="card empty"><b>${t('Pas encore de tasse')}</b><span class="sm">${t('Chaque tasse enregistrée apparaît ici.')}</span></div>`)}`;
+<div class="hs">${cards ? `<div class="hs-c">${cards}</div>` : ''}<div class="hs-l">${rows || (searching || H.milk || H.method ? `<div class="card empty"><b>${t('Aucune tasse ne correspond')}</b><span class="sm">${t('Essaie un autre mot, ou une autre méthode.')}</span></div>` : `<div class="card empty"><b>${t('Pas encore de tasse')}</b><span class="sm">${t('Chaque tasse enregistrée apparaît ici.')}</span></div>`)}</div></div>`;
 }
 
 /* ---------- réglages ---------- */
@@ -1994,7 +2012,7 @@ ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share"
     }[page];
     return `${topBack(t(SET_PAGES[page] || 'Réglages'))}${body ? body() : ''}`;
   }
-  const ref = setup ? pumpRef(setup.id) : null;
+  const ref = setup ? pumpRef(setup.id, d.pumps) : null;
   const measure = [t(MEASURE_MODES[measureMode()].label), ref && pumpAutoOn() ? t('pompe enregistrée') : ''].filter(Boolean).join(' · ');
   const n = d.people.length;
   const row = (page, icon, value) => `<button class="srow" data-act="go" data-v="set-${page}">${`<span class="stile">${ic(icon)}</span>`}<span class="sr-t"><b>${t(SET_PAGES[page])}</b>${value ? `<span class="sm">${E(value)}</span>` : ''}</span>${ic('right')}</button>`;
@@ -2002,12 +2020,12 @@ ${data.isOwner() ? `<label class="chk"><input type="checkbox" data-in="hh.share"
   return `${topMain(t('Réglages'))}
 <button class="sprofile" data-act="go" data-v="set-compte"><span class="who me">${E((myName() || '?')[0].toUpperCase())}</span><span class="sr-t"><b>${E(myName() || t('sans prénom'))}</b><span class="sm">${E([d.household?.name, tn(n, '{n} membre', '{n} membres'), langPref() ? LANGS[langPref()] : ''].filter(Boolean).join(' · '))}</span></span>${ic('right')}</button>
 ${supa.isWeb() ? webCard() : ''}
-${group(t('Mon café'), [row('postes', 'home', setup ? [setup.name, setup.machine, setup.grinder].filter(Boolean).join(' · ') : ''), row('mesure', 'clock', measure)])}
+<div class="sgs">${group(t('Mon café'), [row('postes', 'home', setup ? [setup.name, setup.machine, setup.grinder].filter(Boolean).join(' · ') : ''), row('mesure', 'clock', measure)])}
 ${group(t('Partage'), [row('comptoir', 'cup', U.cpt.me ? U.cpt.me.handle : t('Pour publier tes tasses au comptoir')), row('foyer', 'users', [tn(n, '{n} membre', '{n} membres'), t('code d’invitation')].join(' · ')), row('communaute', 'globe', d.household?.share_community ? t('Partage des réglages activé') : t('Partage des réglages désactivé')), row('recette', 'share', t('Coller un lien ou un code'))])}
-${group(t('Sur ce téléphone'), [notificationsAvailable() ? row('rappels', 'bell', remindersOn() ? t('Activés') : t('Désactivés')) : '', row('langue', 'lang', langPref() ? LANGS[langPref()] : t('Automatique'))])}
+${group(t('Sur cet appareil'), [notificationsAvailable() ? row('rappels', 'bell', remindersOn() ? t('Activés') : t('Désactivés')) : '', row('langue', 'lang', langPref() ? LANGS[langPref()] : t('Automatique'))])}
 ${group(t('Mes données'), [row('exports', 'download', t('Carnet PDF, tasses et cafés en CSV')), row('donnees', 'shield', t('Sauvegarde, restauration, suppression'))])}
 ${U.cpt.admin ? adminGroup(row) : ''}
-${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : Coffeegeny se met à jour toute seule.')}</span><button class="lnk" data-act="opennews">${t('Voir les nouveautés')}</button><button class="lnk" data-act="demo" data-v="settings">${t('Revoir la démo')}</button>${credits()}`)}
+${card('info', `Coffeegeny ${E(VERSION)}`, `<span class="sm">${t('Pas de mise à jour à installer : Coffeegeny se met à jour toute seule.')}</span><button class="lnk" data-act="opennews">${t('Voir les nouveautés')}</button><button class="lnk" data-act="demo" data-v="settings">${t('Revoir la démo')}</button>${credits()}`)}</div>
 <p class="sm ctr">Coffeegeny by GenyusLabs</p>`;
 }
 // Nouveautés : après une mise à jour (versions pas encore vues) ou à la demande (toutes).
@@ -2269,7 +2287,8 @@ ${F.id && data.canDelete(F) ? `<button class="btn dng" data-act="delsetup">${ic(
 /* ---------- statistiques et bilan ---------- */
 function statsScreen() {
   const d = D();
-  const S = (U.stats ||= { period: 'year', who: 'all' });
+  // En janvier, l'année est encore presque vide : on ouvre sur les 30 derniers jours.
+  const S = (U.stats ||= { period: new Date().getMonth() ? 'year' : '30', who: 'all' });
   const now = new Date();
   const from = S.period === '30' ? new Date(+now - 30 * 86400000) : S.period === 'year' ? new Date(now.getFullYear(), 0, 1) : null;
   const st = computeStats(d, { from, who: S.who === 'me' ? me() : 'all' });
@@ -3023,9 +3042,10 @@ const ACT = {
     if (mode === 'photo') return readScale(true, v === 'gallery');
     if (m.clock && mode === 'chrono') {
       go('chrono');
-      const ref = m.clock === 'time' && (m.base || m.id) === 'm-espresso' && pumpAutoOn() ? pumpRef(setup?.id) : null;
+      const ref = m.clock === 'time' && (m.base || m.id) === 'm-espresso' && pumpAutoOn() ? pumpRef(setup?.id, D().pumps) : null;
       if (ref) {
         U.run.pump = true;
+        U.run.borrowed = ref.borrowed;
         startPump(ref);
       } else startClock();
     } else go('result');
@@ -3207,7 +3227,8 @@ const ACT = {
         }
       });
       if (U.pumpRec !== P) return;
-      savePumpRef(setup.id, ref);
+      data.savePump(setup.id, ref);
+      if (U.run) U.run.pumpMiss = false;
       setPumpAuto(true);
       P.phase = 'done';
       P.weak = ref.quality < MIN_QUALITY;
@@ -3235,13 +3256,16 @@ const ACT = {
     U.pumpRec = null;
     U.sheet = '';
   },
-  pumpforget: () => {
-    forgetPumpRef(currentSetup()?.id);
+  pumpforget: async () => {
+    const id = currentSetup()?.id;
+    if (!(await ask(t('Oublier le bruit de la pompe ? Il sera oublié sur tous tes appareils.'), t('Oublier'), true))) return;
+    await data.forgetPump(id);
     flash(t('Empreinte de la pompe oubliée'));
   },
   manualstart: () => {
     stopPump();
     U.run.pump = false;
+    U.run.pumpMiss = U.run.borrowed; // l'empreinte d'un autre appareil n'a pas suffi : on propose la sienne
     startClock();
   },
   stop: () => {
