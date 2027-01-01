@@ -76,5 +76,9 @@ details p{padding-bottom:20px}
 .foot{border-top:1px solid var(--line)}
 .foot div{max-width:1160px;margin:0 auto;padding:20px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px;font-size:15px;color:var(--muted)}
 .foot a{display:flex;align-items:center;min-height:44px}
+.foot .me{padding-bottom:0}
+.foot .me b{color:var(--text);font-size:17px}
+.foot .me nav{display:flex;flex-wrap:wrap;gap:0 24px}
+.foot .me a{font-weight:650;color:var(--brand)}
 @media (max-width:640px){.duo>div,.faq>div,.faq h2,.why>div,.say{flex-basis:100%}.why .cta{width:100%}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

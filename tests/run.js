@@ -1070,7 +1070,9 @@ t('page de présentation : français et anglais au même niveau', () => {
   const [a, b] = [read('index.html'), read('en/index.html')];
   const shape = (h) => (h.match(/<(section|details|h1|h2|h3|dt|li|img|button)\b/g) || []).join('');
   assert.equal(shape(a), shape(b));
-  for (const h of [a, b]) assert.ok(!/https?:\/\/(?!yanngeny\.github\.io)/.test(h), 'rien n’est chargé ailleurs');
+  for (const h of [a, b]) assert.ok(!/https?:\/\/(?!yanngeny\.github\.io)/.test(h.replace(/<a href="https:[^"]*"/g, '')), 'rien n’est chargé ailleurs (les liens à toucher sont permis)');
+  const social = (h) => (h.match(/rel="me noopener">[^<]+/g) || []).join();
+  assert.ok(social(a) && social(a) === social(b), 'mêmes réseaux dans les deux langues');
   assert.ok(!/[«»]|[^&]\b(ton|tasse|réglage)\b/.test(b.replace(/Français/g, '')), 'français oublié dans la page anglaise');
 });
 
