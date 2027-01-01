@@ -32,6 +32,7 @@ import { mountGoogle } from './google.js';
 import { installOffer, installState, saveInstallState, isStandalone, installTarget } from './install.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
 import { parseScale, MEASURE_MODES } from './scale.js';
+import { initAwake, syncAwake, canStayOn, stayOn, setStayOn } from './awake.js';
 import { listen, pumpDetector, pumpRef, pumpAutoOn, setPumpAuto, micAsks, recordPump, pumpScore, MIN_QUALITY } from './pump.js';
 import { SECTIONS as PRIVACY, UPDATED as PRIVACY_DATE, CONTACT } from './privacy.js';
 import { VERSION, REPO } from './version.js';
@@ -62,7 +63,6 @@ const U = {
 let root;
 let flashT;
 let tick;
-let wake;
 let news = pendingNews(); // nouveautés à montrer (mise à jour depuis la dernière ouverture)
 let pumpOff = null; // arrêt de l'écoute du micro (chrono au bruit de la pompe)
 
@@ -1013,10 +1013,7 @@ function startClock(at = Date.now()) {
     const coffee = find('coffees', R0.coffeeId)?.name || 'Coffeegeny';
     scheduleSteps(R0.steps.filter((x) => x.at >= 3).map((x) => ({ at: R0.started + x.at * 1000, title: stepLabel(x), body: coffee })));
   }
-  navigator.wakeLock
-    ?.request('screen')
-    .then((w) => (wake = w))
-    .catch(() => {});
+  syncAwake();
 }
 // Chrono au bruit de la pompe : on écoute dès l'écran du chrono ; la pompe démarre → le chrono part (à l'instant
 // où elle a démarré), elle s'arrête → le chrono s'arrête et on passe au résultat. Une purge trop courte est oubliée.
@@ -1067,8 +1064,7 @@ function stopClock() {
     U.run.elapsed = elapsedT();
     U.run.started = 0;
   }
-  wake?.release?.().catch?.(() => {});
-  wake = null;
+  syncAwake();
 }
 
 /* ---------- résultat ---------- */
@@ -2053,7 +2049,8 @@ function measurePage(setup) {
     .join('');
   return `<div class="sgroup"><span class="sg-t">${t('Comment je mesure')}</span>${opts}</div>
 ${setup ? `<div class="sgroup"><span class="sg-t">${t('Chrono auto · espresso')}</span><div class="card col">${pumpCard(setup)}</div></div>` : ''}
-<div class="sgroup"><span class="sg-t">${t('Minuteur guidé')}</span><div class="card col"><label class="chk"><input type="checkbox" data-in="x.sound" ${soundOn() ? 'checked' : ''}> ${t('Bip et vibration à chaque étape du minuteur')}</label></div></div>`;
+<div class="sgroup"><span class="sg-t">${t('Minuteur guidé')}</span><div class="card col"><label class="chk"><input type="checkbox" data-in="x.sound" ${soundOn() ? 'checked' : ''}> ${t('Bip et vibration à chaque étape du minuteur')}</label></div></div>${canStayOn() ? `
+<div class="sgroup"><span class="sg-t">${t('Écran')}</span><div class="card col"><label class="chk"><input type="checkbox" data-in="x.stayon" ${stayOn() ? 'checked' : ''}> ${t('Garder l’écran allumé pendant toute la préparation')}</label><span class="sm">${t('De l’écran du matin jusqu’au conseil après ta tasse, sur cet appareil. Sans toucher l’écran pendant 10 minutes, la veille normale revient. Pendant le chrono, l’écran reste toujours allumé.')}${micAsks() ? ` ${t('Il faut iOS ou iPadOS 18.4 au minimum.')}` : ''}</span></div></div>` : ''}`;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -2489,6 +2486,7 @@ function render() {
   } finally {
     rendering = false;
   }
+  syncAwake();
 }
 let viewOf = () => ''; // contenu d'un écran de la barre, pour l'aperçu pendant un glissement
 function renderNow() {
@@ -4251,6 +4249,10 @@ async function onChange(el) {
     U.importText = el.value;
     return;
   }
+  if (k === 'x.stayon') {
+    setStayOn(el.checked);
+    return syncAwake();
+  }
   if (k === 'x.pumpauto') {
     setPumpAuto(el.checked);
     return flash(el.checked ? t('Chrono auto activé') : t('Chrono auto désactivé'));
@@ -4402,6 +4404,7 @@ export function init(el) {
   });
   refreshNotif();
   document.addEventListener('visibilitychange', () => !document.hidden && (refreshNotif(), U.sos?.length && loadSos(), D().profile?.household_id && checkNews()));
+  initAwake(() => ({ screen: U.screen, running: U.screen === 'chrono' && !!U.run?.started }));
   window.__coffeegenyQuiet = quiet;
   initSwipe(el);
   window.addEventListener('popstate', onPop);

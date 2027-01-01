@@ -596,6 +596,55 @@ await scenario('iPhone et iPad : le micro n’est demandé que si on le choisit'
   check(/En attente de la pompe/.test(await text(p, '.chrono')) && (await p.evaluate(() => window.__mic)) > 0, 'écoute une fois choisie');
 }, { userAgent: IPHONE });
 
+await scenario('écran gardé allumé : toujours au chrono, et toute la préparation si on le choisit', async (p) => {
+  const on = async () => {
+    await p.waitForTimeout(60);
+    return p.evaluate(() => window.__locks.filter((l) => !l.off).length);
+  };
+  const cup = async (v) => {
+    await p.click('[data-act="launch"]');
+    await p.clock.runFor(15 * 60000);
+    check((await on()) === 1, 'chrono : allumé, même longtemps');
+    // Autre appli puis retour : le navigateur a lâché le verrou, l'appli le reprend.
+    await p.evaluate(() => window.__locks.forEach((l) => l.drop()));
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    check((await on()) === 1, 'repris au retour dans l’appli');
+    await p.click('[data-act="stop"]');
+    await p.clock.runFor(300);
+    check((await on()) === v, `notation : ${v}`);
+    await p.click('[data-act="savebrew"]');
+    await p.clock.runFor(1500);
+    check((await on()) === v, `conseil : ${v}`);
+    await p.click('[data-act="applyadv"], [data-act="validate"], [data-act="finish"]');
+    await p.clock.runFor(1500);
+  };
+  check((await on()) === 0, 'matin : veille normale par défaut');
+  await cup(0);
+  await settingsPage(p, 'mesure');
+  await p.check('[data-in="x.stayon"]');
+  check((await on()) === 0, 'réglages : pas concernés');
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  await p.click('.tabbar [data-v="matin"]');
+  await p.clock.runFor(300);
+  check((await on()) === 1, 'matin : allumé');
+  await p.clock.runFor(11 * 60000);
+  check((await on()) === 0, 'oubliée 10 minutes : la veille revient');
+  await p.click('.seg .on');
+  check((await on()) === 1, 'un toucher la rallume');
+  await cup(1);
+}, {
+  init: `window.__locks = [];
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => {
+      const l = new EventTarget();
+      l.off = false;
+      l.drop = () => { if (!l.off) { l.off = true; l.dispatchEvent(new Event('release')); } };
+      l.release = async () => l.drop();
+      window.__locks.push(l);
+      return l;
+    } } });`,
+});
+
 await scenario('tablette : menu à gauche en paysage, en bas en portrait, rien qui déborde', async (p) => {
   const box = (q) => p.locator(q).first().boundingBox();
   const over = () => p.evaluate(() => document.querySelector('.screen').scrollWidth - document.querySelector('.screen').clientWidth + document.documentElement.scrollWidth - innerWidth);

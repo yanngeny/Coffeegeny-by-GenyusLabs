@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.55.0',
+    fr: { title: 'l’écran reste allumé', notes: ['Dans Réglages › Mesure et chrono, tu peux garder l’écran allumé pendant toute la préparation : de l’écran du matin jusqu’au conseil après ta tasse. À choisir sur chaque appareil.', 'Pendant le chrono, l’écran ne s’éteint plus en attendant le bruit de la pompe, ni quand tu reviens d’une autre appli.'] },
+    en: { title: 'the screen stays on', notes: ['In Settings › Measuring and timer, you can keep the screen on while you make your coffee: from the morning screen to the advice after your cup. Choose it on each device.', 'On the timer, the screen no longer turns off while waiting for the pump’s sound, or when you come back from another app.'] },
+  },
+  {
     v: '2.54.1',
     fr: { title: 'plus de demande de micro sur iPhone et iPad', notes: ['Sur iPhone et iPad, le chrono ne demande plus l’accès au micro : il démarre quand tu touches Lancer. Pour qu’il suive le bruit de la pompe, coche l’option dans Réglages › Mesure et chrono ; l’appareil redemandera alors l’accès à chaque tasse.'] },
     en: { title: 'no more microphone request on iPhone and iPad', notes: ['On iPhone and iPad, the timer no longer asks for the microphone: it starts when you tap Start. To have it follow the pump’s sound, tick the option in Settings › Measuring and timer; the device will then ask for access with every cup.'] },
