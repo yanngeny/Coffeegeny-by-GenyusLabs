@@ -32,6 +32,7 @@ import { mountGoogle } from './google.js';
 import { installOffer, installState, saveInstallState, isStandalone, installTarget } from './install.js';
 import { parseLabel, LABEL_KEYS } from './label.js';
 import { parseScale, MEASURE_MODES } from './scale.js';
+import { CARE, CARE_LATER, hasCare, careOf, careCount, careDue, careRate, careFrom } from './care.js';
 import { initAwake, syncAwake, canStayOn, stayOn, setStayOn } from './awake.js';
 import { listen, pumpDetector, pumpRef, pumpAutoOn, setPumpAuto, micAsks, recordPump, pumpScore, MIN_QUALITY } from './pump.js';
 import { SECTIONS as PRIVACY, UPDATED as PRIVACY_DATE, CONTACT } from './privacy.js';
@@ -190,6 +191,61 @@ function vagueRow(setup) {
   const x = names.find((v) => U.vague.some((y) => sameGear(y.name, v)));
   return x ? `<button class="card flrow" data-act="editsetup" data-v="${setup.id}"><span class="grow2"><b>${nb(t('Quel est le modèle exact de ton matériel {x} ?', { x: E(x) }))}</b><span class="sm">${t('Pour des conseils de mouture plus justes')}</span></span>${ic('right')}</button>` : '';
 }
+/* ---------- entretien de la machine ---------- */
+const careName = (kind) => (kind === 'group' ? t('Nettoyage du groupe') : t('Détartrage'));
+function careRow(setup) {
+  const c = setup && careDue(setup, D().brews, localDay(new Date()));
+  return c ? `<button class="card flrow careb" data-act="care" data-v="${setup.id}|${c.kind}">${ic('drop')}<span class="grow2"><b>${c.kind === 'group' ? t('Groupe à nettoyer') : t('Machine à détartrer')}</b><span class="sm">${tn(c.n, '{n} tasse depuis la dernière fois', '{n} tasses depuis la dernière fois')}</span></span>${ic('right')}</button>` : '';
+}
+// Réglages › Postes café : où on en est, par poste.
+function careCard() {
+  const L = D().setups.filter(hasCare);
+  if (!L.length) return '';
+  const line = (s, kind) => {
+    const c = careOf(s, kind);
+    const n = c.on ? careCount(s, kind, D().brews) : 0;
+    return `<button class="carel" data-act="careedit" data-v="${s.id}|${kind}"><span class="grow2"><span class="caret"><b>${careName(kind)}</b><span class="sm">${c.on ? t('{n} sur {m}', { n, m: c.every }) : c.on === null ? t('À régler') : t('Pas de rappel')}</span></span>${c.on ? `<span class="careg"><i style="width:${Math.min(100, (n / c.every) * 100)}%"></i></span>` : ''}</span>${ic('right')}</button>`;
+  };
+  return `<div class="card col"><div class="stitle">${ic('drop')}${t('Entretien')}</div><span class="sm">${t('Un rappel sur l’écran du matin, selon le nombre d’espressos du foyer.')}</span>${L.map((s) => `${L.length > 1 || s.machine ? `<span class="sm caren">${E(L.length > 1 ? [s.name, s.machine].filter(Boolean).join(' · ') : s.machine)}</span>` : ''}${line(s, 'group')}${line(s, 'scale')}`).join('')}</div>`;
+}
+// Le rappel, touché : c'est fait, plus tard, ou changer la fréquence.
+function careSheet() {
+  const { id, kind } = U.care;
+  const s = find('setups', id);
+  if (!s) return '';
+  const n = careCount(s, kind, D().brews);
+  const d = new Date(careOf(s, kind).from).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }).replace(/^1 (?=\D)/, locale().startsWith('fr') ? '1er ' : '1 ');
+  const since = tn(n, '{n} tasse depuis le {d}.', '{n} tasses depuis le {d}.', { d });
+  const title = kind === 'group' ? t('Nettoyer le groupe') : t('Détartrer la machine');
+  return sheetWrap(title, `<h2>${title}</h2>
+<div>${since} ${kind === 'group' ? t('Un passage au filtre aveugle avec un détergent enlève les vieilles huiles de café, qui donnent un goût rance.') : t('Le calcaire gêne la chauffe et le passage de l’eau, et il finit par se sentir dans la tasse.')}</div>
+<div class="sm">${kind === 'group' ? t('Pour la dose et le nombre de passages, suis la notice de ta machine et celle du produit.') : t('Certaines machines ne se détartrent pas soi-même, surtout à double chaudière. Suis la notice de la tienne et celle du produit.')}</div>
+<button class="btn big" data-act="caredone" ${U.busy ? 'disabled' : ''}>${ic('check')}${t('C’est fait')}</button><button class="btn sec" data-act="carelater" ${U.busy ? 'disabled' : ''}>${t('Plus tard, dans {n} tasses', { n: CARE_LATER })}</button>
+<button class="lnk" data-act="careedit" data-v="${id}|${kind}">${t('Changer la fréquence')}</button>`);
+}
+// À son rythme, tous les combien ça tombe.
+function careEvery(s, every) {
+  const r = careRate(s, D().brews);
+  if (!r) return '';
+  const days = every / r;
+  return days < 11 ? tn(Math.max(1, Math.round(days)), 'à ton rythme, environ chaque jour', 'à ton rythme, environ tous les {n} jours') : days < 60 ? t('à ton rythme, environ toutes les {n} semaines', { n: Math.max(2, Math.round(days / 7)) }) : t('à ton rythme, environ tous les {n} mois', { n: Math.round(days / 30) });
+}
+function careForm() {
+  const F = U.form;
+  const s = F?.care && find('setups', F.id);
+  if (!s) return '';
+  const g = F.care === 'group';
+  const opt = (v, l) => `<button class="chip ${F.on === v ? 'on' : ''}" data-act="careon" data-v="${v}" aria-pressed="${F.on === v}">${l}</button>`;
+  const show = g ? F.on === true : F.on !== false;
+  return sheetWrap(careName(F.care), `<h2>${careName(F.care)}</h2>
+${g ? `<b>${nb(t('Ta machine se nettoie avec un filtre aveugle ?'))}</b><div class="chips">${opt(true, t('Oui'))}${opt(false, t('Non'))}${opt(null, t('Je ne sais pas'))}</div><div class="sm">${F.on === null ? t('C’est le « backflush » : cherche ce mot, ou « filtre aveugle », dans la notice. En attendant, pas de rappel.') : t('C’est le « backflush ». Toutes les machines ne le permettent pas : en cas de doute, regarde la notice.')}</div>` : `<label class="chk"><input type="checkbox" data-in="x.careoff" ${F.on === false ? 'checked' : ''}> ${t('Pas de rappel : ma machine me prévient toute seule')}</label>`}
+${show ? `<div class="card step"><span class="lbl">${t('Me le rappeler toutes les')}</span><div class="stepr"><button class="sb" data-act="carestep" data-v="-1" aria-label="${t('Moins')}">−</button><b>${t('{n} tasses', { n: F.every })}</b><button class="sb" data-act="carestep" data-v="1" aria-label="${t('Plus')}">+</button></div><span class="lbl">${careEvery(s, F.every)}</span></div>
+${g ? '' : `<div>${t('Eau calcaire : plus souvent. Eau filtrée ou douce : moins souvent.')}</div><div class="sm">${t('Certaines machines ne se détartrent pas soi-même, surtout à double chaudière. Vérifie la notice avant la première fois.')}</div>`}
+${dateField(t('Dernière fois'), 'cf.last', F.last, 'past', true)}${F.last ? '' : `<span class="sm">${t('Sans date, on compte à partir d’aujourd’hui.')}</span>`}` : ''}
+<button class="btn big" data-act="caresave" ${U.busy || (g && F.on === undefined) ? 'disabled' : ''}>${t('Enregistrer')}</button>`);
+}
+// Enregistre une partie de l'entretien d'un poste sans toucher au reste.
+const saveCare = (s, kind, part, seen) => data.save('setups', { id: s.id, care: { ...s.care, ...(seen ? { seen } : {}), [kind]: { ...careOf(s, kind), ...part } } });
 function wantOthers(coffee, setup) {
   if (coffee.id in U.others) return;
   U.others[coffee.id] = null;
@@ -779,7 +835,7 @@ function matin() {
     const day = U.doseToday ? scaleParams(m, r.params, U.doseToday) : r.params;
     const adj = dayGrind(r, coffee, setup);
     const sub = [num(r.params.grind) !== null ? `${E(grinderName(setup))} <b>${fr(adj ? adj.grind : num(r.params.grind), 2)}</b>${adj ? ` <span class="sm">(${t('recette')} ${fr(num(r.params.grind), 2)})</span>` : ''}` : '', m.clock === 'time' && tgt ? `${t('cible')} <b>${tgt[0]}–${tgt[1]} s</b>` : '', m.clock === 'steep' && r.params.steep ? `${t('infusion')} <b>${fmtTime(r.params.steep)}</b>` : ''].filter(Boolean).join(' · ');
-    body = `${recs.length > 1 || true ? `<div class="seg" role="tablist" aria-label="${t('Recette')}">${recs.map((x) => `<button role="tab" class="${x.id === r.id ? 'on' : ''}" data-act="pickrecipe" data-v="${x.id}">${E(tabLabel(x, recs))}</button>`).join('')}<button class="segadd" data-act="newrecipe" aria-label="${t('Nouvelle recette')}">${ic('plus')}</button></div>` : ''}
+    body = `${recs.length > 1 || true ? `<div class="seg" role="tablist" aria-label="${t('Recette')}">${recs.map((x) => `<button role="tab" class="${x.id === r.id ? 'on' : ''}" data-act="pickrecipe" data-v="${x.id}">${E(tabLabel(x, recs))}</button>`).join('')}<button class="segadd" data-act="newrecipe" aria-label="${t('Nouvelle recette')}">${ic('plus')}</button></div>` : ''}${vagueRow(setup) ? '' : careRow(setup)}
 <div class="recipe-big"><button class="big" ${num(r.params.dose) > 0 ? `data-act="sheet" data-v="dose" aria-label="${t('Dose du jour')}"` : `data-act="editrecipe" data-v="${r.id}"`}>${E(headline(m, day) || mName(m))}</button>${drinkLine(m, day) ? `<button class="drk" data-act="editrecipe" data-v="${r.id}">${E(drinkLine(m, day))}</button>` : ''}<button class="sub" data-act="editrecipe" data-v="${r.id}" aria-label="${t('Modifier la recette')}"><span>${sub || E(mName(m))}</span>${ic('edit')}</button>${adj ? `<span class="hint sm">${dayGrindNote(adj)}</span>` : ''}${U.doseToday ? `<button class="chip on" data-act="sheet" data-v="dose">${t('Dose : {g} g', { g: fr(U.doseToday) })} · ${t('aujourd’hui')}</button>` : ''}</div>`;
   } else {
     const methods = setupMethods(setup);
@@ -1981,7 +2037,7 @@ function settings() {
   if (page) {
     const body = {
       compte: () => card('user', t('Mon compte'), `${field(t('Prénom'), 'p.name', myName(), { wide: true })}<span class="sm">${E(d.user?.email || '')}</span><button class="chip" data-act="signout">${t('Se déconnecter')}</button>`),
-      postes: () => card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.grinder_builtin ? `${s.machine} (${t('moulin intégré')})` : s.machine, s.grinder_builtin ? '' : s.grinder, s.basket, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`),
+      postes: () => card('home', t('Postes café'), `${d.setups.map((s) => `<div class="row"><button class="radio ${setup?.id === s.id ? 'on' : ''}" data-act="picksetup" data-v="${s.id}" aria-label="${t('Poste actif : {name}', { name: E(s.name) })}"></button><span class="grow2"><span class="t1">${E(s.name)}</span><span class="sm">${E([s.grinder_builtin ? `${s.machine} (${t('moulin intégré')})` : s.machine, s.grinder_builtin ? '' : s.grinder, s.basket, setupMethods(s).map(mName).join(', ')].filter(Boolean).join(' · '))}</span></span><button class="ib" data-act="editsetup" data-v="${s.id}" aria-label="${t('Modifier {name}', { name: E(s.name) })}">${ic('edit')}</button></div>`).join('')}<button class="chip" data-act="newsetup">${ic('plus')}${t('Nouveau poste')}</button>`) + careCard(),
       comptoir: pseudoPage,
       avant: () => adminPage(spotPage),
       signal: () => adminPage(reportsPage),
@@ -2542,7 +2598,7 @@ function renderNow() {
   // Recherche en direct : on garde le champ actif et la position du curseur d'un rendu à l'autre.
   const ae = document.activeElement;
   const focus = ae?.dataset?.in && root.contains(ae) ? { k: ae.dataset.in, pos: ae.selectionStart } : null;
-  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'wheel' ? wheelSheet() : U.sheet === 'others' ? othersSheet() : U.sheet === 'gearask' ? gearAskSheet() : U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : ''}${U.twin ? twinSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
+  root.innerHTML = `<main class="screen s-${U.screen}${slide ? ` in-${slide}` : ''}" data-s="${U.screen}">${html}</main>${tabBar()}${U.sheet === 'wheel' ? wheelSheet() : U.sheet === 'others' ? othersSheet() : U.sheet === 'gearask' ? gearAskSheet() : U.sheet === 'coffees' ? coffeesSheet() : U.sheet === 'dose' ? doseSheet() : U.sheet === 'share' ? shareSheet() : U.sheet === 'install' ? installSheet() : U.sheet === 'news' ? newsSheet() : U.sheet === 'link' ? linkSheet() : U.sheet === 'spotcoffee' ? spotCoffeeSheet() : U.sheet === 'spotweek' ? spotWeekSheet() : U.sheet === 'who' ? whoSheet() : U.sheet === 'cafe' ? cafeSheet() : U.sheet === 'sos' ? sosSheet() : U.sheet === 'sosin' ? sosInbox() : U.sheet === 'postmenu' ? postMenuSheet() : U.sheet === 'pseudo' ? pseudoSheet() : U.sheet === 'pubask' ? pubAskSheet() : U.sheet === 'week' ? weekSheet() : U.sheet === 'notif' ? notifSheet() : U.sheet === 'src' ? sourceSheet() : U.sheet === 'tastehelp' ? tasteHelpSheet() : U.sheet === 'help' ? helpSheet() : U.sheet === 'pump' ? pumpSheet() : U.sheet === 'care' ? careSheet() : U.sheet === 'careform' ? careForm() : ''}${U.twin ? twinSheet() : ''}${U.cal ? calSheet() : ''}${U.ask ? askSheet() : ''}${U.flash ? `<div class="toast" role="status">${E(U.flash)}</div>` : ''}`;
   slide = '';
   syncBack();
   if (U.screen === 'auth' && !U.busy) mountGoogle(root.querySelector('.gslot'), googleToken, googleClick);
@@ -3915,6 +3971,52 @@ const ACT = {
     });
   },
 
+  // entretien
+  care: (v) => {
+    const [id, kind] = v.split('|');
+    U.care = { id, kind };
+    U.sheet = 'care';
+  },
+  careedit: (v) => {
+    const [id, kind] = v.split('|');
+    const s = find('setups', id);
+    const c = careOf(s, kind);
+    // Jamais réglé : le groupe attend une réponse, le détartrage est proposé allumé.
+    U.form = { care: kind, id, on: s.care?.[kind] ? c.on : kind === 'group' ? undefined : true, every: c.every, last: c.from ? localDay(new Date(c.from)) : '' };
+    U.sheet = 'careform';
+  },
+  careon: (v) => (U.form.on = v === 'true' ? true : v === 'false' ? false : null),
+  carestep: (v) => {
+    const { step, min, max } = CARE[U.form.care];
+    U.form.every = Math.min(max, Math.max(min, U.form.every + +v * step));
+  },
+  caresave: () =>
+    busy(async () => {
+      const F = U.form;
+      const s = find('setups', F.id);
+      const old = careOf(s, F.care);
+      const today = localDay(new Date());
+      const same = old.from && F.last === localDay(new Date(old.from)); // date inchangée : on garde l'heure exacte
+      // « Je ne sais pas » est une réponse : gardée à part de « jamais réglé », sans rappel.
+      await saveCare(s, F.care, { on: F.on, every: F.every, from: F.on ? (same ? old.from : careFrom(F.last, today)) : old.from, snooze: same && old.every === F.every ? old.snooze : 0 });
+      U.sheet = '';
+      U.form = null;
+      flash(t('Entretien enregistré'));
+    }),
+  caredone: () =>
+    busy(async () => {
+      const s = find('setups', U.care.id);
+      await saveCare(s, U.care.kind, { from: new Date().toISOString(), snooze: 0 }, localDay(new Date()));
+      U.sheet = '';
+      flash(t('C’est noté, le compteur repart à zéro'));
+    }),
+  carelater: () =>
+    busy(async () => {
+      const s = find('setups', U.care.id);
+      await saveCare(s, U.care.kind, { snooze: careCount(s, U.care.kind, D().brews) + CARE_LATER }, localDay(new Date()));
+      U.sheet = '';
+    }),
+
   // postes
   newsetup: () => {
     U.form = { id: null, name: D().setups.length ? '' : t('Cuisine'), machine: '', grinder: '', basket: '', water: '', scale: '', grind_stepless: false, grind_step: fr(0.5, 2), grind_min: '', grind_max: '', coarser_up: true, methods: ['m-espresso'] };
@@ -4248,6 +4350,10 @@ async function onChange(el) {
   if (k === 'x.importtext') {
     U.importText = el.value;
     return;
+  }
+  if (k === 'x.careoff') {
+    U.form.on = !el.checked;
+    return render();
   }
   if (k === 'x.stayon') {
     setStayOn(el.checked);

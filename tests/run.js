@@ -11,6 +11,7 @@ import {
 import { radar, ratedCount } from '../js/radar.js';
 import { bandsOf, profileOf, pumpDetector, pumpQuality, MIN_QUALITY } from '../js/pump.js';
 import { nextAdvice, grindScale, learnSlope, priorSlope, learnedStart, communityStart, learnDrift, ageAdjust, brewAge, sameBag } from '../js/advice.js';
+import { careOf, careCount, careDue, careRate, careFrom, hasCare } from '../js/care.js';
 import { searchCoffees, searchBrews } from '../js/search.js';
 import { evolution } from '../js/charts.js';
 import { readBackup, planRestore } from '../js/backup.js';
@@ -1074,6 +1075,28 @@ t('page de présentation : français et anglais au même niveau', () => {
   const social = (h) => (h.match(/rel="me noopener">[^<]+/g) || []).join();
   assert.ok(social(a) && social(a) === social(b), 'mêmes réseaux dans les deux langues');
   assert.ok(!/[«»]|[^&]\b(ton|tasse|réglage)\b/.test(b.replace(/Français/g, '')), 'français oublié dans la page anglaise');
+});
+
+t('entretien : compté en espressos, un seul rappel à la fois, rien sans demande', () => {
+  const now = Date.parse('2027-01-02T12:00:00Z');
+  const brews = Array.from({ length: 60 }, (_, i) => ({ setup_id: 's1', method_id: 'm-espresso', brewed_at: new Date(now - (i + 0.5) * 43200000).toISOString() }));
+  const all = [...brews, { ...brews[0], method_id: 'm-v60' }, { ...brews[0], setup_id: 's2' }];
+  const s = { id: 's1', methods: ['m-espresso', 'm-v60'] };
+  assert.ok(hasCare(s) && !hasCare({ methods: ['m-v60'] }));
+  assert.equal(careDue(s, all, '2027-01-02'), null, 'rien de réglé, rien à faire');
+  const from = new Date(now - 25 * 86400000).toISOString();
+  s.care = { group: { on: true, every: 50, from } };
+  assert.equal(careCount(s, 'group', all), 50, 'ni V60, ni autre poste');
+  assert.equal(careDue(s, all, '2027-01-02').kind, 'group');
+  s.care.scale = { on: true, every: 25, from };
+  assert.equal(careDue(s, all, '2027-01-02').kind, 'scale', 'le plus en retard');
+  assert.equal(careDue({ ...s, care: { ...s.care, seen: '2027-01-02' } }, all, '2027-01-02'), null, 'pas deux le même jour');
+  for (const on of [false, null]) assert.equal(careDue({ ...s, care: { group: { ...s.care.group, on } } }, all, 'x'), null);
+  assert.equal(careDue({ ...s, care: { group: { ...s.care.group, snooze: 60 } } }, all, 'x'), null, 'plus tard');
+  assert.ok(Math.abs(careRate(s, all, now) - 2) < 0.1, 'deux par jour');
+  assert.equal(careRate(s, all.slice(0, 3), now), null);
+  assert.equal(careOf({}, 'scale').every, 200);
+  assert.ok(Date.parse(careFrom('2026-12-20', '2027-01-02')) > Date.parse('2026-12-20T20:00:00Z'));
 });
 
 console.log(`\n${n} tests OK`);

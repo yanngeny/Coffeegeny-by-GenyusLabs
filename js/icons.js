@@ -21,6 +21,7 @@ const P = {
   right: '<path d="M9 6l6 6-6 6"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
+  drop: '<path d="M12 3s6.5 6.6 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 9.6 12 3 12 3z"/>',
   home: '<path d="M3 10.5 12 3l9 7.5V21H3z"/><path d="M9 21v-6h6v6"/>',
   redo: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',

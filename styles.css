@@ -736,6 +736,16 @@ button.fld{text-align:left;color:var(--text);font:inherit;width:100%}
 
 .donep>.chip{align-self:center}
 
+/* entretien de la machine */
+.careb{background:var(--brand-soft);border-color:transparent}
+.careb>.ic:first-child,.carel>.ic{color:var(--brand);flex:none}
+.carel{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--text);font:inherit;text-align:left}
+.caren+.carel{border-top:0}
+.caren{font-weight:650;margin-top:6px}
+.caret{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.careg{display:block;height:8px;border-radius:4px;background:var(--card2);overflow:hidden;margin-top:8px}
+.careg i{display:block;height:100%;border-radius:4px;background:var(--brand)}
+
 /* ---------- tablette ---------- */
 /* Sur téléphone, ces groupes ne comptent pas : leur contenu se range directement dans la page. */
 .main,.ch-l,.ch-r,.rs,.rs-a,.rs-b,.rs-c,.duo,.hs,.hs-c,.hs-l,.sgs{display:contents}

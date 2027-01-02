@@ -4,6 +4,11 @@ import { VERSION } from './version.js';
 
 export const CHANGELOG = [
   {
+    v: '2.56.0',
+    fr: { title: 'pense à nettoyer ta machine', notes: ['L’appli peut te rappeler de nettoyer le groupe et de détartrer ta machine, selon le nombre d’espressos. Tout est éteint au départ : règle-le dans Réglages › Postes café › Entretien.', 'Une idée de l’un de vous. Merci !'] },
+    en: { title: 'remember to clean your machine', notes: ['The app can remind you to clean the group head and descale your machine, based on how many espressos you make. Everything is off to start with: set it up in Settings › Coffee stations › Maintenance.', 'This idea came from one of you. Thank you!'] },
+  },
+  {
     v: '2.55.0',
     fr: { title: 'l’écran reste allumé', notes: ['Dans Réglages › Mesure et chrono, tu peux garder l’écran allumé pendant toute la préparation : de l’écran du matin jusqu’au conseil après ta tasse. À choisir sur chaque appareil.', 'Pendant le chrono, l’écran ne s’éteint plus en attendant le bruit de la pompe, ni quand tu reviens d’une autre appli.'] },
     en: { title: 'the screen stays on', notes: ['In Settings › Measuring and timer, you can keep the screen on while you make your coffee: from the morning screen to the advice after your cup. Choose it on each device.', 'On the timer, the screen no longer turns off while waiting for the pump’s sound, or when you come back from another app.'] },

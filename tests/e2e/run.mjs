@@ -645,6 +645,76 @@ await scenario('écran gardé allumé : toujours au chrono, et toute la prépara
     } } });`,
 });
 
+await scenario('entretien : rien sans demande, réglage, rappel du matin, c’est fait', async (p) => {
+  const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(300), await p.screenshot({ path: `${process.env.SHOTS}/entretien-${n}.png` }));
+  const care = () => db(p, () => window.__DB.setups[0].care || null);
+  check(!(await p.locator('.careb').count()), 'pas de rappel au départ');
+  await settingsPage(p, 'postes');
+  check(/Entretien/.test(await text(p, '.screen')) && (await p.locator('.carel').count()) === 2 && (await p.locator('.careg').count()) === 0, 'carte entretien, rien de réglé');
+  await shot('carte-vide');
+  await p.click('.carel[data-v$="|group"]');
+  await p.clock.runFor(300);
+  check(await p.isDisabled('[data-act="caresave"]'), 'groupe : une réponse d’abord');
+  await shot('groupe-question');
+  await p.click('[data-act="careon"][data-v="null"]');
+  await p.clock.runFor(200);
+  check(!(await p.locator('[data-act="carestep"]').count()) && /notice/.test(await text(p, '.sheet')), 'je ne sais pas : pas de rappel, la notice');
+  await p.click('[data-act="careon"][data-v="true"]');
+  await p.clock.runFor(200);
+  for (let i = 0; i < 9; i++) await p.click('[data-act="carestep"][data-v="-1"]');
+  check(/10 tasses/.test(await text(p, '.sheet')), 'au moins 10 tasses');
+  // Dernière fois : le mois d'avant, au calendrier.
+  await p.click('.sheet [data-act="cal"]');
+  await p.clock.runFor(200);
+  await p.click('[data-act="calmove"][data-v="-1"]');
+  await p.clock.runFor(200);
+  await p.click('.cday >> nth=0');
+  await p.clock.runFor(200);
+  await shot('groupe');
+  await p.click('[data-act="caresave"]');
+  await p.clock.runFor(600);
+  const c = await care();
+  check(c.group.on === true && c.group.every === 10 && !c.scale, `réglage gardé : ${JSON.stringify(c)}`);
+  await p.click('.carel[data-v$="|scale"]');
+  await p.clock.runFor(300);
+  await shot('detartrage');
+  await p.check('[data-in="x.careoff"]');
+  await p.clock.runFor(200);
+  await p.click('[data-act="caresave"]');
+  await p.clock.runFor(600);
+  check((await care()).scale.on === false && (await care()).group.every === 10 && /Pas de rappel/.test(await text(p, '.carel[data-v$="|scale"]')), 'détartrage coupé, groupe inchangé');
+  await shot('carte');
+  // Assez d'espressos depuis : le rappel arrive le matin.
+  await p.evaluate(() => {
+    for (let i = 0; i < 12; i++) window.__DB.brews.push({ ...window.__DB.brews[0], id: `care${i}`, setup_id: 's1', method_id: 'm-espresso', brewed_at: new Date(Date.now() - (i + 1) * 3600000).toISOString() });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await p.clock.runFor(1500);
+  await p.click('[data-act="back"]');
+  await p.clock.runFor(300);
+  await p.click('.tabbar [data-v="matin"]');
+  await p.clock.runFor(700);
+  check(/Groupe à nettoyer/.test(await text(p, '.careb')), 'rappel du matin');
+  await shot('matin');
+  await p.click('.careb');
+  await p.clock.runFor(300);
+  await shot('rappel');
+  await p.click('[data-act="carelater"]');
+  await p.clock.runFor(600);
+  check(!(await p.locator('.careb').count()) && (await care()).group.snooze >= 20, 'plus tard : dans 10 tasses');
+  await p.evaluate(() => {
+    Object.assign(window.__DB.setups[0].care, { seen: '' });
+    window.__DB.setups[0].care.group.snooze = 0;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await p.clock.runFor(1500);
+  await p.click('.careb');
+  await p.clock.runFor(300);
+  await p.click('[data-act="caredone"]');
+  await p.clock.runFor(600);
+  check(!(await p.locator('.careb').count()) && Date.now() - Date.parse((await care()).group.from) < 86400000, 'c’est fait : compteur à zéro');
+});
+
 await scenario('tablette : menu à gauche en paysage, en bas en portrait, rien qui déborde', async (p) => {
   const box = (q) => p.locator(q).first().boundingBox();
   const over = () => p.evaluate(() => document.querySelector('.screen').scrollWidth - document.querySelector('.screen').clientWidth + document.documentElement.scrollWidth - innerWidth);
